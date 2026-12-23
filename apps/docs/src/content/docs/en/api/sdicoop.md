@@ -196,3 +196,5 @@ if (file) {
 | `409 invoice_exported` | Check the manual delivery history before doing anything else. |
 | `409 transmission_in_progress` or `409 transmission_awaiting_operator` | Read the attempt and wait for reconciliation. Never create a replacement to bypass the hold. |
 | `410 artifact_unavailable` | Request operator assistance with the evidence reference. |
+
+For metadata, individual invoice bodies, simulation and purchase approval, see [Review supplier invoices](/docs/en/api/purchases/).

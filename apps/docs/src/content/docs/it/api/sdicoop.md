@@ -196,3 +196,5 @@ if (file) {
 | `409 invoice_exported` | Controlla lo storico dell’invio manuale prima di procedere. |
 | `409 transmission_in_progress` o `409 transmission_awaiting_operator` | Leggi il tentativo e attendi la riconciliazione. Evita di creare una fattura sostitutiva per aggirare il blocco. |
 | `410 artifact_unavailable` | Comunica al gestore il riferimento al file. |
+
+Per controllare metadati e singoli corpi, simulare una consegna o approvare un acquisto vedi [Controlla le fatture ricevute](/docs/it/api/purchases/).

@@ -1205,6 +1205,46 @@ export type paths = {
         patch: operations["updateProduct"];
         trace?: never;
     };
+    "/v1/purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List approved purchases
+         * @description Approved payables only, separate from the received files and from cash payments. Each purchase links one delivery and body.
+         */
+        get: operations["listPurchases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/purchases/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve an approved purchase
+         * @description Read the original amount, invoice number, evidence digests, approval and supplier for one approved body.
+         */
+        get: operations["retrievePurchase"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/received_invoices": {
         parameters: {
             query?: never;
@@ -1219,6 +1259,70 @@ export type paths = {
         get: operations["listReceivedInvoices"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/received_invoices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inspect a received file and its bodies
+         * @description Checks the original, metadata, buyer, each document, current decision and duplicate risk. Read the file and body issues separately. A test file belongs only to its sandbox.
+         */
+        get: operations["retrieveReceivedInvoice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/received_invoices/{id}/files/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download original or metadata bytes
+         * @description Get a verified original or associated metadata in base64. Use the private XML download link for live originals over 4 MiB. Embedded attachments stay in the original.
+         */
+        get: operations["retrieveReceivedFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/received_invoices/{id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List accounting decisions
+         * @description Immutable review history for this file, including the operator, body, version and reason. Use the version to order decisions on the same body.
+         */
+        get: operations["listPurchaseReviews"];
+        put?: never;
+        /**
+         * Record a purchase decision
+         * @description Check the file digest and current body version. Hold or exclude with a reason, reopen for review, or approve one eligible domestic TD01 EUR payable with its expected amount. Approval is final and duplicate guarded. Accounting decisions never change the SdI delivery or move funds. Both scopes required.
+         */
+        post: operations["reviewReceivedInvoice"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1319,6 +1423,30 @@ export type paths = {
          * @description Test mode only (`404` in live): the sandbox answers the invoice's attempt that reached the simulated SdI and has no outcome yet (status `submitted`, for example after a `test_scenario` with a `delay`, or the recipient code `SL00000`) with a receipt of `type` now, instead of what was scheduled: RC delivered, MC not delivered (issued: in the customer's reserved area), NS rejected with `errors` (the sandbox then forgets the file, as SdI keeps no rejected file). An RC or MC over a file the sandbox itself rejects is ignored. The receipt is applied in a moment; the answer names the invoice and the attempt, nothing of the invoice's content: read the invoice, or wait for its event. Anything else is `409 transmission_not_open`. Who may send invoices, or keys with `invoices:send`.
          */
         post: operations["fireSdiNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/test_helpers/received_invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List test deliveries
+         * @description Test mode only, 404 in live. Simulated files are separate from the verified live inbox.
+         */
+        get: operations["listSimulatedReceivedInvoices"];
+        put?: never;
+        /**
+         * Simulate an incoming file
+         * @description Test mode only, 404 in live. Keep exact synthetic bytes with generated metadata in the selected sandbox. Repeat an identical delivery safely. No production lookup or SdI reply. Both scopes required.
+         */
+        post: operations["simulateReceivedInvoice"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1589,7 +1717,7 @@ export type components = {
                         previous_role?: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
                         /** @enum {string} */
                         role?: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-                        scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read")[];
+                        scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read")[];
                     };
                 };
                 id: string;
@@ -1647,7 +1775,7 @@ export type components = {
             };
             expires_at: string | null;
             grantable_modes: ("test" | "live")[];
-            grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write")[];
+            grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write")[];
             id: string;
             /** @enum {string} */
             kind: "operational" | "management";
@@ -1662,7 +1790,7 @@ export type components = {
             previous_expires_at: string | null;
             revoked_at: string | null;
             rolled_at: string | null;
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
             /**
              * @description A disabled child has no active granting management key.
              * @enum {string}
@@ -1708,7 +1836,7 @@ export type components = {
             /** @description Only for management keys allowed to create or rotate keys. Default test only. */
             grantable_modes?: ("test" | "live")[];
             /** @description Management only. Maximum rights this credential may give to people or operational keys. */
-            grantable_scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write")[];
+            grantable_scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write")[];
             /**
              * @default operational
              * @enum {string}
@@ -1722,7 +1850,7 @@ export type components = {
             /** @description A short label for the integration, without secrets. */
             name: string;
             /** @description Explicit rights only. A management key takes only members and keys permissions. */
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
         };
         /**
          * @example {
@@ -2395,7 +2523,7 @@ export type components = {
             object: "company_member";
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read")[];
             subject: string;
             version: number;
         };
@@ -3576,6 +3704,8 @@ export type components = {
             data: {
                 /** @description Transmission attempt number for this invoice, when available. */
                 attempt?: number;
+                /** @description One-based body of a received document. Zero for a file-level decision. */
+                body_index?: number;
                 id: string;
                 /** @description Invoice revision, when present in the event. */
                 revision?: number;
@@ -3586,7 +3716,7 @@ export type components = {
             /** @constant */
             object: "event";
             /** @enum {string} */
-            type: "invoice.created" | "invoice.updated" | "invoice.deleted" | "invoice.finalized" | "invoice.reopened" | "invoice.voided" | "invoice.queued" | "invoice.submitting" | "invoice.submitted" | "invoice.delivered" | "invoice.not_delivered" | "invoice.rejected" | "invoice.transmission_failed" | "invoice.reconciling" | "sdi_notification.received" | "transmission_exception.acknowledged" | "received_invoice.created" | "numbering_series.created" | "customer.created" | "customer.updated" | "customer.deleted" | "product.created" | "product.updated" | "product.deleted" | "webhook_endpoint.test";
+            type: "invoice.created" | "invoice.updated" | "invoice.deleted" | "invoice.finalized" | "invoice.reopened" | "invoice.voided" | "invoice.queued" | "invoice.submitting" | "invoice.submitted" | "invoice.delivered" | "invoice.not_delivered" | "invoice.rejected" | "invoice.transmission_failed" | "invoice.reconciling" | "sdi_notification.received" | "transmission_exception.acknowledged" | "received_invoice.created" | "received_invoice.reviewed" | "purchase.created" | "numbering_series.created" | "customer.created" | "customer.updated" | "customer.deleted" | "product.created" | "product.updated" | "product.deleted" | "webhook_endpoint.test";
         };
         /**
          * @example {
@@ -5105,7 +5235,7 @@ export type components = {
             locale?: "it" | "en";
             /** @enum {string} */
             role: "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read")[];
             /** @description Request an email notification in addition to the in-app invitation. Default false. */
             send_email?: boolean;
         };
@@ -8343,7 +8473,7 @@ export type components = {
                     /** @enum {string} */
                     role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
                     sandbox_only: boolean;
-                    scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read")[];
+                    scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read")[];
                 }[];
             } | null;
             /** @constant */
@@ -8628,6 +8758,214 @@ export type components = {
             [key: string]: unknown;
         };
         /**
+         * @example {
+         *       "object": "purchase",
+         *       "id": "pur_01JF9B6Z3V8Q4W2N7R5T0YXKCC",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "created": "2026-12-01T10:00:00.000Z",
+         *       "received_invoice": "rin_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "sdi_id": "18200",
+         *       "body_index": 1,
+         *       "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "metadata_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *       "supplier": {
+         *         "country": "IT",
+         *         "vat_country": "IT",
+         *         "vat_number": "20150261996",
+         *         "tax_code": null,
+         *         "name": "Fornitore"
+         *       },
+         *       "buyer_vat_number": "73635221994",
+         *       "document_type": "TD01",
+         *       "number": "1",
+         *       "date": "2026-12-01",
+         *       "currency": "EUR",
+         *       "document_total": "122.00",
+         *       "taxable": "100.00",
+         *       "tax": "22.00",
+         *       "payable": "122.00",
+         *       "due_date": null,
+         *       "review": "prv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "approved_by": {
+         *         "type": "user",
+         *         "id": "operator"
+         *       },
+         *       "version": 1
+         *     }
+         */
+        Purchase: {
+            approved_by: {
+                id: string;
+                /** @enum {string} */
+                type: "user" | "api_key";
+            };
+            body_index: number;
+            buyer_vat_number: string;
+            company: string;
+            /** Format: date-time */
+            created: string;
+            /** @constant */
+            currency: "EUR";
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            date: string;
+            document_total: string;
+            /** @constant */
+            document_type: "TD01";
+            due_date: string | null;
+            id: string;
+            livemode: boolean;
+            metadata_sha256: string;
+            number: string;
+            /** @constant */
+            object: "purchase";
+            payable: string;
+            received_invoice: string;
+            review: string;
+            sdi_id: string;
+            sha256: string;
+            supplier: {
+                country: string | null;
+                name: string | null;
+                tax_code: string | null;
+                vat_country: string | null;
+                vat_number: string | null;
+            };
+            tax: string;
+            taxable: string;
+            /** @constant */
+            version: 1;
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "data": [],
+         *       "has_more": false,
+         *       "next_cursor": null
+         *     }
+         */
+        PurchaseList: {
+            data: components["schemas"]["Purchase"][];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
+         * @example {
+         *       "object": "purchase_review",
+         *       "id": "prv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "received_invoice": "rin_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "body_index": 0,
+         *       "version": 1,
+         *       "created": "2026-12-01T10:00:00.000Z",
+         *       "actor": {
+         *         "type": "user",
+         *         "id": "operator"
+         *       },
+         *       "action": "hold",
+         *       "reason": "missing_evidence",
+         *       "state": "held",
+         *       "purchase": null,
+         *       "sdi_changed": false
+         *     }
+         */
+        PurchaseReview: {
+            /** @enum {string} */
+            action: "hold" | "exclude" | "reopen" | "approve";
+            actor: {
+                id: string;
+                /** @enum {string} */
+                type: "user" | "api_key";
+            };
+            body_index: number;
+            /** Format: date-time */
+            created: string;
+            id: string;
+            livemode: boolean;
+            /** @constant */
+            object: "purchase_review";
+            purchase: string | null;
+            reason: ("missing_evidence" | "duplicate" | "supplier_query" | "personal" | "amount" | "unsupported" | "other") | null;
+            received_invoice: string;
+            /** @constant */
+            sdi_changed: false;
+            sha256: string;
+            /** @enum {string} */
+            state: "pending" | "held" | "excluded" | "approved";
+            version: number;
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "data": [],
+         *       "has_more": false,
+         *       "next_cursor": null
+         *     }
+         */
+        PurchaseReviewList: {
+            data: components["schemas"]["PurchaseReview"][];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
+         * @example {
+         *       "action": "hold",
+         *       "reason": "missing_evidence",
+         *       "body_index": 0,
+         *       "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "version": 0
+         *     }
+         */
+        PurchaseReviewRequest: {
+            /** @enum {string} */
+            action: "hold" | "exclude" | "reopen" | "approve";
+            /** @description One-based XML body. Zero is reserved for an unreadable whole file. */
+            body_index: number;
+            /**
+             * @description Exact EUR payable shown in this body. Required only for approval.
+             * @example 1500.00
+             */
+            expected_amount?: string;
+            /** @enum {string} */
+            reason?: "missing_evidence" | "duplicate" | "supplier_query" | "personal" | "amount" | "unsupported" | "other";
+            /** @description The exact received file digest shown during review. */
+            sha256: string;
+            /** @description Current review version, zero before the first decision. */
+            version: number;
+        };
+        /**
+         * @example {
+         *       "object": "received_file",
+         *       "received_invoice": "rin_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "kind": "original",
+         *       "bytes": 3,
+         *       "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "content_base64": "MIIA"
+         *     }
+         */
+        ReceivedFile: {
+            bytes: number;
+            /** Format: base64 */
+            content_base64: string;
+            /** @enum {string} */
+            kind: "original" | "metadata";
+            livemode: boolean;
+            /** @constant */
+            object: "received_file";
+            received_invoice: string;
+            sha256: string;
+        };
+        /**
          * @description One verified SdI delivery to this company. A file can contain multiple invoice bodies.
          * @example {
          *       "object": "received_invoice",
@@ -8650,6 +8988,100 @@ export type components = {
             received_at: string;
             sdi_id: string;
             sha256: string;
+        };
+        /**
+         * @example {
+         *       "object": "received_invoice",
+         *       "id": "rin_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "sdi_id": "18200",
+         *       "received_at": "2026-12-01T10:00:00.000Z",
+         *       "file_name": "example.p7m",
+         *       "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "source": "simulation",
+         *       "bytes": 3,
+         *       "metadata": null,
+         *       "buyer_matches": false,
+         *       "buyer": null,
+         *       "supplier": null,
+         *       "format": null,
+         *       "body_count": 0,
+         *       "documents": [],
+         *       "issues": [
+         *         "signed_envelope",
+         *         "missing_metadata"
+         *       ],
+         *       "issue_codes": [],
+         *       "file_review": null,
+         *       "sdi_changed": false
+         *     }
+         */
+        ReceivedInvoiceDetail: {
+            body_count: number;
+            buyer: {
+                country: string | null;
+                name: string | null;
+                tax_code: string | null;
+                vat_country: string | null;
+                vat_number: string | null;
+            } | null;
+            buyer_matches: boolean;
+            bytes: number;
+            company: string;
+            documents: {
+                attachment_count: number;
+                currency: string | null;
+                date: string | null;
+                document_total: string | null;
+                document_type: string | null;
+                due_date: string | null;
+                eligible: boolean;
+                index: number;
+                issues: ("missing_original" | "missing_metadata" | "metadata_mismatch" | "file_too_large" | "signed_envelope" | "zip" | "invalid_xml" | "unsupported_format" | "xml_signature" | "inspection_limit" | "validation_failed" | "test_marker" | "buyer_mismatch" | "inactive_buyer" | "supplier_unverified" | "issuer_role" | "document_type" | "currency" | "incomplete" | "amount" | "duplicate" | "payment_schedule")[];
+                latest: components["schemas"]["PurchaseReview"] | null;
+                number: string | null;
+                payable: string | null;
+                possible_duplicate: string | null;
+                referenced_invoices: {
+                    date: string | null;
+                    number: string | null;
+                }[];
+                /** @enum {string} */
+                state: "pending" | "held" | "excluded" | "approved";
+                summary_total: string | null;
+                tax: string | null;
+                taxable: string | null;
+                version: number;
+            }[];
+            file_name: string;
+            file_review: components["schemas"]["PurchaseReview"] | null;
+            format: string | null;
+            id: string;
+            issue_codes: string[];
+            issues: ("missing_original" | "missing_metadata" | "metadata_mismatch" | "file_too_large" | "signed_envelope" | "zip" | "invalid_xml" | "unsupported_format" | "xml_signature" | "inspection_limit" | "validation_failed" | "test_marker" | "buyer_mismatch" | "inactive_buyer" | "supplier_unverified" | "issuer_role" | "document_type" | "currency" | "incomplete" | "amount" | "duplicate" | "payment_schedule")[];
+            livemode: boolean;
+            metadata: {
+                bytes: number;
+                sha256: string;
+            } | null;
+            /** @constant */
+            object: "received_invoice";
+            /** Format: date-time */
+            received_at: string;
+            /** @constant */
+            sdi_changed: false;
+            sdi_id: string;
+            sha256: string;
+            /** @enum {string} */
+            source: "sdicoop" | "simulation";
+            supplier: {
+                country: string | null;
+                name: string | null;
+                tax_code: string | null;
+                vat_country: string | null;
+                vat_number: string | null;
+            } | null;
         };
         /**
          * @description Incoming files ordered by reception time, newest first.
@@ -8677,6 +9109,72 @@ export type components = {
             /** @constant */
             object: "list";
         };
+        /**
+         * @example {
+         *       "object": "received_invoice",
+         *       "id": "rin_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "sdi_id": "18200",
+         *       "received_at": "2026-12-01T10:00:00.000Z",
+         *       "file_name": "example.p7m",
+         *       "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+         *     }
+         */
+        ReceivedSimulation: {
+            file_name: string;
+            id: string;
+            /** @constant */
+            livemode: false;
+            /** @constant */
+            object: "received_invoice";
+            /** Format: date-time */
+            received_at: string;
+            sdi_id: string;
+            sha256: string;
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "data": [],
+         *       "has_more": false,
+         *       "next_cursor": null
+         *     }
+         */
+        ReceivedSimulationList: {
+            data: components["schemas"]["ReceivedSimulation"][];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
+         * @example {
+         *       "sdi_id": "18200",
+         *       "file_name": "example.p7m",
+         *       "content_base64": "MIIA"
+         *     }
+         */
+        ReceivedSimulationRequest: {
+            /**
+             * Format: base64
+             * @description Exact synthetic XML or opaque bytes. Maximum 4 MiB.
+             */
+            content_base64?: string;
+            file_name: string;
+            /**
+             * @description Generate synthetic MT, simulate a missing file or insert a wrong source digest.
+             * @default generate
+             * @enum {string}
+             */
+            metadata?: "generate" | "missing" | "wrong_hash";
+            /**
+             * @description Generate a marked domestic invoice for the selected test profile instead of uploading bytes.
+             * @constant
+             */
+            sample?: "domestic";
+            /** @description Synthetic delivery ID, unique within this test company. */
+            sdi_id: string;
+        } & (unknown | unknown);
         /** @description Metadata for a fiscal rule pack bundled with this release. */
         RulePack: {
             country: string;
@@ -9340,7 +9838,7 @@ export type components = {
             object: "invitation";
             /** @enum {string} */
             role: "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read")[];
         };
         /**
          * @example {
@@ -9617,7 +10115,7 @@ export type components = {
         UpdateMemberRequest: {
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read")[];
         };
         /**
          * @example {
@@ -9781,7 +10279,7 @@ export type components = {
             endpoint: string;
             event: string;
             /** @enum {string} */
-            event_type: "invoice.created" | "invoice.updated" | "invoice.deleted" | "invoice.finalized" | "invoice.reopened" | "invoice.voided" | "invoice.queued" | "invoice.submitting" | "invoice.submitted" | "invoice.delivered" | "invoice.not_delivered" | "invoice.rejected" | "invoice.transmission_failed" | "invoice.reconciling" | "sdi_notification.received" | "transmission_exception.acknowledged" | "received_invoice.created" | "numbering_series.created" | "customer.created" | "customer.updated" | "customer.deleted" | "product.created" | "product.updated" | "product.deleted" | "webhook_endpoint.test";
+            event_type: "invoice.created" | "invoice.updated" | "invoice.deleted" | "invoice.finalized" | "invoice.reopened" | "invoice.voided" | "invoice.queued" | "invoice.submitting" | "invoice.submitted" | "invoice.delivered" | "invoice.not_delivered" | "invoice.rejected" | "invoice.transmission_failed" | "invoice.reconciling" | "sdi_notification.received" | "transmission_exception.acknowledged" | "received_invoice.created" | "received_invoice.reviewed" | "purchase.created" | "numbering_series.created" | "customer.created" | "customer.updated" | "customer.deleted" | "product.created" | "product.updated" | "product.deleted" | "webhook_endpoint.test";
             id: string;
             next_attempt_at: string | null;
             /** @constant */
@@ -9828,7 +10326,7 @@ export type components = {
             created: string;
             description: string;
             disabled_reason: ("gone" | "failed" | "grant_revoked") | null;
-            enabled_events: ("invoice.created" | "invoice.updated" | "invoice.deleted" | "invoice.finalized" | "invoice.reopened" | "invoice.voided" | "invoice.queued" | "invoice.submitting" | "invoice.submitted" | "invoice.delivered" | "invoice.not_delivered" | "invoice.rejected" | "invoice.transmission_failed" | "invoice.reconciling" | "sdi_notification.received" | "transmission_exception.acknowledged" | "received_invoice.created" | "numbering_series.created" | "customer.created" | "customer.updated" | "customer.deleted" | "product.created" | "product.updated" | "product.deleted")[];
+            enabled_events: ("invoice.created" | "invoice.updated" | "invoice.deleted" | "invoice.finalized" | "invoice.reopened" | "invoice.voided" | "invoice.queued" | "invoice.submitting" | "invoice.submitted" | "invoice.delivered" | "invoice.not_delivered" | "invoice.rejected" | "invoice.transmission_failed" | "invoice.reconciling" | "sdi_notification.received" | "transmission_exception.acknowledged" | "received_invoice.created" | "received_invoice.reviewed" | "purchase.created" | "numbering_series.created" | "customer.created" | "customer.updated" | "customer.deleted" | "product.created" | "product.updated" | "product.deleted")[];
             id: string;
             livemode: boolean;
             /** @constant */
@@ -9852,7 +10350,7 @@ export type components = {
         WebhookEndpointCreateRequest: {
             /** @default  */
             description?: string;
-            enabled_events: ("invoice.created" | "invoice.updated" | "invoice.deleted" | "invoice.finalized" | "invoice.reopened" | "invoice.voided" | "invoice.queued" | "invoice.submitting" | "invoice.submitted" | "invoice.delivered" | "invoice.not_delivered" | "invoice.rejected" | "invoice.transmission_failed" | "invoice.reconciling" | "sdi_notification.received" | "transmission_exception.acknowledged" | "received_invoice.created" | "numbering_series.created" | "customer.created" | "customer.updated" | "customer.deleted" | "product.created" | "product.updated" | "product.deleted")[];
+            enabled_events: ("invoice.created" | "invoice.updated" | "invoice.deleted" | "invoice.finalized" | "invoice.reopened" | "invoice.voided" | "invoice.queued" | "invoice.submitting" | "invoice.submitted" | "invoice.delivered" | "invoice.not_delivered" | "invoice.rejected" | "invoice.transmission_failed" | "invoice.reconciling" | "sdi_notification.received" | "transmission_exception.acknowledged" | "received_invoice.created" | "received_invoice.reviewed" | "purchase.created" | "numbering_series.created" | "customer.created" | "customer.updated" | "customer.deleted" | "product.created" | "product.updated" | "product.deleted")[];
             /** @description Public HTTPS URL on port 443. Use a DNS name and a path without credentials, query or fragment. */
             url: string;
         };
@@ -9878,7 +10376,7 @@ export type components = {
          */
         WebhookEndpointPatchRequest: {
             description?: string;
-            enabled_events?: ("invoice.created" | "invoice.updated" | "invoice.deleted" | "invoice.finalized" | "invoice.reopened" | "invoice.voided" | "invoice.queued" | "invoice.submitting" | "invoice.submitted" | "invoice.delivered" | "invoice.not_delivered" | "invoice.rejected" | "invoice.transmission_failed" | "invoice.reconciling" | "sdi_notification.received" | "transmission_exception.acknowledged" | "received_invoice.created" | "numbering_series.created" | "customer.created" | "customer.updated" | "customer.deleted" | "product.created" | "product.updated" | "product.deleted")[];
+            enabled_events?: ("invoice.created" | "invoice.updated" | "invoice.deleted" | "invoice.finalized" | "invoice.reopened" | "invoice.voided" | "invoice.queued" | "invoice.submitting" | "invoice.submitted" | "invoice.delivered" | "invoice.not_delivered" | "invoice.rejected" | "invoice.transmission_failed" | "invoice.reconciling" | "sdi_notification.received" | "transmission_exception.acknowledged" | "received_invoice.created" | "received_invoice.reviewed" | "purchase.created" | "numbering_series.created" | "customer.created" | "customer.updated" | "customer.deleted" | "product.created" | "product.updated" | "product.deleted")[];
             /** @enum {string} */
             status?: "enabled" | "paused";
         };
@@ -9907,7 +10405,7 @@ export type components = {
             created: string;
             description: string;
             disabled_reason: ("gone" | "failed" | "grant_revoked") | null;
-            enabled_events: ("invoice.created" | "invoice.updated" | "invoice.deleted" | "invoice.finalized" | "invoice.reopened" | "invoice.voided" | "invoice.queued" | "invoice.submitting" | "invoice.submitted" | "invoice.delivered" | "invoice.not_delivered" | "invoice.rejected" | "invoice.transmission_failed" | "invoice.reconciling" | "sdi_notification.received" | "transmission_exception.acknowledged" | "received_invoice.created" | "numbering_series.created" | "customer.created" | "customer.updated" | "customer.deleted" | "product.created" | "product.updated" | "product.deleted")[];
+            enabled_events: ("invoice.created" | "invoice.updated" | "invoice.deleted" | "invoice.finalized" | "invoice.reopened" | "invoice.voided" | "invoice.queued" | "invoice.submitting" | "invoice.submitted" | "invoice.delivered" | "invoice.not_delivered" | "invoice.rejected" | "invoice.transmission_failed" | "invoice.reconciling" | "sdi_notification.received" | "transmission_exception.acknowledged" | "received_invoice.created" | "received_invoice.reviewed" | "purchase.created" | "numbering_series.created" | "customer.created" | "customer.updated" | "customer.deleted" | "product.created" | "product.updated" | "product.deleted")[];
             id: string;
             livemode: boolean;
             /** @constant */
@@ -11363,7 +11861,7 @@ export interface operations {
                 /** @description Items per page, 1 to 100. */
                 limit?: number;
                 since?: string;
-                type?: "invoice.created" | "invoice.updated" | "invoice.deleted" | "invoice.finalized" | "invoice.reopened" | "invoice.voided" | "invoice.queued" | "invoice.submitting" | "invoice.submitted" | "invoice.delivered" | "invoice.not_delivered" | "invoice.rejected" | "invoice.transmission_failed" | "invoice.reconciling" | "sdi_notification.received" | "transmission_exception.acknowledged" | "received_invoice.created" | "numbering_series.created" | "customer.created" | "customer.updated" | "customer.deleted" | "product.created" | "product.updated" | "product.deleted";
+                type?: "invoice.created" | "invoice.updated" | "invoice.deleted" | "invoice.finalized" | "invoice.reopened" | "invoice.voided" | "invoice.queued" | "invoice.submitting" | "invoice.submitted" | "invoice.delivered" | "invoice.not_delivered" | "invoice.rejected" | "invoice.transmission_failed" | "invoice.reconciling" | "sdi_notification.received" | "transmission_exception.acknowledged" | "received_invoice.created" | "received_invoice.reviewed" | "purchase.created" | "numbering_series.created" | "customer.created" | "customer.updated" | "customer.deleted" | "product.created" | "product.updated" | "product.deleted";
             };
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
@@ -13808,6 +14306,100 @@ export interface operations {
             };
         };
     };
+    listPurchases: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Approved purchases. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrievePurchase: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Approved purchase. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Purchase"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listReceivedInvoices: {
         parameters: {
             query?: {
@@ -13841,6 +14433,197 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReceivedInvoiceList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveReceivedInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Purchase review by body. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivedInvoiceDetail"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveReceivedFile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+                kind: "original" | "metadata";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exact file bytes. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivedFile"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listPurchaseReviews: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Review history. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseReviewList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reviewReceivedInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Decision or exact retry. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseReview"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
@@ -14098,6 +14881,113 @@ export interface operations {
             };
         };
     };
+    listSimulatedReceivedInvoices: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Simulated files. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivedSimulationList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    simulateReceivedInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceivedSimulationRequest"];
+            };
+        };
+        responses: {
+            /** @description Same delivery. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivedSimulation"];
+                };
+            };
+            /** @description Test delivery created. */
+            201: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivedSimulation"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listTransmissionExceptions: {
         parameters: {
             query?: {
@@ -14252,7 +15142,7 @@ export interface operations {
                 event?: string;
                 /** @description Items per page, 1 to 100. */
                 limit?: number;
-                type?: "invoice.created" | "invoice.updated" | "invoice.deleted" | "invoice.finalized" | "invoice.reopened" | "invoice.voided" | "invoice.queued" | "invoice.submitting" | "invoice.submitted" | "invoice.delivered" | "invoice.not_delivered" | "invoice.rejected" | "invoice.transmission_failed" | "invoice.reconciling" | "sdi_notification.received" | "transmission_exception.acknowledged" | "received_invoice.created" | "numbering_series.created" | "customer.created" | "customer.updated" | "customer.deleted" | "product.created" | "product.updated" | "product.deleted" | "webhook_endpoint.test";
+                type?: "invoice.created" | "invoice.updated" | "invoice.deleted" | "invoice.finalized" | "invoice.reopened" | "invoice.voided" | "invoice.queued" | "invoice.submitting" | "invoice.submitted" | "invoice.delivered" | "invoice.not_delivered" | "invoice.rejected" | "invoice.transmission_failed" | "invoice.reconciling" | "sdi_notification.received" | "transmission_exception.acknowledged" | "received_invoice.created" | "received_invoice.reviewed" | "purchase.created" | "numbering_series.created" | "customer.created" | "customer.updated" | "customer.deleted" | "product.created" | "product.updated" | "product.deleted" | "webhook_endpoint.test";
             };
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */

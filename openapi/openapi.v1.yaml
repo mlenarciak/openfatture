@@ -1246,6 +1246,7 @@ components:
                             - invoices:issue
                             - invoices:send
                             - received_invoices:read
+                            - received_invoices:review
                             - events:read
                             - transmissions:write
                             - invoice_submissions:read
@@ -4477,6 +4478,792 @@ components:
             sha256: "0000000000000000000000000000000000000000000000000000000000000000"
             attempt: null
           content_base64: MIIA
+    ReceivedSimulation:
+      type: object
+      properties:
+        object:
+          type: string
+          const: received_invoice
+        id:
+          type: string
+          pattern: ^rin_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+          const: false
+        sdi_id:
+          type: string
+          pattern: ^[1-9][0-9]{0,11}$
+        received_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        file_name:
+          type: string
+          pattern: ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,120}$
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+        - object
+        - id
+        - livemode
+        - sdi_id
+        - received_at
+        - file_name
+        - sha256
+      examples:
+        - object: received_invoice
+          id: rin_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          sdi_id: "18200"
+          received_at: "2026-12-01T10:00:00.000Z"
+          file_name: example.p7m
+          sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    PurchaseReview:
+      type: object
+      properties:
+        object:
+          type: string
+          const: purchase_review
+        id:
+          type: string
+          pattern: ^prv_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        received_invoice:
+          type: string
+          pattern: ^rin_[0-9A-HJKMNP-TV-Z]{26}$
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        body_index:
+          type: integer
+          minimum: 0
+          maximum: 50
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        actor:
+          type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - user
+                - api_key
+            id:
+              type: string
+              pattern: ^[0-9A-Za-z_-]{1,128}$
+          required:
+            - type
+            - id
+        action:
+          type: string
+          enum:
+            - hold
+            - exclude
+            - reopen
+            - approve
+        reason:
+          anyOf:
+            - type: string
+              enum:
+                - missing_evidence
+                - duplicate
+                - supplier_query
+                - personal
+                - amount
+                - unsupported
+                - other
+            - type: "null"
+        state:
+          type: string
+          enum:
+            - pending
+            - held
+            - excluded
+            - approved
+        purchase:
+          anyOf:
+            - type: string
+              pattern: ^pur_[0-9A-HJKMNP-TV-Z]{26}$
+            - type: "null"
+        sdi_changed:
+          type: boolean
+          const: false
+      required:
+        - object
+        - id
+        - livemode
+        - received_invoice
+        - sha256
+        - body_index
+        - version
+        - created
+        - actor
+        - action
+        - reason
+        - state
+        - purchase
+        - sdi_changed
+      examples:
+        - object: purchase_review
+          id: prv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          received_invoice: rin_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          body_index: 0
+          version: 1
+          created: "2026-12-01T10:00:00.000Z"
+          actor:
+            type: user
+            id: operator
+          action: hold
+          reason: missing_evidence
+          state: held
+          purchase: null
+          sdi_changed: false
+    Purchase:
+      type: object
+      properties:
+        object:
+          type: string
+          const: purchase
+        id:
+          type: string
+          pattern: ^pur_[0-9A-HJKMNP-TV-Z]{26}$
+        company:
+          type: string
+        livemode:
+          type: boolean
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        received_invoice:
+          type: string
+          pattern: ^rin_[0-9A-HJKMNP-TV-Z]{26}$
+        sdi_id:
+          type: string
+          pattern: ^[1-9][0-9]{0,11}$
+        body_index:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        metadata_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        supplier:
+          type: object
+          properties:
+            country:
+              type:
+                - string
+                - "null"
+            vat_country:
+              type:
+                - string
+                - "null"
+            vat_number:
+              type:
+                - string
+                - "null"
+            tax_code:
+              type:
+                - string
+                - "null"
+            name:
+              type:
+                - string
+                - "null"
+          required:
+            - country
+            - vat_country
+            - vat_number
+            - tax_code
+            - name
+        buyer_vat_number:
+          type: string
+        document_type:
+          type: string
+          const: TD01
+        number:
+          type: string
+        date:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        currency:
+          type: string
+          const: EUR
+        document_total:
+          type: string
+        taxable:
+          type: string
+        tax:
+          type: string
+        payable:
+          type: string
+        due_date:
+          anyOf:
+            - type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            - type: "null"
+        review:
+          type: string
+        approved_by:
+          type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - user
+                - api_key
+            id:
+              type: string
+              pattern: ^[0-9A-Za-z_-]{1,128}$
+          required:
+            - type
+            - id
+        version:
+          type: number
+          const: 1
+      required:
+        - object
+        - id
+        - company
+        - livemode
+        - created
+        - received_invoice
+        - sdi_id
+        - body_index
+        - sha256
+        - metadata_sha256
+        - supplier
+        - buyer_vat_number
+        - document_type
+        - number
+        - date
+        - currency
+        - document_total
+        - taxable
+        - tax
+        - payable
+        - due_date
+        - review
+        - approved_by
+        - version
+      examples:
+        - object: purchase
+          id: pur_01JF9B6Z3V8Q4W2N7R5T0YXKCC
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          created: "2026-12-01T10:00:00.000Z"
+          received_invoice: rin_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          sdi_id: "18200"
+          body_index: 1
+          sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          metadata_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          supplier:
+            country: IT
+            vat_country: IT
+            vat_number: "20150261996"
+            tax_code: null
+            name: Fornitore
+          buyer_vat_number: "73635221994"
+          document_type: TD01
+          number: "1"
+          date: "2026-12-01"
+          currency: EUR
+          document_total: "122.00"
+          taxable: "100.00"
+          tax: "22.00"
+          payable: "122.00"
+          due_date: null
+          review: prv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          approved_by:
+            type: user
+            id: operator
+          version: 1
+    ReceivedInvoiceDetail:
+      type: object
+      properties:
+        object:
+          type: string
+          const: received_invoice
+        id:
+          type: string
+          pattern: ^rin_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        sdi_id:
+          type: string
+          pattern: ^[1-9][0-9]{0,11}$
+        received_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        file_name:
+          type: string
+          pattern: ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,120}$
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        company:
+          type: string
+        source:
+          type: string
+          enum:
+            - sdicoop
+            - simulation
+        bytes:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        metadata:
+          anyOf:
+            - type: object
+              properties:
+                sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+                bytes:
+                  type: integer
+                  exclusiveMinimum: 0
+                  maximum: 9007199254740991
+              required:
+                - sha256
+                - bytes
+            - type: "null"
+        buyer_matches:
+          type: boolean
+        buyer:
+          anyOf:
+            - type: object
+              properties:
+                country:
+                  type:
+                    - string
+                    - "null"
+                vat_country:
+                  type:
+                    - string
+                    - "null"
+                vat_number:
+                  type:
+                    - string
+                    - "null"
+                tax_code:
+                  type:
+                    - string
+                    - "null"
+                name:
+                  type:
+                    - string
+                    - "null"
+              required:
+                - country
+                - vat_country
+                - vat_number
+                - tax_code
+                - name
+            - type: "null"
+        supplier:
+          anyOf:
+            - type: object
+              properties:
+                country:
+                  type:
+                    - string
+                    - "null"
+                vat_country:
+                  type:
+                    - string
+                    - "null"
+                vat_number:
+                  type:
+                    - string
+                    - "null"
+                tax_code:
+                  type:
+                    - string
+                    - "null"
+                name:
+                  type:
+                    - string
+                    - "null"
+              required:
+                - country
+                - vat_country
+                - vat_number
+                - tax_code
+                - name
+            - type: "null"
+        format:
+          type:
+            - string
+            - "null"
+        body_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        documents:
+          type: array
+          items:
+            type: object
+            properties:
+              index:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 50
+              document_type:
+                type:
+                  - string
+                  - "null"
+              currency:
+                type:
+                  - string
+                  - "null"
+              date:
+                type:
+                  - string
+                  - "null"
+              number:
+                type:
+                  - string
+                  - "null"
+              document_total:
+                type:
+                  - string
+                  - "null"
+              summary_total:
+                type:
+                  - string
+                  - "null"
+              taxable:
+                type:
+                  - string
+                  - "null"
+              tax:
+                type:
+                  - string
+                  - "null"
+              payable:
+                type:
+                  - string
+                  - "null"
+              due_date:
+                type:
+                  - string
+                  - "null"
+              attachment_count:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              referenced_invoices:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    number:
+                      type:
+                        - string
+                        - "null"
+                    date:
+                      type:
+                        - string
+                        - "null"
+                  required:
+                    - number
+                    - date
+              issues:
+                type: array
+                items:
+                  type: string
+                  enum:
+                    - missing_original
+                    - missing_metadata
+                    - metadata_mismatch
+                    - file_too_large
+                    - signed_envelope
+                    - zip
+                    - invalid_xml
+                    - unsupported_format
+                    - xml_signature
+                    - inspection_limit
+                    - validation_failed
+                    - test_marker
+                    - buyer_mismatch
+                    - inactive_buyer
+                    - supplier_unverified
+                    - issuer_role
+                    - document_type
+                    - currency
+                    - incomplete
+                    - amount
+                    - duplicate
+                    - payment_schedule
+              eligible:
+                type: boolean
+              state:
+                type: string
+                enum:
+                  - pending
+                  - held
+                  - excluded
+                  - approved
+              version:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              latest:
+                anyOf:
+                  - $ref: "#/components/schemas/PurchaseReview"
+                  - type: "null"
+              possible_duplicate:
+                anyOf:
+                  - type: string
+                    pattern: ^pur_[0-9A-HJKMNP-TV-Z]{26}$
+                  - type: "null"
+            required:
+              - index
+              - document_type
+              - currency
+              - date
+              - number
+              - document_total
+              - summary_total
+              - taxable
+              - tax
+              - payable
+              - due_date
+              - attachment_count
+              - referenced_invoices
+              - issues
+              - eligible
+              - state
+              - version
+              - latest
+              - possible_duplicate
+        issues:
+          type: array
+          items:
+            type: string
+            enum:
+              - missing_original
+              - missing_metadata
+              - metadata_mismatch
+              - file_too_large
+              - signed_envelope
+              - zip
+              - invalid_xml
+              - unsupported_format
+              - xml_signature
+              - inspection_limit
+              - validation_failed
+              - test_marker
+              - buyer_mismatch
+              - inactive_buyer
+              - supplier_unverified
+              - issuer_role
+              - document_type
+              - currency
+              - incomplete
+              - amount
+              - duplicate
+              - payment_schedule
+        issue_codes:
+          type: array
+          items:
+            type: string
+        file_review:
+          anyOf:
+            - $ref: "#/components/schemas/PurchaseReview"
+            - type: "null"
+        sdi_changed:
+          type: boolean
+          const: false
+      required:
+        - object
+        - id
+        - livemode
+        - sdi_id
+        - received_at
+        - file_name
+        - sha256
+        - company
+        - source
+        - bytes
+        - metadata
+        - buyer_matches
+        - buyer
+        - supplier
+        - format
+        - body_count
+        - documents
+        - issues
+        - issue_codes
+        - file_review
+        - sdi_changed
+      examples:
+        - object: received_invoice
+          id: rin_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          sdi_id: "18200"
+          received_at: "2026-12-01T10:00:00.000Z"
+          file_name: example.p7m
+          sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          source: simulation
+          bytes: 3
+          metadata: null
+          buyer_matches: false
+          buyer: null
+          supplier: null
+          format: null
+          body_count: 0
+          documents: []
+          issues:
+            - signed_envelope
+            - missing_metadata
+          issue_codes: []
+          file_review: null
+          sdi_changed: false
+    ReceivedFile:
+      type: object
+      properties:
+        object:
+          type: string
+          const: received_file
+        received_invoice:
+          type: string
+          pattern: ^rin_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        kind:
+          type: string
+          enum:
+            - original
+            - metadata
+        bytes:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        content_base64:
+          type: string
+          format: base64
+          contentEncoding: base64
+          pattern: ^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$
+      required:
+        - object
+        - received_invoice
+        - livemode
+        - kind
+        - bytes
+        - sha256
+        - content_base64
+      examples:
+        - object: received_file
+          received_invoice: rin_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          kind: original
+          bytes: 3
+          sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          content_base64: MIIA
+    ReceivedSimulationList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReceivedSimulation"
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - data
+        - has_more
+        - next_cursor
+      examples:
+        - object: list
+          data: []
+          has_more: false
+          next_cursor: null
+    PurchaseList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Purchase"
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - data
+        - has_more
+        - next_cursor
+      examples:
+        - object: list
+          data: []
+          has_more: false
+          next_cursor: null
+    PurchaseReviewList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/PurchaseReview"
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - data
+        - has_more
+        - next_cursor
+      examples:
+        - object: list
+          data: []
+          has_more: false
+          next_cursor: null
     NumberingSeries:
       type: object
       properties:
@@ -5191,6 +5978,8 @@ components:
             - sdi_notification.received
             - transmission_exception.acknowledged
             - received_invoice.created
+            - received_invoice.reviewed
+            - purchase.created
             - numbering_series.created
             - customer.created
             - customer.updated
@@ -5232,6 +6021,11 @@ components:
               description: Transmission attempt number for this invoice, when available.
               type: integer
               exclusiveMinimum: 0
+              maximum: 9007199254740991
+            body_index:
+              description: One-based body of a received document. Zero for a file-level decision.
+              type: integer
+              minimum: 0
               maximum: 9007199254740991
           required:
             - id
@@ -5297,6 +6091,8 @@ components:
               - sdi_notification.received
               - transmission_exception.acknowledged
               - received_invoice.created
+              - received_invoice.reviewed
+              - purchase.created
               - numbering_series.created
               - customer.created
               - customer.updated
@@ -5398,6 +6194,8 @@ components:
             - sdi_notification.received
             - transmission_exception.acknowledged
             - received_invoice.created
+            - received_invoice.reviewed
+            - purchase.created
             - numbering_series.created
             - customer.created
             - customer.updated
@@ -5535,6 +6333,8 @@ components:
               - sdi_notification.received
               - transmission_exception.acknowledged
               - received_invoice.created
+              - received_invoice.reviewed
+              - purchase.created
               - numbering_series.created
               - customer.created
               - customer.updated
@@ -8622,6 +9422,7 @@ components:
               - invoices:issue
               - invoices:send
               - received_invoices:read
+              - received_invoices:review
               - events:read
               - transmissions:write
               - invoice_submissions:read
@@ -8655,6 +9456,7 @@ components:
               - invoices:issue
               - invoices:send
               - received_invoices:read
+              - received_invoices:review
               - events:read
               - transmissions:write
               - invoice_submissions:read
@@ -8923,6 +9725,7 @@ components:
               - invoices:issue
               - invoices:send
               - received_invoices:read
+              - received_invoices:review
               - events:read
               - transmissions:write
               - invoice_submissions:read
@@ -8995,6 +9798,7 @@ components:
               - invoices:issue
               - invoices:send
               - received_invoices:read
+              - received_invoices:review
               - events:read
               - transmissions:write
               - invoice_submissions:read
@@ -9193,6 +9997,7 @@ components:
                             - invoices:issue
                             - invoices:send
                             - received_invoices:read
+                            - received_invoices:review
                             - events:read
                             - transmissions:write
                             - invoice_submissions:read
@@ -12584,6 +13389,100 @@ components:
       additionalProperties: false
       examples:
         - kind: invoice_imports
+    ReceivedSimulationRequest:
+      type: object
+      properties:
+        sdi_id:
+          type: string
+          pattern: ^[1-9][0-9]{0,11}$
+          description: Synthetic delivery ID, unique within this test company.
+        file_name:
+          type: string
+          pattern: ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,120}$
+        content_base64:
+          description: Exact synthetic XML or opaque bytes. Maximum 4 MiB.
+          type: string
+          minLength: 4
+          format: base64
+          contentEncoding: base64
+          pattern: ^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$
+        sample:
+          description: Generate a marked domestic invoice for the selected test profile instead of uploading bytes.
+          type: string
+          const: domestic
+        metadata:
+          default: generate
+          description: Generate synthetic MT, simulate a missing file or insert a wrong source digest.
+          type: string
+          enum:
+            - generate
+            - missing
+            - wrong_hash
+      required:
+        - sdi_id
+        - file_name
+      additionalProperties: false
+      oneOf:
+        - required:
+            - content_base64
+        - required:
+            - sample
+      examples:
+        - sdi_id: "18200"
+          file_name: example.p7m
+          content_base64: MIIA
+    PurchaseReviewRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+            - hold
+            - exclude
+            - reopen
+            - approve
+        reason:
+          type: string
+          enum:
+            - missing_evidence
+            - duplicate
+            - supplier_query
+            - personal
+            - amount
+            - unsupported
+            - other
+        body_index:
+          type: integer
+          minimum: 0
+          maximum: 50
+          description: One-based XML body. Zero is reserved for an unreadable whole file.
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: The exact received file digest shown during review.
+        version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Current review version, zero before the first decision.
+        expected_amount:
+          description: Exact EUR payable shown in this body. Required only for approval.
+          type: string
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+      required:
+        - action
+        - body_index
+        - sha256
+        - version
+      additionalProperties: false
+      examples:
+        - action: hold
+          reason: missing_evidence
+          body_index: 0
+          sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          version: 0
     CreateNumberingSeriesRequest:
       type: object
       properties:
@@ -12730,6 +13629,8 @@ components:
               - sdi_notification.received
               - transmission_exception.acknowledged
               - received_invoice.created
+              - received_invoice.reviewed
+              - purchase.created
               - numbering_series.created
               - customer.created
               - customer.updated
@@ -12775,6 +13676,8 @@ components:
               - sdi_notification.received
               - transmission_exception.acknowledged
               - received_invoice.created
+              - received_invoice.reviewed
+              - purchase.created
               - numbering_series.created
               - customer.created
               - customer.updated
@@ -15046,6 +15949,7 @@ components:
               - invoices:issue
               - invoices:send
               - received_invoices:read
+              - received_invoices:review
               - events:read
               - transmissions:write
               - invoice_submissions:read
@@ -15092,6 +15996,7 @@ components:
               - invoices:issue
               - invoices:send
               - received_invoices:read
+              - received_invoices:review
               - events:read
               - transmissions:write
               - invoice_submissions:read
@@ -15174,6 +16079,7 @@ components:
               - invoices:issue
               - invoices:send
               - received_invoices:read
+              - received_invoices:review
               - events:read
               - transmissions:write
               - invoice_submissions:read
@@ -15225,6 +16131,7 @@ components:
               - invoices:issue
               - invoices:send
               - received_invoices:read
+              - received_invoices:review
               - events:read
               - transmissions:write
               - invoice_submissions:read
@@ -18228,6 +19135,8 @@ paths:
               - sdi_notification.received
               - transmission_exception.acknowledged
               - received_invoice.created
+              - received_invoice.reviewed
+              - purchase.created
               - numbering_series.created
               - customer.created
               - customer.updated
@@ -18846,6 +19755,8 @@ paths:
               - sdi_notification.received
               - transmission_exception.acknowledged
               - received_invoice.created
+              - received_invoice.reviewed
+              - purchase.created
               - numbering_series.created
               - customer.created
               - customer.updated
@@ -19685,6 +20596,489 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SdiArtifactLink"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/test_helpers/received_invoices:
+    post:
+      operationId: simulateReceivedInvoice
+      summary: Simulate an incoming file
+      tags:
+        - Test helpers
+      description: Test mode only, 404 in live. Keep exact synthetic bytes with generated metadata in the selected sandbox. Repeat an identical delivery safely. No production lookup or SdI reply. Both scopes required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReceivedSimulationRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Simula una fattura ricevuta
+      x-openfatture-scopes:
+        - received_invoices:read
+        - received_invoices:review
+      responses:
+        "200":
+          description: Same delivery.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceivedSimulation"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        "201":
+          description: Test delivery created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceivedSimulation"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    get:
+      operationId: listSimulatedReceivedInvoices
+      summary: List test deliveries
+      tags:
+        - Test helpers
+      description: Test mode only, 404 in live. Simulated files are separate from the verified live inbox.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca le consegne di prova
+      x-openfatture-scopes:
+        - received_invoices:read
+      x-openfatture-default-sort: received_at desc, id desc
+      responses:
+        "200":
+          description: Simulated files.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceivedSimulationList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/received_invoices/{id}:
+    get:
+      operationId: retrieveReceivedInvoice
+      summary: Inspect a received file and its bodies
+      tags:
+        - Purchases
+      description: Checks the original, metadata, buyer, each document, current decision and duplicate risk. Read the file and body issues separately. A test file belongs only to its sandbox.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^rin_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Controlla un file ricevuto e i singoli corpi
+      x-openfatture-scopes:
+        - received_invoices:read
+      responses:
+        "200":
+          description: Purchase review by body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceivedInvoiceDetail"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/received_invoices/{id}/files/{kind}:
+    get:
+      operationId: retrieveReceivedFile
+      summary: Download original or metadata bytes
+      tags:
+        - Purchases
+      description: Get a verified original or associated metadata in base64. Use the private XML download link for live originals over 4 MiB. Embedded attachments stay in the original.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^rin_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - schema:
+            type: string
+            enum:
+              - original
+              - metadata
+          in: path
+          name: kind
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Scarica originale o metadati
+      x-openfatture-scopes:
+        - received_invoices:read
+      responses:
+        "200":
+          description: Exact file bytes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceivedFile"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/received_invoices/{id}/reviews:
+    post:
+      operationId: reviewReceivedInvoice
+      summary: Record a purchase decision
+      tags:
+        - Purchases
+      description: Check the file digest and current body version. Hold or exclude with a reason, reopen for review, or approve one eligible domestic TD01 EUR payable with its expected amount. Approval is final and duplicate guarded. Accounting decisions never change the SdI delivery or move funds. Both scopes required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PurchaseReviewRequest"
+      parameters:
+        - schema:
+            type: string
+            pattern: ^rin_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Registra la decisione su un acquisto
+      x-openfatture-scopes:
+        - received_invoices:read
+        - received_invoices:review
+      responses:
+        "200":
+          description: Decision or exact retry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseReview"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    get:
+      operationId: listPurchaseReviews
+      summary: List accounting decisions
+      tags:
+        - Purchases
+      description: Immutable review history for this file, including the operator, body, version and reason. Use the version to order decisions on the same body.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            pattern: ^rin_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca le decisioni contabili
+      x-openfatture-scopes:
+        - received_invoices:read
+      x-openfatture-default-sort: id desc
+      responses:
+        "200":
+          description: Review history.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseReviewList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/purchases:
+    get:
+      operationId: listPurchases
+      summary: List approved purchases
+      tags:
+        - Purchases
+      description: Approved payables only, separate from the received files and from cash payments. Each purchase links one delivery and body.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca gli acquisti approvati
+      x-openfatture-scopes:
+        - received_invoices:read
+      x-openfatture-default-sort: id desc
+      responses:
+        "200":
+          description: Approved purchases.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/purchases/{id}:
+    get:
+      operationId: retrievePurchase
+      summary: Retrieve an approved purchase
+      tags:
+        - Purchases
+      description: Read the original amount, invoice number, evidence digests, approval and supplier for one approved body.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^pur_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Leggi un acquisto approvato
+      x-openfatture-scopes:
+        - received_invoices:read
+      responses:
+        "200":
+          description: Approved purchase.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Purchase"
           headers:
             Request-Id:
               $ref: "#/components/headers/RequestId"
@@ -21337,6 +22731,8 @@ tags:
     description: The credential of a request, and the signed-in user's accounts and companies.
   - name: API keys
     description: Issue, inspect, rotate and revoke scoped credentials. Only the creation and rotation responses include a secret.
+  - name: Purchases
+    description: Inspect incoming evidence and record an accounting decision for each eligible body.
   - name: History
     description: Bring in historical evidence and retrieve a reproducible manifest without dispatch.
   - name: Events

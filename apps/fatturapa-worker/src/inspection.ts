@@ -63,7 +63,7 @@ export async function inspectDocument(xml: string | Uint8Array): Promise<FileIns
       index: index + 1, document_type: leaf(doc, 'TipoDocumento'), currency: leaf(doc, 'Divisa'),
       date: leaf(doc, 'Data'), number: leaf(doc, 'Numero'), document_total: amount(doc, 'ImportoTotaleDocumento'),
       taxable, tax, summary_total: sum([taxable, tax]), rounding: amount(doc, 'Arrotondamento'),
-      payable: sum(payments.map(p => amount(p, 'ImportoPagamento'))), due_date: due[0] ?? null,
+      payment_count: payments.length, payable: sum(payments.map(p => amount(p, 'ImportoPagamento'))), due_date: due[0] ?? null,
       attachment_count: childrenOf(body, 'Allegati').length, has_withholding: !!childAt(doc, 'DatiRitenuta'),
       referenced_invoices: related.slice(0, 10).map(row => ({ number: leaf(row, 'IdDocumento'), date: leaf(row, 'Data') })),
       has_discount: !!childAt(doc, 'ScontoMaggiorazione'), tax_rows: rows,

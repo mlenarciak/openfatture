@@ -94,6 +94,38 @@ const notes: Record<string, [string, string]> = {
     'Riparti da next_after fino alla fine. Controlla unavailable su ogni pagina.',
     'Follow next_after to the end. Inspect unavailable on each page.',
   ],
+  simulateReceivedInvoice: [
+    'Carica solo dati fittizi. Simula anche metadati mancanti o un’impronta diversa.',
+    'Use fictional data only. Try missing metadata and an incorrect digest as well.',
+  ],
+  listSimulatedReceivedInvoices: [
+    'In produzione usa la lista delle consegne effettive.',
+    'Use the separate real delivery list in production.',
+  ],
+  retrieveReceivedInvoice: [
+    'Controlla i rilievi sul file e sul singolo corpo prima di decidere.',
+    'Read both file and body findings before recording a decision.',
+  ],
+  retrieveReceivedFile: [
+    'Ricalcola SHA-256 sui byte dopo la decodifica base64.',
+    'Recompute SHA-256 on the decoded file bytes.',
+  ],
+  reviewReceivedInvoice: [
+    'Riporta versione, impronta, indice e, per l’approvazione, importo esatto. La decisione riguarda solo la contabilità interna.',
+    'Send the current version, digest, body index and exact amount for approval. This decision affects only internal accounting.',
+  ],
+  listPurchaseReviews: [
+    'Usa la versione per ricostruire la cronologia di un singolo corpo.',
+    'Use the version to reconstruct decisions on one body.',
+  ],
+  listPurchases: [
+    'Consulta le partite approvate separatamente dai file ricevuti.',
+    'Review approved payables separately from received files.',
+  ],
+  retrievePurchase: [
+    'Usa received_invoice e body_index per riaprire la fonte.',
+    'Use received_invoice and body_index to reopen the source.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

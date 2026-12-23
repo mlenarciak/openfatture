@@ -83,3 +83,12 @@ Pass `expected`, `formerProvider`, `accounting`, `readFormerXml`, `apiKey` and `
 - **Identity, artifact or transport failures** also hold the review. Resolve the specific scope, profile, cursor, original, length, digest or link problem before rerunning. A partial match count does not clear a hold.
 
 A `matched` report covers document identity and byte evidence for that window. Accounting still needs to verify every tax summary, line, discount, settlement, due date, credit linkage and payment allocation. Preserve any required originals and evidence before closing the former provider account.
+
+## Triage the live inbox during cutover
+
+Keep one responsible operator on the receipt queue during a routing change. Review the `SdiQueueAge`, `SdiReceiptErrors` and `SdiReceiptDeadLetters` alarms alongside the independent receipt register. An empty company inbox alone cannot demonstrate that the gateway received nothing.
+
+* For a matched `rin_`, verify the original and MT hashes against authorized copies. Compare buyer, source, body count, attachments and every body before approval. The [purchase workflow](../apps/docs/src/content/docs/en/api/purchases.md) records internal decisions. A hold or exclusion cannot reverse the channel acknowledgement. Never re-send a sale to resolve a missing purchase.
+* For unmatched, conflicting or unreadable evidence, keep the exact private gateway object and its delivery reference. Check the authenticated channel, delivery ID, buyer VAT and effective routing approval in the restricted environment. An email address, file name, recipient code or supplier assertion alone cannot assign a file. Keep unknown buyers out of all tenants. Send no raw files through support tickets.
+* For a transient worker failure, recover the original through the controlled receipt queue after correcting the cause. Confirm one delivery, one metadata file, the same digests and exactly the expected body decisions. Stop if the same delivery ID has different metadata or original bytes. Escalate a signed envelope or ZIP for a supported verification path, keeping the envelope intact. Test simulations are isolated and cannot recover production evidence.
+* Compare the approved register and open exceptions separately. Follow up unresolved suppliers before closing the window. Store authoritative evidence and preservation receipts independently of temporary test objects and the gateway's retention period.

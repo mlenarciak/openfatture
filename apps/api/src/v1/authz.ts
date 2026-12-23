@@ -50,6 +50,7 @@ export const AUTHZ_RULES = Object.freeze({
   // Read invoices / received / customers (`*:read`), and the company itself and its profiles.
   // As for customers and products, `invoices:write` includes reading them: a write answers with the invoice (amended in PR-31a).
   'invoices.read': { roles: ALL, keys: { scopes: READ_GRANTS['invoices:read'] } },
+  'received_invoices.review': { roles: WRITERS, keys: { scopes: ['received_invoices:review'] } },
   'received_invoices.read': { roles: ALL, keys: { scopes: ['received_invoices:read'] } },
   // A key's write scope of customers or products includes reading them, as a Stripe restricted key's Write includes
   // Read: a write answers with the object written (amended in PR-28).

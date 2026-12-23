@@ -51,8 +51,9 @@ export function validPolicy(policy: KeyPolicy, account: boolean): boolean {
   return mode !== null && !ceiling.length && !modes.length
     && scopes.every(scope => OPERATION_SCOPES.some(value => scope === value) || (account && ACCOUNT_SCOPES.some(value => scope === value)))
     && (!(account || agent) || !scopes.some(scope => scope.startsWith('webhooks:') || scope === 'exports:read' || scope === 'invoice_imports:write'))
+    && (!scopes.includes('received_invoices:review') || scopes.includes('received_invoices:read'))
     && (!scopes.includes('invoice_imports:write') || scopes.includes('exports:read'))
-    && (!agent || !scopes.some(scope => ['company:write', 'companies:write', 'invoices:issue', 'invoices:send', 'transmissions:write'].includes(scope)));
+    && (!agent || !scopes.some(scope => ['company:write', 'companies:write', 'invoices:issue', 'invoices:send', 'transmissions:write', 'received_invoices:review'].includes(scope)));
 }
 
 export const credentialRecord = keyPolicy.extend({

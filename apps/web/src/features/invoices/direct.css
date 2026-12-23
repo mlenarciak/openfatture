@@ -47,3 +47,12 @@
   .private-download button { min-height: 36px; }
 }
 @media print { .private-download { display: none; } }
+
+.received-actions { display: flex; flex-wrap: wrap; align-items: start; gap: .5rem; }
+.received-review { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--border); padding-block-start: 1rem; }
+.purchase-body { border: 1px solid var(--border); border-radius: .5rem; padding: 1rem; display: grid; gap: .65rem; min-width: 0; }
+.received-files .purchase-body p { margin: 0; }
+@media(max-width:640px) {
+  .received-actions { grid-column: 2; }
+  .purchase-body { padding: .75rem; }
+}

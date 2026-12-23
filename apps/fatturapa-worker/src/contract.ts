@@ -58,6 +58,7 @@ export interface FileBody {
   index: number; document_type: string | null; currency: string | null; date: string | null; number: string | null;
   document_total: string | null; taxable: string | null; tax: string | null; summary_total: string | null;
   payable: string | null; due_date: string | null; rounding: string | null; attachment_count: number;
+  payment_count: number;
   referenced_invoices: { number: string | null; date: string | null }[];
   has_discount: boolean; has_withholding: boolean;
   tax_rows: { rate: string | null; nature: string | null; taxable: string | null; tax: string | null }[];

@@ -32,6 +32,8 @@ export function rightsFor({ role, scopes }: Grant) {
     profile: can('company:read'), editProfile: can('company:write'),
     customers: can('customers:read'), editCustomers: can('customers:write'),
     products: can('products:read'), editProducts: can('products:write'),
+    received: can('received_invoices:read') || role === 'accountant' || role === 'viewer',
+    reviewPurchases: can('received_invoices:read') && can('received_invoices:review'),
     history: manages || role === 'accountant',
     compare: can('invoice_submissions:read') && can('invoices:read'),
     acknowledge: can('transmissions:write') && can('invoices:read'),

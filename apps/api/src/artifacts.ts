@@ -15,6 +15,8 @@ import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from 
 
 export interface StoredArtifact { readonly key: string; readonly sha256: string; readonly bytes: number }
 export interface ArtifactStore {
+  /** Exact received file or MT from the fiscal archive, including non-UTF8 input. */
+  readIncoming?(key: string): Promise<Buffer | undefined>;
   /** Binary evidence is kept separately from generated renders and cannot be passed to the PDF service. */
   putEvidence?(input: EvidenceAddress, bytes: Buffer): Promise<void>;
   readEvidence?(input: EvidenceAddress): Promise<Buffer | undefined>;
@@ -31,7 +33,7 @@ export interface ArtifactStore {
 }
 
 /** Read access only. Older self-hosted archives may serve links only. */
-export type FiscalArchive = Pick<ArtifactStore, 'downloadUrl' | 'exists'> & Partial<Pick<ArtifactStore, 'read'>>;
+export type FiscalArchive = Pick<ArtifactStore, 'downloadUrl' | 'exists'> & Partial<Pick<ArtifactStore, 'read' | 'readIncoming'>>;
 
 const sha256 = (text: string | Buffer) => createHash('sha256').update(text).digest('hex');
 /** Days the bucket keeps a render (infra/src/data-stack.ts `WORKSPACE_EXPIRY_DAYS`, asserted equal in infra/test/storage.test.ts). */
@@ -169,6 +171,24 @@ export function s3Artifacts(bucket: string, client = new S3Client(WORKSPACE_CLIE
       await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: bytes, ContentType: 'application/pdf',
         ContentDisposition: 'attachment', CacheControl: 'private, no-store', ChecksumSHA256: Buffer.from(digest, 'hex').toString('base64') }));
       return { key, sha256: digest, bytes: bytes.length };
+    },
+    async readIncoming(key) {
+      if (!/^sdi\/(?:received|metadata)\/cmp_[0-9A-HJKMNP-TV-Z]{26}\/[a-f0-9]{64}\.xml$/.test(key)) throw new RangeError('Invalid receipt source');
+      try {
+        const { Body, ContentLength } = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+        const max = (key.startsWith('sdi/metadata/') ? 1 : 5) * 1024 * 1024;
+        if (!Body || !ContentLength || ContentLength > max) {
+          if (Body && 'destroy' in Body) Body.destroy();
+          return undefined;
+        }
+        const bytes = Buffer.from(await Body.transformToByteArray());
+        if (ContentLength !== bytes.length) throw new Error('Incomplete file');
+        return bytes;
+      } catch (error) {
+        const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+        if (status === 403 || status === 404) return undefined;
+        throw error;
+      }
     },
     async read(key) {
       // Only server-built company-scoped XML keys. No arbitrary object paths, even from a stored record.
