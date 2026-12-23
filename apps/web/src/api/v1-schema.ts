@@ -713,6 +713,90 @@ export type paths = {
         patch: operations["updateInvoice"];
         trace?: never;
     };
+    "/v1/invoices/{id}/communications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read customer correspondence
+         * @description One message kind per request. The latest status includes the actor and earlier observations. A claim of delivery is independent from SdI and payment. Requires invoice access and the communication permission. Reminders also require collections:read. No operation sends an email or changes the invoice.
+         */
+        get: operations["listCommunications"];
+        put?: never;
+        /**
+         * Prepare a customer message
+         * @description Review both recipient and content. Capture in the test mailbox or prepare an unsent live draft. One per invoice, kind and Rome day, at most 50 per company and mode that day. Exact retries recover the same message. Requires invoice access and the communication permission. Reminders also require collections:read. No operation sends an email or changes the invoice.
+         */
+        post: operations["prepareCommunication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoices/{id}/communications/{message}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download an unsent draft
+         * @description Live only, by the same actor on the same Rome day, while still prepared and eligible. Save the returned eml string exactly and verify its SHA-256. A courtesy draft contains the PDF. Open in a trusted mail client and check the sender and recipient before sending. Requires invoice access and the communication permission. Reminders also require collections:read. No operation sends an email or changes the invoice.
+         */
+        get: operations["retrieveCommunicationDraft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoices/{id}/communications/{message}/observations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record an external outcome
+         * @description Report sent, failed or cancelled first. From sent, report delivered, failed, bounced or complaint. A complaint may also follow delivery. Provide the digest of separate evidence except for cancellation. A bounce or complaint suppresses the address in this company and mode. All observations are unverified. Requires invoice access and the communication permission. Reminders also require collections:read. No operation sends an email or changes the invoice.
+         */
+        post: operations["observeCommunication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoices/{id}/communications/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review a customer message
+         * @description Fixed template for one issued invoice. Check blocked before showing the recipient and text. A review token binds this actor, company, invoice version, customer, language, Rome day and any balance. Requires invoice access and the communication permission. Reminders also require collections:read. No operation sends an email or changes the invoice.
+         */
+        post: operations["previewCommunication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/invoices/{id}/credit_note": {
         parameters: {
             query?: never;
@@ -1861,6 +1945,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/test_mail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inspect captured test messages
+         * @description Test company mailbox, grouped by kind. All addresses are synthetic. In live mode this route is unavailable. Requires invoice access and the communication permission. Reminders also require collections:read. No operation sends an email or changes the invoice.
+         */
+        get: operations["listTestMail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/transmission_exceptions": {
         parameters: {
             query?: never;
@@ -2145,7 +2249,7 @@ export type components = {
                         previous_role?: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
                         /** @enum {string} */
                         role?: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-                        scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write")[];
+                        scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
                     };
                 };
                 id: string;
@@ -2203,7 +2307,7 @@ export type components = {
             };
             expires_at: string | null;
             grantable_modes: ("test" | "live")[];
-            grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+            grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
             id: string;
             installation?: string;
             /** @enum {string} */
@@ -2219,7 +2323,7 @@ export type components = {
             previous_expires_at: string | null;
             revoked_at: string | null;
             rolled_at: string | null;
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
             /**
              * @description A disabled child has no active granting management key or app installation.
              * @enum {string}
@@ -2265,7 +2369,7 @@ export type components = {
             /** @description Only for management keys allowed to create or rotate keys. Default test only. */
             grantable_modes?: ("test" | "live")[];
             /** @description Management only. Maximum rights this credential may give to people or operational keys. */
-            grantable_scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+            grantable_scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
             /** @description Only company owners. Bind this operational key to the installed app, mode, scopes and maximum expiry. */
             installation?: string;
             /**
@@ -2281,7 +2385,7 @@ export type components = {
             /** @description A short label for the integration, without secrets. */
             name: string;
             /** @description Explicit rights only. A management key takes only members and keys permissions. */
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
         };
         /**
          * @example {
@@ -2423,7 +2527,7 @@ export type components = {
             reference: string;
             revoked_at: string | null;
             revoked_by: string | null;
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
             /** @enum {string} */
             status: "active" | "expired" | "revoked";
             version: 1 | 2;
@@ -2464,7 +2568,7 @@ export type components = {
             /** @description Opaque unique reference in this company and mode. Never reuse it, even after revocation. */
             reference: string;
             /** @description Maximum operational rights for this installation. Each key gets a subset. */
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
         };
         /**
          * @description A short-lived download link of an invoice file (`GET /v1/invoices/{id}/xml?redirect=false`).
@@ -2644,6 +2748,258 @@ export type components = {
             balance_token: string;
             /** @description A collection hold reason, or null to release an existing hold. */
             reason: ("dispute" | "missing_evidence" | "agreed_pause" | "review") | null;
+        };
+        /**
+         * @example {
+         *       "object": "communication",
+         *       "kind": "courtesy",
+         *       "language": "it",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "invoice": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "number": "1",
+         *       "day": "2026-12-01",
+         *       "id": "msg_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "content": {
+         *         "recipient": "customer@example.invalid",
+         *         "subject": "[TEST] Fattura n. 1 di Esempio Srl",
+         *         "body": "Prova di consegna",
+         *         "attach_pdf": true,
+         *         "remaining": null,
+         *         "due_date": null
+         *       },
+         *       "created": "2026-12-01T10:00:00.000Z",
+         *       "actor": {
+         *         "type": "user",
+         *         "id": "member"
+         *       },
+         *       "status": "captured",
+         *       "version": 1,
+         *       "observations": [],
+         *       "delivery_verified": false,
+         *       "automatic_delivery": false
+         *     }
+         */
+        Communication: {
+            actor: {
+                id: string;
+                /** @enum {string} */
+                type: "user" | "api_key";
+            };
+            /** @constant */
+            automatic_delivery: false;
+            company: string;
+            content: {
+                attach_pdf: boolean;
+                body: string;
+                due_date: string | null;
+                /** Format: email */
+                recipient: string;
+                remaining: string | null;
+                subject: string;
+            };
+            /** Format: date-time */
+            created: string;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            day: string;
+            /** @constant */
+            delivery_verified: false;
+            id: string;
+            invoice: string;
+            /** @enum {string} */
+            kind: "courtesy" | "reminder";
+            /** @enum {string} */
+            language: "it" | "en";
+            livemode: boolean;
+            number: string;
+            /** @constant */
+            object: "communication";
+            observations: {
+                actor: {
+                    id: string;
+                    /** @enum {string} */
+                    type: "user" | "api_key";
+                };
+                /** Format: date-time */
+                created: string;
+                evidence_sha256: string | null;
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                observed_on: string;
+                /** @enum {string} */
+                status: "sent" | "delivered" | "failed" | "bounced" | "complaint" | "cancelled";
+                version: number;
+            }[];
+            /** @enum {string} */
+            status: "captured" | "prepared" | "sent" | "delivered" | "failed" | "bounced" | "complaint" | "cancelled";
+            version: number;
+        };
+        /**
+         * @example {
+         *       "object": "communication_draft",
+         *       "id": "msg_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "invoice": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": true,
+         *       "file_name": "msg_01JF9B6Z3V8Q4W2N7R5T0YXKCB.eml",
+         *       "bytes": 15,
+         *       "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *       "attachment_sha256": null,
+         *       "eml": "X-Unsent: 1\r\n\r\n"
+         *     }
+         */
+        CommunicationDraft: {
+            attachment_sha256: string | null;
+            bytes: number;
+            company: string;
+            /** @description Save the ASCII message exactly as returned, including CRLF. Check bytes and SHA-256 before opening. The email client must supply the sender. */
+            eml: string;
+            file_name: string;
+            id: string;
+            invoice: string;
+            /** @constant */
+            livemode: true;
+            /** @constant */
+            object: "communication_draft";
+            sha256: string;
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "has_more": false,
+         *       "next_cursor": null,
+         *       "data": []
+         *     }
+         */
+        CommunicationList: {
+            data: components["schemas"]["Communication"][];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
+         * @example {
+         *       "version": 1,
+         *       "status": "sent",
+         *       "observed_on": "2026-12-01",
+         *       "evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "evidence_reviewed": true
+         *     }
+         * @example {
+         *       "version": 1,
+         *       "status": "cancelled",
+         *       "observed_on": "2026-12-01",
+         *       "evidence_sha256": null,
+         *       "evidence_reviewed": true
+         *     }
+         */
+        CommunicationObservationRequest: {
+            /** @constant */
+            evidence_reviewed: true;
+            evidence_sha256: string | null;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            observed_on: string;
+            /** @enum {string} */
+            status: "sent" | "delivered" | "failed" | "bounced" | "complaint" | "cancelled";
+            version: number;
+        };
+        /**
+         * @example {
+         *       "kind": "courtesy",
+         *       "language": "it",
+         *       "review_token": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *       "recipient_reviewed": true,
+         *       "content_reviewed": true
+         *     }
+         */
+        CommunicationPrepareRequest: {
+            /** @constant */
+            content_reviewed: true;
+            /** @enum {string} */
+            kind: "courtesy" | "reminder";
+            /** @enum {string} */
+            language: "it" | "en";
+            /** @constant */
+            recipient_reviewed: true;
+            review_token: string;
+        };
+        /**
+         * @example {
+         *       "object": "communication_preview",
+         *       "kind": "courtesy",
+         *       "language": "it",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "invoice": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "number": "1",
+         *       "day": "2026-12-01",
+         *       "content": {
+         *         "recipient": "customer@example.invalid",
+         *         "subject": "[TEST] Fattura n. 1 di Esempio Srl",
+         *         "body": "Prova di consegna",
+         *         "attach_pdf": true,
+         *         "remaining": null,
+         *         "due_date": null
+         *       },
+         *       "blocked": null,
+         *       "review_token": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *       "automatic_delivery": false
+         *     }
+         */
+        CommunicationPreview: {
+            /** @constant */
+            automatic_delivery: false;
+            blocked: ("not_issued" | "issuer_changed" | "missing_address" | "customer_changed" | "opted_out" | "suppressed" | "not_due" | "on_hold" | "credit_review" | "not_delivered" | "settled" | "already_prepared" | "daily_limit") | null;
+            company: string;
+            content: {
+                attach_pdf: boolean;
+                body: string;
+                due_date: string | null;
+                /** Format: email */
+                recipient: string;
+                remaining: string | null;
+                subject: string;
+            } | null;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            day: string;
+            invoice: string;
+            /** @enum {string} */
+            kind: "courtesy" | "reminder";
+            /** @enum {string} */
+            language: "it" | "en";
+            livemode: boolean;
+            number: string;
+            /** @constant */
+            object: "communication_preview";
+            review_token: string | null;
+        };
+        /**
+         * @example {
+         *       "kind": "courtesy",
+         *       "language": "it"
+         *     }
+         */
+        CommunicationPreviewRequest: {
+            /** @enum {string} */
+            kind: "courtesy" | "reminder";
+            /** @enum {string} */
+            language: "it" | "en";
         };
         /**
          * @description A company of an account: its metadata, shared by test and live mode.
@@ -3078,7 +3434,7 @@ export type components = {
             object: "company_member";
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
             subject: string;
             version: number;
         };
@@ -5790,7 +6146,7 @@ export type components = {
             locale?: "it" | "en";
             /** @enum {string} */
             role: "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
             /** @description Request an email notification in addition to the in-app invitation. Default false. */
             send_email?: boolean;
         };
@@ -9035,7 +9391,7 @@ export type components = {
                     /** @enum {string} */
                     role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
                     sandbox_only: boolean;
-                    scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write")[];
+                    scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
                 }[];
             } | null;
             /** @constant */
@@ -12045,7 +12401,7 @@ export type components = {
             object: "invitation";
             /** @enum {string} */
             role: "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
         };
         /**
          * @example {
@@ -12350,7 +12706,7 @@ export type components = {
         UpdateMemberRequest: {
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
         };
         /**
          * @example {
@@ -15257,6 +15613,274 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Invoice"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listCommunications: {
+        parameters: {
+            query: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                kind: "courtesy" | "reminder";
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Messages in reverse ID order. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommunicationList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    prepareCommunication: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommunicationPrepareRequest"];
+            };
+        };
+        responses: {
+            /** @description The same request, with its latest status. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Communication"];
+                };
+            };
+            /** @description Recorded in this mode. */
+            201: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Communication"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveCommunicationDraft: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+                message: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Private, unsent email for a local client. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommunicationDraft"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    observeCommunication: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+                message: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommunicationObservationRequest"];
+            };
+        };
+        responses: {
+            /** @description The same request, with its latest status. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Communication"];
+                };
+            };
+            /** @description Recorded in this mode. */
+            201: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Communication"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    previewCommunication: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommunicationPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The exact content or a reason to stop. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommunicationPreview"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
@@ -18571,6 +19195,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReceivedSimulation"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listTestMail: {
+        parameters: {
+            query: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                kind: "courtesy" | "reminder";
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Messages in reverse ID order. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommunicationList"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

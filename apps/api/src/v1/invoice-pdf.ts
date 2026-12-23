@@ -13,7 +13,7 @@ import { idParams } from './invoices.js';
 import { problemResponses } from './schemas.js';
 import { callWorker } from './worker.js';
 
-type PdfOptions = Pick<LifecycleOptions, 'now' | 'worker' | 'artifacts' | 'storage'> & { fiscalArchive?: FiscalArchive };
+export type PdfOptions = Pick<LifecycleOptions, 'now' | 'worker' | 'artifacts' | 'storage'> & { fiscalArchive?: FiscalArchive };
 
 const pdfLinkSchema = () => z.object({
   object: z.literal('artifact_link'), artifact: z.enum(['pdf', 'proforma']), file_name: z.string(),
@@ -69,6 +69,26 @@ async function sourceXml(options: PdfOptions, scope: TenantScope, record: Invoic
   throw new ProblemError('artifact_unavailable');
 }
 
+async function render(options: PdfOptions, input: PdfRequest) {
+  const response = await callWorker(options.worker, input);
+  if (!response.ok && response.error === 'pdf_too_large') throw new ProblemError('payload_too_large');
+  if (!response.ok || response.op !== 'pdf') throw new Error('Invalid PDF worker response');
+  const bytes = Buffer.from(response.base64, 'base64');
+  if (bytes.length > MAX_PDF_BYTES || bytes.toString('base64') !== response.base64 ||
+      bytes.toString('ascii', 0, 5) !== '%PDF-' || !bytes.subarray(-16).toString().trimEnd().endsWith('%%EOF')) throw new Error('Invalid PDF attachment');
+  return bytes;
+}
+
+/** One source and one validation path for both the PDF download and the attachment in an unsent draft. */
+export async function issuedPdf(options: PdfOptions, scope: TenantScope, record: InvoiceRecord, locale: PdfRequest['locale']) {
+  const n = record.numbering;
+  if (!n || record.status === 'draft' || record.status === 'voided') throw new ProblemError('invoice_not_finalized');
+  const bytes = await render(options, { op: 'pdf', locale, mode: scope.mode, updated: record.updated, invoice: printFields(record),
+    status: record.status, number: n.number, xml: await sourceXml(options, scope, record) });
+  const name = (n.series_code + '-' + n.year + '-' + n.number + '.pdf').replace(/[^A-Za-z0-9._-]/g, '_');
+  return { bytes, name: record.livemode ? name : 'TEST-' + name };
+}
+
 type Readers = Pick<LifecycleHelpers, 'authorized' | 'read' | 'scopeOf' | 'matches'> & {
   staleness: (access: CompanyAccess, record: InvoiceRecord, scope?: Awaited<ReturnType<LifecycleHelpers['scopeOf']>>) => Promise<boolean>;
 };
@@ -106,8 +126,7 @@ export function invoicePdfRoutes(app: FastifyInstance, options: PdfOptions, read
       if (record.id !== request.params.id || record.livemode !== (mode === 'live')) throw new ProblemError('resource_not_found');
       readers.matches(request, record);
       const locale = request.locale!;
-      const common = { op: 'pdf' as const, locale, mode, updated: record.updated, invoice: printFields(record) };
-      let input: PdfRequest;
+      let bytes: Buffer;
       let name: string;
       if (draft) {
         if (record.status !== 'draft') throw new ProblemError('invoice_not_draft');
@@ -116,21 +135,12 @@ export function invoicePdfRoutes(app: FastifyInstance, options: PdfOptions, read
           pointer: '', code: 'draft_stale', detail: locale === 'it' ? 'Aggiorna e salva la bozza prima di scaricare la pro forma.' : 'Review and save the draft again before downloading the pro forma.',
         }] });
         const { identity, seat, rea, tax_regime } = current.profile;
-        input = { ...common, status: 'draft', issuer: { identity, seat, rea, tax_regime } };
-        name = 'Pro-forma-' + record.id.slice(-8) + '.pdf';
+        bytes = await render(options, { op: 'pdf', locale, mode, updated: record.updated, invoice: printFields(record),
+          status: 'draft', issuer: { identity, seat, rea, tax_regime } });
+        name = (record.livemode ? '' : 'TEST-') + 'Pro-forma-' + record.id.slice(-8) + '.pdf';
       } else {
-        const n = record.numbering;
-        if (!n || record.status === 'draft' || record.status === 'voided') throw new ProblemError('invoice_not_finalized');
-        input = { ...common, status: record.status, number: n.number, xml: await sourceXml(options, scope, record) };
-        name = (n.series_code + '-' + n.year + '-' + n.number + '.pdf').replace(/[^A-Za-z0-9._-]/g, '_');
+        ({ name, bytes } = await issuedPdf(options, scope, record, locale));
       }
-      if (!record.livemode) name = 'TEST-' + name;
-      const response = await callWorker(options.worker, input);
-      if (!response.ok && response.error === 'pdf_too_large') throw new ProblemError('payload_too_large');
-      if (!response.ok || response.op !== 'pdf') throw new Error('Invalid PDF worker response');
-      const bytes = Buffer.from(response.base64, 'base64');
-      if (bytes.length > MAX_PDF_BYTES || bytes.toString('base64') !== response.base64 ||
-          bytes.toString('ascii', 0, 5) !== '%PDF-' || !bytes.subarray(-16).toString().trimEnd().endsWith('%%EOF')) throw new Error('Invalid PDF attachment');
       // Rendering can span an access change, a correction, or the arrival of a receipt.
       const current = await readers.authorized(request, 'invoices.read');
       if (current.scope.company !== scope.company || current.scope.account !== scope.account || current.mode !== mode) throw new ProblemError('access_changed');

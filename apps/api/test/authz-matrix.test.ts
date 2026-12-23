@@ -40,6 +40,8 @@ const ROWS: Record<Action, Row> = {
   'invoices.notes': { roles: ['y', 'y', 'no_approval', 'y', 'n', 'n'], key: 'invoices:send', approval: true },
   'invoice_submissions.preview': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'invoice_submissions:read' },
   'transmissions.acknowledge': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'transmissions:write' },
+  'communications.read': { roles: ['y', 'y', 'y', 'y', 'y', 'n'], key: 'communications:read', alsoKey: 'communications:write' },
+  'communications.write': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'communications:write' },
   'collections.read': { roles: ['y', 'y', 'y', 'y', 'y', 'n'], key: 'collections:read', alsoKey: 'collections:write' },
   'collections.write': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'collections:write' },
   'invoice_imports.write': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'invoice_imports:write' },
@@ -93,7 +95,7 @@ function expected(action: Action, subject: AuthzSubject, context: AuthzContext):
       : (subject.role !== undefined && mark(row.roles[COMPANY_ROLES.indexOf(subject.role)]!, context)) || (subject.account_role !== undefined && mark(row.roles[1]!, context));
     if (!allowed) return 'permission_denied';
   } else {
-    if (['collections.read', 'collections.write', 'exports.read', 'usage.read', 'invoice_imports.write', 'webhooks.read', 'webhooks.manage', 'webhooks.replay'].includes(action) &&
+    if (['communications.read', 'communications.write', 'collections.read', 'collections.write', 'exports.read', 'usage.read', 'invoice_imports.write', 'webhooks.read', 'webhooks.manage', 'webhooks.replay'].includes(action) &&
       (subject.owner === 'account' || subject.agent || !subject.scopes)) return 'permission_denied';
     if (row.key === 'never' || (row.accountKey && subject.owner !== 'account')) return 'permission_denied';
     if (subject.scopes !== null && !subject.scopes.includes(row.key) && !(row.alsoKey && subject.scopes.includes(row.alsoKey)) && !(row.thirdKey && subject.scopes.includes(row.thirdKey))) return 'permission_denied';

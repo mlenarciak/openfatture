@@ -18,6 +18,7 @@ export const EVENT_TYPES = [
   'numbering_series.created', 'invoice_import.created', 'export.created', 'period_export.created',
   'product.created', 'product.updated', 'product.deleted',
   'receivable.updated', 'payable.updated',
+  'communication.prepared', 'communication.observed',
   'collection.held', 'collection.released', 'payment.reversed',
   'collection.created', 'collection.deleted', 'payment.created', 'payment.deleted',
   'company.created', 'company.updated', 'company.readiness_changed', 'company.live_activated', 'company.vat_verification_changed',

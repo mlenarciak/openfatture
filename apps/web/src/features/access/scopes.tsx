@@ -4,6 +4,8 @@ import { useI18n } from '@/i18n';
 import { CheckField } from '@/components/form-fields';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
+const messageRead = 'communications:read' as const;
+const messageWrite = 'communications:write' as const;
 const moneyRead = 'collections:read' as const;
 const moneyWrite = 'collections:write' as const;
 const usageScope = 'usage:read' as const;
@@ -76,6 +78,16 @@ export function ScopeEditor({ value, onChange, profileWrite = false, webhookAcce
       checked={value.includes(reviewScope)} onChange={event => update([reviewScope], event.target.checked ? reviewScope : undefined)}>
       {t('purchases.permission')}{codes && <code>{reviewScope}</code>}
     </CheckField>}
+    {(!codes || webhookAccess) && !agent && <>
+      <CheckField disabled={full && !value.includes(messageRead) && !value.includes(messageWrite)}
+        checked={value.includes(messageRead) || value.includes(messageWrite)} onChange={event => update([messageRead, messageWrite], event.target.checked ? messageRead : undefined)}>
+        {t('messageAccess.read')}{codes && <code>{messageRead}</code>}
+      </CheckField>
+      <CheckField disabled={!value.includes(messageRead) && !value.includes(messageWrite)} checked={value.includes(messageWrite)}
+        onChange={event => update([messageRead, messageWrite], event.target.checked ? messageWrite : messageRead)}>
+        {t('messageAccess.write')}{codes && <code>{messageWrite}</code>}
+      </CheckField>
+    </>}
     <CheckField disabled={full && !value.includes(eventScope)} checked={value.includes('events:read')} onChange={event => update(['events:read'], event.target.checked ? 'events:read' : undefined)}>
       {t('access.eventRead')}{codes && <code>{eventScope}</code>}
     </CheckField>

@@ -6,6 +6,8 @@ sidebar:
 ---
 Una fattura emessa può essere ancora da saldare. In **Scadenziario** scegli **Incassi** o **Pagamenti ai fornitori** e apri i dettagli del documento. Controlla importo originario, note di credito, movimenti e residuo. Ogni registrazione è in euro. Non sposta denaro, non invia email e non modifica la fattura, l’esito dello SdI o l’acquisto approvato.
 
+Per preparare una copia o un promemoria vedi [Copie e promemoria](/docs/it/api/communications/).
+
 ## Prova in un’azienda di test
 
 Usa una chiave aziendale con `collections:read` e `invoices:read` per gli incassi o `received_invoices:read` per i pagamenti ai fornitori. `collections:write` comprende la lettura delle partite e consente di registrare, stornare e sospendere. Assegna i permessi esplicitamente. Il commercialista può consultare lo storico.

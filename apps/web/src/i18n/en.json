@@ -2686,6 +2686,10 @@
     "original": "Download submitted XML",
     "rejected": "Download rejected XML"
   },
+  "messageAccess": {
+    "read": "Read customer messages with invoice access",
+    "write": "Prepare messages and record external outcomes"
+  },
   "developers": {
     "title": "Developers",
     "keys": "API keys",
