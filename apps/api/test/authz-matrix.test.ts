@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { InjectOptions } from 'fastify';
-import { COMPANY_ROLES, type AccountRole, type CompanyRole, type Mode } from '../src/repo/index.js';
+import { accountScope, membershipItems, tenantScope, COMPANY_ROLES, type AccountRole, type CompanyRole, type Mode } from '../src/repo/index.js';
 import { ACTIONS, authorize, requireLiveActivated, type Action, type AuthzContext, type AuthzSubject } from '../src/v1/authz.js';
 import { createSyntheticIdentifiers } from '@openfatture/domain';
 import { handle } from '@openfatture/fatturapa-worker/handler';
-import { harness, pathF } from './support/companies.js';
+import { harness, NOW, pathF } from './support/companies.js';
 
 // The authorization matrix of plan §5.2, written out here as the oracle, independently of src/v1/authz.ts. Every
 // action is checked for every role, account role, mode, key kind, scope set and condition; the routes that exist are
@@ -206,7 +206,8 @@ describe('the matrix over HTTP, for the routes that exist', () => {
   const apps: Array<ReturnType<typeof harness>> = [];
   afterEach(async () => { await Promise.all(apps.splice(0).map(entry => entry.app.close())); });
 
-  it.each(CASES)('%s', async (_name, action, route) => {
+  // A fresh store per route and principal class keeps updates in one class out of the next.
+  async function scenario(route: Route) {
     const h = harness(undefined, { worker: handle });
     apps.push(h);
     const company = await h.create('owner-0');
@@ -222,11 +223,24 @@ describe('the matrix over HTTP, for the routes that exist', () => {
       return id;
     };
     const statusOf = (outcome: Expected) => outcome === 'allowed' || outcome === 'approval' ? route.ok : 403;
+    return { h, company, seed, finalized, statusOf };
+  }
+
+  it.each(CASES)('%s with people', async (_name, action, route) => {
+    const { h, company, seed, finalized, statusOf } = await scenario(route);
     // People: one per company role, and an account admin without a company role. An account-level route does not find
     // an account its caller holds no role in (404, never 403).
     const persons: Array<{ sub: string; subject: AuthzSubject }> = COMPANY_ROLES.filter(role => role !== 'owner').map(role => ({ sub: `as-${role}`, subject: { kind: 'person', mode: route.mode, role } }));
     for (const { sub, subject } of persons) await h.join(company, sub, (subject as { role: CompanyRole }).role);
     persons.push({ sub: 'owner-0', subject: { kind: 'person', mode: route.mode, role: 'owner', account_role: 'account_owner' } });
+    const admin = 'portfolio-admin';
+    const scope = tenantScope({ account: company.account, company: company.id, mode: 'live' });
+    const unit = h.repository.unitOfWork(scope, { type: 'user', subject: 'owner-0' }, { administer: 'account' });
+    for (const row of membershipItems(accountScope(company.account), admin, 'account_admin', NOW.toISOString())) unit.put(row);
+    await unit.commit({ event: { type: 'company.updated', object: { object: 'company', id: company.id } },
+      audit: { action: 'account.member.add', target: admin } });
+    expect(await h.repository.companyMember(scope, admin)).toBeUndefined();
+    persons.push({ sub: admin, subject: { kind: 'person', mode: route.mode, account_role: 'account_admin' } });
     for (const { sub, subject } of persons) {
       const response = await h.call(await route.request({ company, seed, finalized, headers: mode => h.as(sub, { 'openfatture-company': company.id, 'openfatture-mode': mode }) }));
       const want = expected(action, subject, {});
@@ -234,11 +248,15 @@ describe('the matrix over HTTP, for the routes that exist', () => {
       expect(`${sub}: ${response.statusCode}`, response.body).toBe(`${sub}: ${status}`);
       if (status === 403) expect(response.json().code).toBe(want);
     }
+  });
+
+  for (const owner of ['company', 'account'] as const) it.each(CASES)(`%s with ${owner} keys`, async (_name, action, route) => {
+    const { h, company, seed, finalized, statusOf } = await scenario(route);
     // Keys of the route's mode: company and account keys, with the action's scope (or the write scope that includes
     // it), another scope, or unrestricted.
     // Invoice routes also try the read scope and the send scope alone (PR-31b: neither may finalize, reopen or void).
     const invoiceScopes = /^(invoices|drafts)\./.test(action) ? [['invoices:read'], ['invoices:send']] : [];
-    for (const owner of ['company', 'account'] as const) for (const scopes of [null, [ROWS[action].key], ...(ROWS[action].alsoKey ? [[ROWS[action].alsoKey!]] : []), ...(ROWS[action].thirdKey ? [[ROWS[action].thirdKey!]] : []), ['exports:read'], ...invoiceScopes]) {
+    for (const scopes of [null, [ROWS[action].key], ...(ROWS[action].alsoKey ? [[ROWS[action].alsoKey!]] : []), ...(ROWS[action].thirdKey ? [[ROWS[action].thirdKey!]] : []), ['exports:read'], ...invoiceScopes]) {
       const secret = h.key({ account: company.account, ...(owner === 'company' ? { company: company.id } : {}) }, route.mode, scopes);
       const response = await h.call(await route.request({ company, seed, finalized, headers: () => h.as(secret, owner === 'account' ? { 'openfatture-company': company.id } : {}) }));
       const want = expected(action, { kind: 'key', mode: route.mode, owner, scopes, agent: false }, {});

@@ -63,16 +63,26 @@ describe.each(backends)('repository on %s', (_name, store) => {
       const prober = scopeOf(base + b[0], base + b[1], b[2]);
       const invoices = Array.from({ length: count }, (_, i) => base + 10 + i);
       await seed(repository, owner, invoices);
-      for (const n of invoices) {
-        expect(await repository.entity(owner, 'INV', id('inv', n))).toBeDefined();
-        expect(await repository.entity(prober, 'INV', id('inv', n))).toBeUndefined();
-      }
-      if (prober.account !== owner.account) expect(await repository.account(prober)).toBeUndefined();
-      if (prober.company !== owner.company || prober.account !== owner.account) expect(await repository.company(prober)).toBeUndefined();
-      expect(await repository.profile(prober)).toBeUndefined();
+      // Only after both seed transactions commit. Each generated company has its own partition.
+      // Issue independent reads together and wait for every check before trying the foreign write.
       const binding = { list: 'invoices', scope: prober, filters: {} };
-      const list = await repository.list(codec, { binding, query: { index: 'gsi1', pk: listPartition(prober, 'INV') }, limit: 10 });
-      const events = await repository.list(codec, { binding: { ...binding, list: 'events' }, query: { pk: keys.entity(prober, 'EVT', id('evt', 1)).pk, sk: { prefix: 'EVT#' } }, limit: 10 });
+      const [list, events, account, company, profile, pairs] = await Promise.all([
+        repository.list(codec, { binding, query: { index: 'gsi1', pk: listPartition(prober, 'INV') }, limit: 10 }),
+        repository.list(codec, { binding: { ...binding, list: 'events' }, query: { pk: keys.entity(prober, 'EVT', id('evt', 1)).pk, sk: { prefix: 'EVT#' } }, limit: 10 }),
+        repository.account(prober), repository.company(prober), repository.profile(prober),
+        Promise.all(invoices.map(n => Promise.all([
+          repository.entity(owner, 'INV', id('inv', n)), repository.entity(prober, 'INV', id('inv', n)),
+        ]))),
+      ]);
+      for (const [own, foreign] of pairs) {
+        expect(own).toBeDefined();
+        expect(foreign).toBeUndefined();
+      }
+      if (prober.account !== owner.account) expect(account).toBeUndefined();
+      else expect(account?.id).toBe(owner.account);
+      if (prober.company !== owner.company || prober.account !== owner.account) expect(company).toBeUndefined();
+      else expect(company?.id).toBe(owner.company);
+      expect(profile).toBeUndefined();
       expect([...list.items, ...events.items]).toEqual([]);
       // Writes: a unit of work for the prober can neither reach the owner's items nor commit on its company.
       const uow = repository.unitOfWork(prober, actor);
