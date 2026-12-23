@@ -470,6 +470,20 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'In prova usa la posta interna. Le bozze email da scaricare sono disponibili solo in produzione.',
     },
   },
+  {
+    ids: ['retrieveHistoricalCreditBasis', 'listHistoricalCreditReviews'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Inspect a synthetic TD01 and its earlier credits with separate RC or MC XML for each file.',
+      it: 'Controlla un TD01 simulato e gli storni precedenti con un file XML RC o MC per ogni originale.',
+    },
+  },
+  {
+    ids: ['recordHistoricalCreditReview'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'As the owner, reconcile a complete simulated ledger. Withdraw the decision using its digest.',
+      it: 'Come titolare, riconcilia un registro simulato completo. Ritira la verifica con la sua impronta.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

@@ -77,6 +77,7 @@ export const AUTHZ_RULES = Object.freeze({
   'invoice_imports.write': { roles: ADMINS, keys: { scopes: ['invoice_imports:write'] } },
   'receiving_route.history': { roles: ADMINS, keys: 'never' },
   'receiving_route.observe': { roles: OWNER, keys: 'never' },
+  'historical_credit.review': { roles: OWNER, keys: 'never' },
   'preservation.policy': { roles: OWNER, keys: 'never' },
   'preservation.observe': { roles: ADMINS, keys: 'never' },
   'numbering.propose': { roles: ADMINS, keys: 'never' },

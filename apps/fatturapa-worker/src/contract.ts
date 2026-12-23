@@ -7,6 +7,7 @@
  * - `render_check`: render a derived invoice and validate the result, for previews and finalize;
  * - `pdf`: draw a courtesy copy from a verified canonical render, or a pro forma from a saved draft;
  * - `parse`: bounded document headers, one summary per body and a validation report, with no arbitrary XML fragments;
+ * - `inspect_receipt`: bounded RC or MC cross-check fields, without authenticating an external receipt;
  * - `unwrap` is reserved for later.
  *
  * Every payload stays under the 6 MB synchronous-invoke limit: the API forwards the file in the encoding it received
@@ -16,7 +17,7 @@
 import type { CivilDate, Invoice } from '@openfatture/domain';
 import type { InvoiceFormat, RenderChange, RenderIssue, RenderIssuer, SchemaId, ValidationIssue } from '@openfatture/fatturapa';
 
-export const WORKER_OPERATIONS = ['validate', 'render_check', 'parse', 'unwrap', 'pdf'] as const;
+export const WORKER_OPERATIONS = ['validate', 'render_check', 'parse', 'unwrap', 'pdf', 'inspect_receipt'] as const;
 export type WorkerOperation = (typeof WORKER_OPERATIONS)[number];
 
 /** Issues beyond this many are dropped (`truncated: true`), so a pathological file cannot overflow the response. */
@@ -60,7 +61,7 @@ export interface FileBody {
   payable: string | null; due_date: string | null; rounding: string | null; attachment_count: number;
   payment_count: number;
   referenced_invoices: { number: string | null; date: string | null }[];
-  has_discount: boolean; has_withholding: boolean;
+  has_discount: boolean; has_withholding: boolean; ordinary_vat?: boolean;
   tax_rows: { rate: string | null; nature: string | null; taxable: string | null; tax: string | null }[];
 }
 export interface FileInspection {
@@ -68,7 +69,10 @@ export interface FileInspection {
   supplier: FileParty; buyer: FileParty; tax_regime: string | null; transmitter: string | null; recipient_code: string | null;
   body_count: number; bodies: FileBody[]; truncated: boolean;
 }
-export type WorkerRequest = ValidateRequest | ParseRequest | RenderCheckRequest | PdfRequest | { readonly op: 'unwrap' };
+export interface ReceiptSummary {
+  type: 'RC' | 'MC'; file_name: string; sha256: string; sdi_id: string; simulated_or_empty: boolean;
+}
+export type WorkerRequest = { readonly op: 'inspect_receipt'; readonly xml_base64: string } | ValidateRequest | ParseRequest | RenderCheckRequest | PdfRequest | { readonly op: 'unwrap' };
 
 export interface WorkerReport {
   readonly format?: InvoiceFormat;
@@ -82,6 +86,7 @@ export interface WorkerReport {
 }
 
 export type WorkerResponse =
+  | { readonly ok: true; readonly op: 'inspect_receipt'; readonly receipt: ReceiptSummary | null }
   | { readonly ok: true; readonly op: 'pdf'; readonly base64: string }
   | { readonly ok: false; readonly op: 'pdf'; readonly error: 'pdf_too_large' }
   | { readonly ok: true; readonly op: 'validate'; readonly report: WorkerReport }

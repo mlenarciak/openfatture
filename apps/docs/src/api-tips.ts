@@ -258,6 +258,18 @@ const notes: Record<string, [string, string]> = {
     'Cerca i messaggi del tipo scelto nella posta di test. Non partono email.',
     'Check the test mailbox for the selected message kind. No emails leave the app.',
   ],
+  retrieveHistoricalCreditBasis: [
+    'Confronta per aliquota imponibile e IVA residui con il registro completo, incluse le note emesse altrove.',
+    'Compare remaining net and VAT per rate with the full register, including credits created elsewhere.',
+  ],
+  recordHistoricalCreditReview: [
+    'Il titolare conferma con la propria sessione. Conserva separatamente il riscontro del registro e controlla la ricevuta di ogni file.',
+    'Use the owner session. Retain the independent reconciliation evidence and check every receipt.',
+  ],
+  listHistoricalCreditReviews: [
+    'Ogni verifica riguarda gli stessi byte, anche tra revisioni. Leggi il riepilogo aggiornato prima di proseguire.',
+    'Decisions follow the same bytes across revisions. Recheck the latest basis before proceeding.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

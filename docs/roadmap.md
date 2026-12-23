@@ -1107,7 +1107,7 @@ All sources (Aruba push, Aruba poll, sandbox, manual import, PEC) produce `Provi
   - `stamp_duty.quarter_closed`;
   - `invitation.{created, revoked, declined}`, `member.{joined, updated, removed}`;
   - `api_key.{created, rolled, revoked}`;
-  - `preservation.{policy, observed}` (internal evidence journal), `receiving_route.observed` (internal, owner portal observation), `numbering_series.created`, `numbering_opening.{proposed, approved}` (internal, owner review), `webhook_endpoint.{created, updated, deleted, disabled, test}`, `webhook_delivery.replayed`. Endpoint management stays in the internal event log. Only the addressed endpoint receives a test ping.
+  - `historical_credit.reviewed` (internal owner decision), `preservation.{policy, observed}` (internal evidence journal), `receiving_route.observed` (internal, owner portal observation), `numbering_series.created`, `numbering_opening.{proposed, approved}` (internal, owner review), `webhook_endpoint.{created, updated, deleted, disabled, test}`, `webhook_delivery.replayed`. Endpoint management stays in the internal event log. Only the addressed endpoint receives a test ping.
   - `approval.{requested, decided}`.
 - Event retention: 30 days via the API (`EVT#` items with TTL). Audit records: **11 years** in FiscalArchive (replacing "permanently").
 

@@ -1,4 +1,4 @@
-import { canonicalizeDecimal, isValidDecimal, sumAmounts } from '@openfatture/domain';
+import { canonicalizeDecimal, decimalToUnits, isValidDecimal, sumAmounts } from '@openfatture/domain';
 import {
   childAt, childrenOf, hasTestModeMarker, localName, located, parseXml, textAt, XmlInputError, type Located, type XmlElement,
 } from '@openfatture/fatturapa';
@@ -31,6 +31,35 @@ function amount(node: Located | undefined, name: string) {
 function sum(values: (string | null)[]) {
   if (!values.length || values.includes(null)) return null;
   try { return sumAmounts(values); } catch { return null; }
+}
+
+/** Narrow positive VAT profile for corrections of an outside sale. A summary is eligible
+ * only when all lines match it exactly and its own VAT rounds to the printed amount. */
+function ordinaryVat(body: Located, doc: Located | undefined, summaries: Located[]): boolean {
+  const special = (node: Located | undefined, ...names: string[]) => names.some(name => !!childAt(node, name));
+  const lines = childrenOf(childAt(body, 'DatiBeniServizi'), 'DettaglioLinee');
+  if (special(doc, 'DatiBollo', 'Arrotondamento', 'DatiRitenuta', 'ScontoMaggiorazione', 'DatiCassaPrevidenziale', 'Art73') ||
+      !lines.length || !summaries.length || summaries.length > 4) return false;
+  const totals = new Map<string, bigint>();
+  for (const line of lines) {
+    const rate = leaf(line, 'AliquotaIVA');
+    const net = amount(line, 'PrezzoTotale');
+    if (!rate || !['4.00', '5.00', '10.00', '22.00'].includes(rate) ||
+        special(line, 'ScontoMaggiorazione', 'TipoCessionePrestazione', 'Ritenuta', 'Natura') ||
+        !net || decimalToUnits(net, 'amount') <= 0n) return false;
+    totals.set(rate, (totals.get(rate) ?? 0n) + decimalToUnits(net, 'amount'));
+  }
+  for (const row of summaries) {
+    const rate = leaf(row, 'AliquotaIVA');
+    const base = amount(row, 'ImponibileImporto');
+    const tax = amount(row, 'Imposta');
+    if (!rate || !base || !tax || special(row, 'Natura', 'SpeseAccessorie', 'Arrotondamento') ||
+        (leaf(row, 'EsigibilitaIVA') ?? 'I') !== 'I') return false;
+    const net = decimalToUnits(base, 'amount');
+    if (totals.get(rate) !== net || (net * decimalToUnits(rate, 'percentage') + 5000n) / 10000n !== decimalToUnits(tax, 'amount')) return false;
+    totals.delete(rate);
+  }
+  return !totals.size;
 }
 
 const BODY_LIMIT = 50;
@@ -66,7 +95,7 @@ export async function inspectDocument(xml: string | Uint8Array): Promise<FileIns
       payment_count: payments.length, payable: sum(payments.map(p => amount(p, 'ImportoPagamento'))), due_date: due[0] ?? null,
       attachment_count: childrenOf(body, 'Allegati').length, has_withholding: !!childAt(doc, 'DatiRitenuta'),
       referenced_invoices: related.slice(0, 10).map(row => ({ number: leaf(row, 'IdDocumento'), date: leaf(row, 'Data') })),
-      has_discount: !!childAt(doc, 'ScontoMaggiorazione'), tax_rows: rows,
+      has_discount: !!childAt(doc, 'ScontoMaggiorazione'), tax_rows: rows, ordinary_vat: ordinaryVat(body, doc, details),
     };
   });
   return {
