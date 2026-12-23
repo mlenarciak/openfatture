@@ -18,11 +18,13 @@ export function ReceiptDownload({ company, attempt }: { company: string; attempt
   return file && file.kind === 'receipt' ? <PrivateDownload key={file.name} company={company} file={file} /> : null;
 }
 
+const ReceivingRoute = lazy(() => import('./receiving-route'));
 const PurchaseReview = lazy(() => import('./purchase-review'));
 
 export function ReceivedFiles({ company }: { company: string }) {
   const { api, keys, session, mode, check } = useBilling(company);
-  const { reviewPurchases } = useRights();
+  const { reviewPurchases, profile } = useRights();
+  const [route, setRoute] = useState(false);
   const [opened, setOpened] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -74,6 +76,10 @@ export function ReceivedFiles({ company }: { company: string }) {
       </div>
     </div>
     <p className="onboarding-lead">{t(session ? 'received.lead' : 'purchases.sandbox')}</p>
+    {profile && <details className="summary-section min-w-0" open={route} onToggle={event => setRoute(event.currentTarget.open)}>
+      <summary className="cursor-pointer font-semibold">{t('receiving.title')}</summary>
+      {route && <Suspense fallback={<Pending />}><ReceivingRoute key={company + mode} company={company} /></Suspense>}
+    </details>}
     {error !== undefined && <Problem error={error} />}
     <div ref={pages.top} tabIndex={-1} aria-busy={list.isFetching} className="list-results">
       {list.isPending ? <Pending /> : list.error ? <Failure error={list.error} retry={() => void list.refetch()} />

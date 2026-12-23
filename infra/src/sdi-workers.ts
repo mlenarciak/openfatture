@@ -107,6 +107,7 @@ export function productionSdiWorkers(scope: Stack, props: {
   api.addEnvironment('FISCAL_ARCHIVE_BUCKET', data.fiscalArchive.bucketName);
   api.addEnvironment('SDI_DIRECT_ENABLED', 'true');
   api.addEnvironment('SDI_STAGE', 'prod');
+  if (config.recipientCode) api.addEnvironment('SDI_RECIPIENT_CODE', config.recipientCode);
   worker.addEnvironment('SDI_SENDER_FUNCTION', sender.functionName);
   sender.grantInvoke(worker);
   verifier.grantInvoke(consumer);

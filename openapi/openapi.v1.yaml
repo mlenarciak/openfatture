@@ -8577,6 +8577,242 @@ components:
           data: []
           has_more: false
           next_cursor: null
+    ReceivingRegistration:
+      type: object
+      properties:
+        object:
+          type: string
+          const: receiving_registration
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+          const: true
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        recorded_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        recorded_by:
+          type: string
+          minLength: 1
+        channel_revision:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        route_token:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: Token of the route and latest observation just reviewed.
+        vat_number:
+          type: string
+          pattern: ^\d{11}$
+        recipient_code:
+          type: string
+          pattern: ^[A-Z0-9]{7}$
+          description: Copy the expected OpenFatture code even for a mismatch. Never submit the other address.
+        observation:
+          type: string
+          enum:
+            - registered
+            - elsewhere
+            - none
+          description: Owner checked the portal for this VAT number. Registered means the displayed channel matches, elsewhere means another address, none means no address was registered.
+        checked_on:
+          type: string
+          description: Date the owner checked the portal in Rome, on or after activation and no later than today.
+          examples:
+            - "2026-12-01"
+          format: date
+        evidence_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: SHA-256 of the private, locally retained portal evidence. No file or access credential is submitted.
+        portal_reviewed:
+          type: boolean
+          const: true
+      required:
+        - object
+        - company
+        - livemode
+        - version
+        - recorded_at
+        - recorded_by
+        - channel_revision
+        - route_token
+        - vat_number
+        - recipient_code
+        - observation
+        - checked_on
+        - evidence_sha256
+        - portal_reviewed
+      examples:
+        - object: receiving_registration
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF
+          livemode: true
+          version: 1
+          recorded_at: "2026-12-05T12:00:00.000Z"
+          recorded_by: owner
+          channel_revision: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+          route_token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          vat_number: "20150261996"
+          recipient_code: XY123AB
+          observation: registered
+          checked_on: "2026-12-05"
+          evidence_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          portal_reviewed: true
+    ReceivingRegistrationList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReceivingRegistration"
+      required:
+        - object
+        - has_more
+        - next_cursor
+        - data
+      examples:
+        - object: list
+          data:
+            - object: receiving_registration
+              company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF
+              livemode: true
+              version: 1
+              recorded_at: "2026-12-05T12:00:00.000Z"
+              recorded_by: owner
+              channel_revision: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+              route_token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              vat_number: "20150261996"
+              recipient_code: XY123AB
+              observation: registered
+              checked_on: "2026-12-05"
+              evidence_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+              portal_reviewed: true
+          has_more: false
+          next_cursor: null
+    ReceivingRoute:
+      type: object
+      properties:
+        object:
+          type: string
+          const: receiving_route
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        state:
+          type: string
+          enum:
+            - simulation
+            - inactive
+            - suspended
+            - unavailable
+            - ready
+          description: Ready means an active verified buyer binding and a configured OpenFatture receiving channel. No external portal lookup or test delivery is implied.
+        profile_vat_number:
+          type: string
+          pattern: ^\d{11}$
+        profile_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        effective_vat_number:
+          anyOf:
+            - type: string
+              pattern: ^\d{11}$
+            - type: "null"
+        recipient_code:
+          anyOf:
+            - type: string
+              pattern: ^[A-Z0-9]{7}$
+            - type: "null"
+          description: Shown only for an active production route. It does not identify a company by itself.
+        verified_at:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            - type: "null"
+        activated_at:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            - type: "null"
+        activation_evidence_recorded:
+          type: boolean
+        registration:
+          type: string
+          enum:
+            - not_applicable
+            - unknown
+            - registered
+            - elsewhere
+            - none
+            - stale
+          description: An owner observation. Stale means the last observation is for a different or unavailable channel revision.
+        checked_on:
+          anyOf:
+            - type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            - type: "null"
+        registration_version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        route_token:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+        - object
+        - company
+        - livemode
+        - state
+        - profile_vat_number
+        - profile_version
+        - effective_vat_number
+        - recipient_code
+        - verified_at
+        - activated_at
+        - activation_evidence_recorded
+        - registration
+        - checked_on
+        - registration_version
+        - route_token
+      examples:
+        - object: receiving_route
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF
+          livemode: true
+          state: ready
+          profile_vat_number: "20150261996"
+          profile_version: 1
+          effective_vat_number: "20150261996"
+          recipient_code: XY123AB
+          verified_at: "2026-12-01T10:00:00.000Z"
+          activated_at: "2026-12-01T10:00:00.000Z"
+          activation_evidence_recorded: true
+          registration: registered
+          checked_on: "2026-12-05"
+          registration_version: 1
+          route_token: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
     NumberingOpening:
       type: object
       properties:
@@ -16660,6 +16896,57 @@ components:
       additionalProperties: false
       examples:
         - status: paused
+    ReceivingRegistrationRequest:
+      type: object
+      properties:
+        route_token:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: Token of the route and latest observation just reviewed.
+        vat_number:
+          type: string
+          pattern: ^\d{11}$
+        recipient_code:
+          type: string
+          pattern: ^[A-Z0-9]{7}$
+          description: Copy the expected OpenFatture code even for a mismatch. Never submit the other address.
+        observation:
+          type: string
+          enum:
+            - registered
+            - elsewhere
+            - none
+          description: Owner checked the portal for this VAT number. Registered means the displayed channel matches, elsewhere means another address, none means no address was registered.
+        checked_on:
+          type: string
+          description: Date the owner checked the portal in Rome, on or after activation and no later than today.
+          examples:
+            - "2026-12-01"
+          format: date
+        evidence_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: SHA-256 of the private, locally retained portal evidence. No file or access credential is submitted.
+        portal_reviewed:
+          type: boolean
+          const: true
+      required:
+        - route_token
+        - vat_number
+        - recipient_code
+        - observation
+        - checked_on
+        - evidence_sha256
+        - portal_reviewed
+      additionalProperties: false
+      examples:
+        - route_token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          vat_number: "20150261996"
+          recipient_code: XY123AB
+          observation: registered
+          checked_on: "2026-12-05"
+          evidence_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          portal_reviewed: true
     NumberingOpeningRequest:
       type: object
       properties:
@@ -24200,6 +24487,219 @@ paths:
         exercise:
           en: A signed HTTP request can reach the registered URL in either mode. A replay can repeat downstream actions.
           it: Una richiesta HTTP firmata può raggiungere l’URL registrato in entrambe le modalità. La ripetizione può riattivare azioni esterne.
+  /v1/receiving_route:
+    get:
+      operationId: retrieveReceivingRoute
+      summary: Check the receiving channel
+      tags:
+        - Companies
+      description: Read the buyer profile, verified OpenFatture route and latest owner observation of the external registration separately. No call to the tax portal. Test mode never returns a live recipient code or activation. Both read scopes are required. Use a scoped operational key or session.
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Controlla il canale di ricezione
+      x-openfatture-scopes:
+        - company:read
+        - received_invoices:read
+      responses:
+        "200":
+          description: Company receiving route.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceivingRoute"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Check the simulated buyer. The channel code and live observations remain hidden.
+          it: Verifica l’acquirente di prova. Codice e verifiche in produzione restano nascosti.
+  /v1/receiving_route/registrations:
+    get:
+      operationId: listReceivingRegistrations
+      summary: List portal observations
+      tags:
+        - Companies
+      description: Company owners and administrators with a live session can review the observation history including the evidence digests. Each entry describes a manual check, never a request to change routing.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - name: OpenFatture-Company
+          in: header
+          required: true
+          description: The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`.
+          schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        - name: OpenFatture-Mode
+          in: header
+          required: true
+          description: "`test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`)."
+          schema:
+            type: string
+            enum:
+              - test
+              - live
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-openfatture-scopes: []
+      x-i18n:
+        it:
+          summary: Elenca le verifiche sul portale
+      x-openfatture-default-sort: version desc
+      responses:
+        "200":
+          description: Observed registrations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceivingRegistrationList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: live_only
+        test_effect: unavailable
+        exercise:
+          en: Use an authorized live session after an independent portal check. Test mode cannot access portal evidence.
+          it: Usa una sessione autorizzata in produzione dopo aver controllato il portale. Le prove sono inaccessibili in modalità test.
+    post:
+      operationId: recordReceivingRegistration
+      summary: Record a portal check
+      tags:
+        - Companies
+      description: Live session of a direct company owner only. Review the current route and independently check the registered address in Fatture e Corrispettivi. Submit only the digest of retained proof. This operation never alters the channel, external portal, activation or invoice delivery. Repeating the latest observation with its original token returns that record.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReceivingRegistrationRequest"
+      parameters:
+        - name: OpenFatture-Company
+          in: header
+          required: true
+          description: The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`.
+          schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        - name: OpenFatture-Mode
+          in: header
+          required: true
+          description: "`test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`)."
+          schema:
+            type: string
+            enum:
+              - test
+              - live
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-openfatture-scopes: []
+      x-i18n:
+        it:
+          summary: Registra una verifica sul portale
+      responses:
+        "200":
+          description: Identical observation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceivingRegistration"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        "201":
+          description: Observation recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceivingRegistration"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: live_only
+        test_effect: unavailable
+        exercise:
+          en: Use an authorized live session after an independent portal check. Test mode cannot access portal evidence.
+          it: Usa una sessione autorizzata in produzione dopo aver controllato il portale. Le prove sono inaccessibili in modalità test.
   /v1/numbering_openings:
     post:
       operationId: proposeNumberingOpening

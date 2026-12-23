@@ -1613,6 +1613,50 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/receiving_route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check the receiving channel
+         * @description Read the buyer profile, verified OpenFatture route and latest owner observation of the external registration separately. No call to the tax portal. Test mode never returns a live recipient code or activation. Both read scopes are required. Use a scoped operational key or session.
+         */
+        get: operations["retrieveReceivingRoute"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/receiving_route/registrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List portal observations
+         * @description Company owners and administrators with a live session can review the observation history including the evidence digests. Each entry describes a manual check, never a request to change routing.
+         */
+        get: operations["listReceivingRegistrations"];
+        put?: never;
+        /**
+         * Record a portal check
+         * @description Live session of a direct company owner only. Review the current route and independently check the registered address in Fatture e Corrispettivi. Submit only the digest of retained proof. This operation never alters the channel, external portal, activation or invoice delivery. Repeating the latest observation with its original token returns that record.
+         */
+        post: operations["recordReceivingRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/session": {
         parameters: {
             query?: never;
@@ -10769,6 +10813,167 @@ export type components = {
             /** @description Synthetic delivery ID, unique within this test company. */
             sdi_id: string;
         } & (unknown | unknown);
+        /**
+         * @example {
+         *       "object": "receiving_registration",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
+         *       "livemode": true,
+         *       "version": 1,
+         *       "recorded_at": "2026-12-05T12:00:00.000Z",
+         *       "recorded_by": "owner",
+         *       "channel_revision": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+         *       "route_token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "vat_number": "20150261996",
+         *       "recipient_code": "XY123AB",
+         *       "observation": "registered",
+         *       "checked_on": "2026-12-05",
+         *       "evidence_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *       "portal_reviewed": true
+         *     }
+         */
+        ReceivingRegistration: {
+            channel_revision: string;
+            /**
+             * Format: date
+             * @description Date the owner checked the portal in Rome, on or after activation and no later than today.
+             * @example 2026-12-01
+             */
+            checked_on: string;
+            company: string;
+            /** @description SHA-256 of the private, locally retained portal evidence. No file or access credential is submitted. */
+            evidence_sha256: string;
+            /** @constant */
+            livemode: true;
+            /** @constant */
+            object: "receiving_registration";
+            /**
+             * @description Owner checked the portal for this VAT number. Registered means the displayed channel matches, elsewhere means another address, none means no address was registered.
+             * @enum {string}
+             */
+            observation: "registered" | "elsewhere" | "none";
+            /** @constant */
+            portal_reviewed: true;
+            /** @description Copy the expected OpenFatture code even for a mismatch. Never submit the other address. */
+            recipient_code: string;
+            /** Format: date-time */
+            recorded_at: string;
+            recorded_by: string;
+            /** @description Token of the route and latest observation just reviewed. */
+            route_token: string;
+            vat_number: string;
+            version: number;
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "data": [
+         *         {
+         *           "object": "receiving_registration",
+         *           "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
+         *           "livemode": true,
+         *           "version": 1,
+         *           "recorded_at": "2026-12-05T12:00:00.000Z",
+         *           "recorded_by": "owner",
+         *           "channel_revision": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+         *           "route_token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *           "vat_number": "20150261996",
+         *           "recipient_code": "XY123AB",
+         *           "observation": "registered",
+         *           "checked_on": "2026-12-05",
+         *           "evidence_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *           "portal_reviewed": true
+         *         }
+         *       ],
+         *       "has_more": false,
+         *       "next_cursor": null
+         *     }
+         */
+        ReceivingRegistrationList: {
+            data: components["schemas"]["ReceivingRegistration"][];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
+         * @example {
+         *       "route_token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "vat_number": "20150261996",
+         *       "recipient_code": "XY123AB",
+         *       "observation": "registered",
+         *       "checked_on": "2026-12-05",
+         *       "evidence_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *       "portal_reviewed": true
+         *     }
+         */
+        ReceivingRegistrationRequest: {
+            /**
+             * Format: date
+             * @description Date the owner checked the portal in Rome, on or after activation and no later than today.
+             * @example 2026-12-01
+             */
+            checked_on: string;
+            /** @description SHA-256 of the private, locally retained portal evidence. No file or access credential is submitted. */
+            evidence_sha256: string;
+            /**
+             * @description Owner checked the portal for this VAT number. Registered means the displayed channel matches, elsewhere means another address, none means no address was registered.
+             * @enum {string}
+             */
+            observation: "registered" | "elsewhere" | "none";
+            /** @constant */
+            portal_reviewed: true;
+            /** @description Copy the expected OpenFatture code even for a mismatch. Never submit the other address. */
+            recipient_code: string;
+            /** @description Token of the route and latest observation just reviewed. */
+            route_token: string;
+            vat_number: string;
+        };
+        /**
+         * @example {
+         *       "object": "receiving_route",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
+         *       "livemode": true,
+         *       "state": "ready",
+         *       "profile_vat_number": "20150261996",
+         *       "profile_version": 1,
+         *       "effective_vat_number": "20150261996",
+         *       "recipient_code": "XY123AB",
+         *       "verified_at": "2026-12-01T10:00:00.000Z",
+         *       "activated_at": "2026-12-01T10:00:00.000Z",
+         *       "activation_evidence_recorded": true,
+         *       "registration": "registered",
+         *       "checked_on": "2026-12-05",
+         *       "registration_version": 1,
+         *       "route_token": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+         *     }
+         */
+        ReceivingRoute: {
+            activated_at: string | null;
+            activation_evidence_recorded: boolean;
+            checked_on: string | null;
+            company: string;
+            effective_vat_number: string | null;
+            livemode: boolean;
+            /** @constant */
+            object: "receiving_route";
+            profile_vat_number: string;
+            profile_version: number;
+            /** @description Shown only for an active production route. It does not identify a company by itself. */
+            recipient_code: string | null;
+            /**
+             * @description An owner observation. Stale means the last observation is for a different or unavailable channel revision.
+             * @enum {string}
+             */
+            registration: "not_applicable" | "unknown" | "registered" | "elsewhere" | "none" | "stale";
+            registration_version: number;
+            route_token: string;
+            /**
+             * @description Ready means an active verified buyer binding and a configured OpenFatture receiving channel. No external portal lookup or test delivery is implied.
+             * @enum {string}
+             */
+            state: "simulation" | "inactive" | "suspended" | "unavailable" | "ready";
+            verified_at: string | null;
+        };
         /** @description Metadata for a fiscal rule pack bundled with this release. */
         RulePack: {
             country: string;
@@ -17222,6 +17427,156 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SdiArtifactLink"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveReceivingRoute: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Company receiving route. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivingRoute"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listReceivingRegistrations: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+            };
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company": string;
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode": "test" | "live";
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Observed registrations. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivingRegistrationList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    recordReceivingRegistration: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company": string;
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode": "test" | "live";
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceivingRegistrationRequest"];
+            };
+        };
+        responses: {
+            /** @description Identical observation. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivingRegistration"];
+                };
+            };
+            /** @description Observation recorded. */
+            201: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivingRegistration"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
