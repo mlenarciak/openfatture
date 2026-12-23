@@ -42,13 +42,14 @@ export async function readNote(storage: Storage, scope: TenantScope, id: string)
   if (!raw) throw new ProblemError('resource_not_found');
   return checked(scope, raw);
 }
-export function writeNote(unit: UnitOfWork, scope: TenantScope, value: SavedNote) {
+export function writeNote(unit: UnitOfWork, scope: TenantScope, value: SavedNote, previous?: string) {
   const row = savedNote.parse(value);
   integrity(row);
   const item = { ...keys.entity(scope, 'DDT', row.id), tenant: stampOf(scope), ...row, state_sha256: digestOf(row) };
   // A consolidation may update 20 header rows in the same transaction as the resulting sale.
   if (Buffer.byteLength(JSON.stringify(item)) > 120 * 1024) throw new ProblemError('payload_too_large');
-  unit.put(item as Item, { when: row.version === 1 ? when.itemAbsent : when.eq('version', row.version - 1), label: 'delivery_note' });
+  const before = row.version === 1 ? when.itemAbsent : when.eq('version', row.version - 1);
+  unit.put(item as Item, { when: previous ? when.and(before, when.eq('state_sha256', previous)) : before, label: previous ? 'version' : 'delivery_note' });
 }
 export async function sequence(storage: Storage, scope: TenantScope, date: string) {
   const year = Number(date.slice(0, 4));

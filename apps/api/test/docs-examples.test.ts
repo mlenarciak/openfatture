@@ -201,10 +201,10 @@ it.each(['it', 'en'])('%s docs — S.r.l. activities, advance and separate trave
   } finally { await api.app.close(); }
 });
 
-it.each(['it', 'en'])('%s docs — delivery note proposal and exact confirmation without any invoice', async locale => {
+it.each(['it', 'en'])('%s docs — two deliveries, exact DDT confirmations and one partial TD24 draft', async locale => {
   const inputs = examples(read(locale, 'delivery-notes.md'));
-  expect(inputs).toHaveLength(2);
-  const [proposal, confirmation] = inputs;
+  expect(inputs).toHaveLength(3);
+  const [proposal, confirmation, selection] = inputs;
   expect(proposal.details.customer).toBe('cus_…');
   const t = await deliveries();
   const saved = await t.noteAction(deliveryPath, { ...proposal, details: { ...proposal.details, customer: t.buyer } }, 201);
@@ -212,4 +212,21 @@ it.each(['it', 'en'])('%s docs — delivery note proposal and exact confirmation
   const issued = await t.noteAction(noteUrl(saved) + '/issue', { ...confirmation, state_sha256: saved.state_sha256 });
   expect(issued.number).toBe(confirmation.expected_number);
   expect((await t.get('/v1/invoices')).json().data).toEqual([]);
+  const first = await t.dispatch(issued);
+  const second = await t.ready('ORDER-2026/02', saved.details);
+  for (const [i, source] of [first, second].entries()) {
+    const item = selection.notes[i];
+    expect(item.version).toBe(source.version);
+    item.id = source.id;
+    item.state_sha256 = source.state_sha256;
+  }
+  const preview = await t.post('/v1/delivery_billings/preview', selection);
+  expect(preview.statusCode, preview.body).toBe(200);
+  const result = preview.json();
+  expect(result.document.totals).toMatchObject({ vat: '4.62', document_total: '25.62' });
+  expect(result.notes.map((note: { lines: { remaining_after: string }[] }) => note.lines[0]!.remaining_after)).toEqual(['6.00', '0.00']);
+  const confirmationResult = await t.post('/v1/delivery_billings', { ...selection,
+    expected_total: result.document_total, review_sha256: result.review_sha256, documents_checked: true });
+  expect(confirmationResult.statusCode, confirmationResult.body).toBe(201);
+  expect((await t.get('/v1/invoices')).json().data).toMatchObject([{ id: confirmationResult.json().invoice, number: null }]);
 });

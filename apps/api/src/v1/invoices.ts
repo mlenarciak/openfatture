@@ -30,6 +30,7 @@ import { callWorker } from './worker.js';
 import { findSeries } from './numbering.js';
 import type { RequestLease, StoredResult } from '../repo/index.js';
 import { once, retryHeader } from './invoice-idempotency.js';
+import { guardBilling } from './delivery-billing-store.js';
 import { reviewHash } from './invoice-review.js';
 import { importId } from './history-schema.js';
 import { guardHistorical, historicalInput, historicalRequest } from './historical-credit-source.js';
@@ -51,7 +52,7 @@ export const INVOICE_BODY_LIMIT = INVOICE_LIMITS.max_request_bytes + 64 * 1024;
 /** A stored record must fit a DynamoDB item (400 KB) with its keys, stamp and index attributes. */
 const MAX_RECORD_BYTES = 380 * 1024;
 /** The representation's members a client may send back: ignored on a write. */
-const READ_ONLY = ['object', 'id', 'livemode', 'status', 'number', 'version', 'revision', 'created', 'updated', 'finalized_at', 'exported_at', 'defaults_applied', 'warnings', 'derivation_stale', 'artifacts', 'fiscal_issuance', 'sdi', 'origin_quote', 'origin_invoice', 'origin_import', 'origin_lines', 'review_hash'];
+const READ_ONLY = ['object', 'id', 'livemode', 'status', 'number', 'version', 'revision', 'created', 'updated', 'finalized_at', 'exported_at', 'defaults_applied', 'warnings', 'derivation_stale', 'artifacts', 'fiscal_issuance', 'sdi', 'origin_quote', 'origin_deliveries', 'origin_invoice', 'origin_import', 'origin_lines', 'review_hash'];
 /** Warnings about the request itself, returned with the write but not kept on the invoice. */
 const REQUEST_ONLY = new Set(['line.derived_stripped', 'line.output_field_ignored', 'date.pinned']);
 /** The warnings an invoice keeps: those of the request itself are answered with the write only. */
@@ -169,7 +170,7 @@ export function present(record: InvoiceRecord, locale: Locale, options: { stale?
   return {
     object: 'invoice' as const, id: record.id, livemode: record.livemode, status: record.status, number: record.numbering?.number ?? null,
     version: record.version, revision: record.revision, created: record.created, updated: record.updated, finalized_at: record.finalized_at ?? null,
-    exported_at: record.exported_at ?? null, ...(record.origin_quote ? { origin_quote: record.origin_quote } : {}), ...(record.origin_import ? { origin_import: record.origin_import } : {}), ...(record.origin_invoice ? { origin_invoice: record.origin_invoice, ...(record.origin_lines ? { origin_lines: record.origin_lines } : {}) } : {}),
+    exported_at: record.exported_at ?? null, ...(record.origin_deliveries ? { origin_deliveries: record.origin_deliveries } : {}), ...(record.origin_quote ? { origin_quote: record.origin_quote } : {}), ...(record.origin_import ? { origin_import: record.origin_import } : {}), ...(record.origin_invoice ? { origin_invoice: record.origin_invoice, ...(record.origin_lines ? { origin_lines: record.origin_lines } : {}) } : {}),
     fiscal_issuance: record.fiscal_issuance ?? 'not_issued', sdi: presentSdi(record.sdi, locale),
     ...document, review_hash: reviewHash(documentOf(record), record.livemode), ...(record.numbering ? { series: record.numbering.series_code } : {}),
     defaults_applied: ungroup(record.defaults).flatMap(({ group: { occurrences: _at, ...entry }, occurrence }) => presentDefault({ ...entry, pointer: occurrence.pointer }, locale) ?? []),
@@ -204,7 +205,7 @@ function listItem(record: InvoiceRecord) {
   return {
     object: 'invoice' as const, id: record.id, livemode: record.livemode, status: record.status, number: record.numbering?.number ?? null,
     version: record.version, revision: record.revision, created: record.created, updated: record.updated, finalized_at: record.finalized_at ?? null,
-    exported_at: record.exported_at ?? null, ...(record.origin_quote ? { origin_quote: record.origin_quote } : {}), ...(record.origin_import ? { origin_import: record.origin_import } : {}), ...(record.origin_invoice ? { origin_invoice: record.origin_invoice, ...(record.origin_lines ? { origin_lines: record.origin_lines } : {}) } : {}),
+    exported_at: record.exported_at ?? null, ...(record.origin_deliveries ? { origin_deliveries: record.origin_deliveries } : {}), ...(record.origin_quote ? { origin_quote: record.origin_quote } : {}), ...(record.origin_import ? { origin_import: record.origin_import } : {}), ...(record.origin_invoice ? { origin_invoice: record.origin_invoice, ...(record.origin_lines ? { origin_lines: record.origin_lines } : {}) } : {}),
     fiscal_issuance: record.fiscal_issuance ?? 'not_issued',
     sdi: record.sdi ? { phase: record.sdi.phase ?? null, best_attempt: record.sdi.best_attempt, sdi_id: record.sdi.sdi_id ?? null, delivered_at: record.sdi.delivered_at ?? null, available_at: record.sdi.available_at ?? null, operator_alarm: record.sdi.operator_alarm } : null,
     type: document.type, document_type: document.document_type, date: document.date, series: record.numbering?.series_code ?? document.series ?? null,
@@ -283,11 +284,11 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     return items;
   };
   /** Derives a write, refusing what blocks it; the result is a document the scope can finalize later. */
-  const deriveWrite = async (access: CompanyAccess, raw: unknown, locale: Locale, adjustment?: { original: InvoiceRecord; type: AdjustmentType }, historical = false) => {
+  const deriveWrite = async (access: CompanyAccess, raw: unknown, locale: Locale, adjustment?: { original: InvoiceRecord; type: AdjustmentType }, historical = false, delivery = false) => {
     const [scope, buyer] = await Promise.all([scopeOf(access), customerRecordOf(access.scope, raw)]);
     const result = deriveInput(raw, scope, buyer?.party);
     if (!result.invoice || result.errors.length > 0) throw invalid(result.errors, locale, raw, result.invoice);
-    if (result.invoice.references?.delivery_notes) {
+    if (!delivery && result.invoice.references?.delivery_notes) {
       throw new ProblemError('validation_failed', { errors: [{ code: 'delivery_notes.requires_consolidation', pointer: '/references/delivery_notes',
         detail: locale === 'it' ? 'Riserva le quantità con il riepilogo dei DDT prima di creare la bozza.' : 'Reserve quantities through delivery note consolidation before creating the draft.' }] });
     }
@@ -322,6 +323,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     const unit = repository.unitOfWork(scope, access.actor, access.company.sandbox_only ? { sandbox: true } : {});
     const version = { when: before ? when.eq('version', before.version) : when.itemAbsent, label: 'version' };
     attach?.(unit);
+    if (before) await guardBilling(storage, unit, access, after ?? before, after ? {} : { release: 'draft_deleted', at: now().toISOString() });
     if (original) fenceOriginal(unit, scope, original);
     if (record.origin_import) {
       if (!after) await transition(repository, unit, scope, before, undefined);
@@ -342,6 +344,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
       await unit.commit({
         idempotency: lease?.finish({ status: 201, resource_id: record.id, version: record.version }, now().getTime()),
         event: { type, object: eventObject(object) }, audit: { action, target: record.id, details: { status: record.status, revision: record.revision, ...(record.origin_invoice ? { origin_invoice: record.origin_invoice } : {}),
+          ...(record.origin_deliveries ? { origin_deliveries: record.origin_deliveries.id } : {}),
           ...(record.origin_quote ? { origin_quote: record.origin_quote.id } : {}),
           ...(record.origin_import ? { origin_import: record.origin_import.id, review_sha256: record.origin_import.review_sha256 } : {}) } } });
     } catch (error) {
@@ -377,7 +380,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
   }
 
   function draftRecord(access: CompanyAccess, result: DeriveResult & { invoice: Invoice }, raw: unknown, locale: Locale,
-    origin: Pick<InvoiceRecord, 'origin_invoice' | 'origin_lines' | 'origin_import' | 'origin_quote'>) {
+    origin: Pick<InvoiceRecord, 'origin_invoice' | 'origin_lines' | 'origin_import' | 'origin_quote' | 'origin_deliveries'>) {
     const stamp = now();
     const record = invoiceRecordSchema.parse({
       object: 'invoice', id: `inv_${ulid(stamp.getTime())}`, livemode: access.mode === 'live', status: 'draft', ...derivedParts(result, raw), ...origin,
@@ -389,16 +392,17 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
 
   /** Commercial documents can create ordinary unnumbered drafts only. Bind their source in the very
    * same transaction as the invoice, customer and reference indexes, normal audit and outbox event. */
-  async function prepareSale(access: CompanyAccess, raw: unknown, locale: Locale) {
+  async function prepareSale(access: CompanyAccess, raw: unknown, locale: Locale, delivery = false) {
     checkCustomerReference(access, raw);
-    const { result, scope, buyer } = await deriveWrite(access, raw, locale);
+    const { result, scope, buyer } = await deriveWrite(access, raw, locale, undefined, false, delivery);
     const invoice = result.invoice;
     const fence = (unit: UnitOfWork) => {
       unit.check(keys.profile(access.scope), when.eq('version', scope.profileVersion), 'profile');
       if (buyer) unit.check(keys.entity(access.scope, 'CUS', buyer.id), when.eq('version', buyer.version), 'buyer');
     };
-    const create = async (origin: Pick<InvoiceRecord, 'origin_quote'>, attach: (unit: UnitOfWork, row: InvoiceRecord) => void) => {
+    const create = async (origin: Pick<InvoiceRecord, 'origin_quote' | 'origin_deliveries'>, attach: (unit: UnitOfWork, row: InvoiceRecord) => void) => {
       requirePermission(access.subject, 'drafts.write');
+      if (!!origin.origin_deliveries !== !!invoice.references?.delivery_notes) throw new ProblemError('delivery_note_conflict');
       const record = draftRecord(access, result, raw, locale, origin);
       await commit(access, locale, undefined, record, undefined, undefined, scope.profileVersion, unit => {
         fence(unit);
@@ -571,7 +575,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     ...rawBody, bodyLimit: INVOICE_BODY_LIMIT,
     schema: {
       operationId: 'updateInvoice', summary: 'Update a draft invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Modifica una bozza di fattura' } },
-      description: 'A supplied customer ID needs customer read access. Changes a draft with a JSON Merge Patch (`application/json` or `application/merge-patch+json`) of its canonical input, and derives it again with the profile of today. Send `If-Match` with the `ETag` you read: another version is `412 precondition_failed`. A finalized or voided invoice is `409 invoice_not_draft` (reopen it first). A reopened live invoice whose file was downloaded keeps its date (`422 numbering.date_held`). A patch that changes nothing derived answers the draft as it is.',
+      description: 'A supplied customer ID needs customer read access. Changes a draft with a JSON Merge Patch (`application/json` or `application/merge-patch+json`) of its canonical input, and derives it again with the profile of today. Send `If-Match` with the `ETag` you read: another version is `412 precondition_failed`. A finalized or voided invoice is `409 invoice_not_draft` (reopen it first). A reopened live invoice whose file was downloaded keeps its date (`422 numbering.date_held`). A draft from delivery notes retains the buyer, date, sales lines, amounts and DDT assignment. A patch that changes nothing derived answers the draft as it is.',
       security, 'x-openfatture-scopes': ['invoices:write'], 'x-openfatture-merge-patch': true, 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 200: ['ETag'] }, headers: ifMatchHeaders, params: idParams, body: invoicePatchSchema,
       response: { 200: json('The draft, with its warnings.', invoiceSchema), ...problemResponses },
     },
@@ -596,7 +600,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
       const original = current.origin_invoice ? await read(access.scope, current.origin_invoice) : undefined;
       const { result, scope } = await deriveWrite(access, merged, locale, original ? {
         original, type: documentOf(current).type === 'credit_note' ? 'credit_note' : 'debit_note',
-      } : undefined, !!current.origin_import);
+      } : undefined, !!current.origin_import, !!current.origin_deliveries);
       if (original && current.origin_lines) lineOrigins(original, result.invoice, locale, current.origin_lines);
       if (current.numbering) requireHeldSeries(result.invoice.series, current.numbering.series_code, locale);
       // A live invoice whose file was handed out keeps its date: after SdI's rejection it is sent again corrected under
@@ -621,7 +625,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
   api.delete('/invoices/:id', {
     schema: {
       operationId: 'deleteInvoice', summary: 'Delete a draft invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Elimina una bozza di fattura' } },
-      description: 'Deletes a draft and releases its `client_reference_id`. A finalized or voided invoice is `409 invoice_not_draft`; a reopened draft keeps its number, so it is `409 invoice_number_held` (finalize it again, or void it while it holds the highest number). Members delete their own drafts only.',
+      description: 'Deletes a draft and releases its `client_reference_id`. For a managed DDT draft this also requires delivery_notes:write and restores just its reserved quantities. A finalized or voided invoice is `409 invoice_not_draft`; a reopened draft keeps its number, so it is `409 invoice_number_held` (finalize it again, or void it while it holds the highest number). Members delete their own drafts only.',
       security, 'x-openfatture-scopes': ['invoices:write'], headers: ifMatchHeaders, params: idParams,
       response: { 200: json('The deleted draft.', deletedSchema), ...problemResponses },
     },

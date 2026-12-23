@@ -83,3 +83,39 @@ Il numero è definitivo. Non partono automaticamente PDF, messaggi al cliente o 
 - Se perdi la risposta, ripeti la richiesta identica con lo stesso utente o chiave. Ricevi lo stato corrente anche dopo altri passaggi. Una richiesta incompatibile restituisce `409 delivery_note_conflict`. Rileggi prima di procedere.
 - Usa `GET /v1/delivery_notes?available=true&month=2026-12` e segui i cursori anche nelle pagine vuote. La disponibilità inizia con la registrazione della partenza. Confronta per riga `quantity`, `committed` e `remaining`. Una quantità impegnata può essere ancora in bozza.
 - L’[esempio di fattura differita](/docs/it/guides/srl/) mostra numeri e righe nel file XML.
+
+## Riunisci due consegne in una TD24
+
+1. Registra la partenza del primo esempio. Prepara un secondo DDT con riferimento ordine diverso, stesso cliente, beni, quantità e mese e il prossimo numero DDT. Registra la seconda partenza. Leggi ID, versione e `state_sha256` aggiornati per entrambi. Scegli un nuovo riferimento per il riepilogo.
+2. [Controlla l’anteprima](/docs/it/api/operations/preview-delivery-billing/) con `delivery_notes:read`, `invoices:read` e `customers:read`. Sostituisci ID, versioni e impronte di esempio. La selezione usa 4 pezzi su 10 del primo DDT e tutti i 10 del secondo.
+
+```json
+{
+  "reference": "DEC-001",
+  "notes": [
+    {
+      "id": "<first_id>",
+      "version": 3,
+      "state_sha256": "<first_state_sha256>",
+      "lines": [{ "line": 1, "quantity": "4" }]
+    },
+    {
+      "id": "<second_id>",
+      "version": 3,
+      "state_sha256": "<second_state_sha256>",
+      "lines": [{ "line": 1, "quantity": "10" }]
+    }
+  ]
+}
+```
+
+3. Controlla numeri DDT, cliente salvato, data dell’ultima consegna, righe in `document.references.delivery_notes`, imponibile di 21,00 €, IVA di 4,62 € e totale di 25,62 €. Verifica i residui di 6 e 0 pezzi. L’anteprima non impegna quantità. Puoi indicare `series` e `payment` prima dell’anteprima.
+4. [Conferma](/docs/it/api/operations/create-delivery-billing/) con `delivery_notes:write`, `invoices:write` e `customers:read`. Ripeti la selezione identica aggiungendo `review_sha256` dell’anteprima, `expected_total` uguale a `document_total` e `documents_checked: true`. In `invoice` ricevi l’ID dell’unica bozza. In fattura trovi il collegamento inverso in `origin_deliveries.id`. La bozza resta senza numero fiscale. Verifica l’emissione separatamente.
+5. [Consulta l’impegno](/docs/it/api/operations/retrieve-delivery-billing/) o [elenca gli utilizzi del DDT](/docs/it/api/operations/list-delivery-billings/) con `delivery_notes:read` e `invoices:read`. Lo stato fiscale e la consegna sono nella fattura collegata. Ogni utilizzo riporta il residuo in quel momento. Rileggi il DDT per il saldo aggiornato.
+
+### Limiti e rettifiche
+
+- Fino a 20 DDT distinti e 200 righe per richiesta. Per ogni DDT indica in ordine crescente i numeri originali delle righe. Le consegne devono essere dello stesso mese e riguardare lo stesso cedente e cliente salvato. La bozza usa la data dell’ultima consegna. Per tempi e applicabilità consulta la [guida TD24](https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf#page=26).
+- Per un utilizzo parziale scegli una quantità con imponibile esatto al centesimo. Anche il residuo deve avere valore positivo. Eviti così un centesimo in più dividendo una riga. Per l’intero residuo valgono gli arrotondamenti abituali.
+- Se perdi la risposta di conferma, ripeti la richiesta con lo stesso utente o chiave e lo stesso corpo. Se i dati sono cambiati ripeti il controllo. Una seconda richiesta concorrente non può impegnare gli stessi pezzi. Dopo una variazione del cliente rivedi la bozza prima di numerarla.
+- Origine, identità del cliente, beni, data, riferimenti DDT e importi restano fissi. Puoi correggere il recapito o le condizioni di pagamento in bozza dopo il controllo. Riapertura, scarto SdI o nuovo tentativo mantengono l’impegno. Solo l’eliminazione della bozza senza numero o l’annullamento consentito della fattura liberano le rispettive quantità. Per entrambe le operazioni occorre `delivery_notes:write` oltre al normale permesso sulla fattura. Il riferimento rimane occupato.

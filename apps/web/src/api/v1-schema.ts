@@ -457,6 +457,66 @@ export type paths = {
         patch: operations["updateCustomer"];
         trace?: never;
     };
+    "/v1/delivery_billings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reserve quantities and create a TD24 draft
+         * @description Submit the identical selection with the reviewed digest and gross total. All source balances, links and the invoice draft commit together. Retry as the same actor with the same body and reference. Deleting the unnumbered draft or validly voiding it requires delivery_notes:write and releases its quantities without reusing its reference. Scoped to one company and mode. Never numbers or sends an invoice.
+         */
+        post: operations["createDeliveryBilling"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/delivery_billings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inspect a delivery reservation
+         * @description Follow the immutable invoice and DDT line assignments, including any later release. The remaining_after values describe the reservation instant. Read each DDT for current availability. Scoped to one company and mode. Never numbers or sends an invoice.
+         */
+        get: operations["retrieveDeliveryBilling"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/delivery_billings/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a deferred sale
+         * @description Check the DDT IDs, current versions, digests and line quantities for one customer and month. See the TD24 dated on the last delivery and remaining quantities before committing. Scoped to one company and mode. Never numbers or sends an invoice.
+         */
+        post: operations["previewDeliveryBilling"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/delivery_notes": {
         parameters: {
             query?: never;
@@ -493,6 +553,26 @@ export type paths = {
          * @description Read the current terms, number, handover evidence and quantities. A proposed next number is advisory until issued. Scoped to one company and mode. No email, SdI transmission or payment.
          */
         get: operations["retrieveDeliveryNote"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/delivery_notes/{id}/billings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a delivery note’s reservations
+         * @description See every reservation for this note, including those released. Each entry identifies all the notes on the same sale. Follow the cursor for older entries. Scoped to one company and mode. Never numbers or sends an invoice.
+         */
+        get: operations["listDeliveryBillings"];
         put?: never;
         post?: never;
         delete?: never;
@@ -909,14 +989,14 @@ export type paths = {
         post?: never;
         /**
          * Delete a draft invoice
-         * @description Deletes a draft and releases its `client_reference_id`. A finalized or voided invoice is `409 invoice_not_draft`; a reopened draft keeps its number, so it is `409 invoice_number_held` (finalize it again, or void it while it holds the highest number). Members delete their own drafts only.
+         * @description Deletes a draft and releases its `client_reference_id`. For a managed DDT draft this also requires delivery_notes:write and restores just its reserved quantities. A finalized or voided invoice is `409 invoice_not_draft`; a reopened draft keeps its number, so it is `409 invoice_number_held` (finalize it again, or void it while it holds the highest number). Members delete their own drafts only.
          */
         delete: operations["deleteInvoice"];
         options?: never;
         head?: never;
         /**
          * Update a draft invoice
-         * @description A supplied customer ID needs customer read access. Changes a draft with a JSON Merge Patch (`application/json` or `application/merge-patch+json`) of its canonical input, and derives it again with the profile of today. Send `If-Match` with the `ETag` you read: another version is `412 precondition_failed`. A finalized or voided invoice is `409 invoice_not_draft` (reopen it first). A reopened live invoice whose file was downloaded keeps its date (`422 numbering.date_held`). A patch that changes nothing derived answers the draft as it is.
+         * @description A supplied customer ID needs customer read access. Changes a draft with a JSON Merge Patch (`application/json` or `application/merge-patch+json`) of its canonical input, and derives it again with the profile of today. Send `If-Match` with the `ETag` you read: another version is `412 precondition_failed`. A finalized or voided invoice is `409 invoice_not_draft` (reopen it first). A reopened live invoice whose file was downloaded keeps its date (`422 numbering.date_held`). A draft from delivery notes retains the buyer, date, sales lines, amounts and DDT assignment. A patch that changes nothing derived answers the draft as it is.
          */
         patch: operations["updateInvoice"];
         trace?: never;
@@ -1244,7 +1324,7 @@ export type paths = {
         put?: never;
         /**
          * Void an invoice and release its number
-         * @description Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (a gap would remain: reopen it to correct it instead). The series counter goes back by one in the same transaction, so the next finalize takes the number again. A live invoice whose XML was downloaded may have been sent to SdI by hand, so its number counts as issued and it cannot be voided, even after a reopen: `409 invoice_exported`; one that was sent to SdI, even if rejected and reopened, is never voided either (`409 invoice_sent`). A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:issue`.
+         * @description For a DDT consolidation this also needs delivery_notes:write and releases the reserved quantities. Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (a gap would remain: reopen it to correct it instead). The series counter goes back by one in the same transaction, so the next finalize takes the number again. A live invoice whose XML was downloaded may have been sent to SdI by hand, so its number counts as issued and it cannot be voided, even after a reopen: `409 invoice_exported`; one that was sent to SdI, even if rejected and reopened, is never voided either (`409 invoice_sent`). A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:issue`.
          */
         post: operations["voidInvoice"];
         delete?: never;
@@ -5503,6 +5583,658 @@ export type components = {
         };
         /**
          * @example {
+         *       "object": "delivery_billing",
+         *       "id": "dbi_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "customer": "cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "date": "2026-12-07",
+         *       "reference": "DEC-1",
+         *       "profile_version": 1,
+         *       "customer_version": 1,
+         *       "document_total": "7.32",
+         *       "draft_review_hash": "f168cb8a18dce7317f35af0f336a35a4ee45399476a9469800fe528101dcc0fc",
+         *       "notes": [
+         *         {
+         *           "id": "ddt_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "version": 3,
+         *           "state_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *           "number": "OF-DDT-2026-000001",
+         *           "date": "2026-12-07",
+         *           "terms_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *           "dispatch_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+         *           "lines": [
+         *             {
+         *               "line": 1,
+         *               "quantity": "4.00",
+         *               "invoice_line": 1,
+         *               "remaining_after": "6.00"
+         *             }
+         *           ]
+         *         }
+         *       ],
+         *       "review_sha256": "db6daba48d7229a9d6b3d9b22af1567c3977f2290dc54ef03aaeb1326fda1007",
+         *       "invoice": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "actor": {
+         *         "type": "user",
+         *         "id": "billing"
+         *       },
+         *       "created": "2026-12-07T10:00:00.000Z",
+         *       "status": "committed",
+         *       "release": null
+         *     }
+         */
+        DeliveryBilling: {
+            actor: {
+                id: string;
+                /** @enum {string} */
+                type: "user" | "api_key";
+            };
+            company: string;
+            /** Format: date-time */
+            created: string;
+            customer: string;
+            customer_version: number;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            date: string;
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            document_total: string;
+            draft_review_hash: string;
+            id: string;
+            invoice: string;
+            livemode: boolean;
+            notes: {
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date: string;
+                dispatch_sha256: string;
+                id: string;
+                lines: {
+                    invoice_line: number;
+                    line: number;
+                    /**
+                     * @description Non-negative decimal string with up to 8 decimals.
+                     * @example 1.00
+                     */
+                    quantity: string;
+                    /**
+                     * @description Non-negative decimal string with up to 8 decimals.
+                     * @example 1.00
+                     */
+                    remaining_after: string;
+                }[];
+                number: string;
+                state_sha256: string;
+                terms_sha256: string;
+                version: number;
+            }[];
+            /** @constant */
+            object: "delivery_billing";
+            profile_version: number;
+            /** @description One unique reference per consolidation. Permanent even after release. */
+            reference: string;
+            release: {
+                actor: {
+                    id: string;
+                    /** @enum {string} */
+                    type: "user" | "api_key";
+                };
+                /** Format: date-time */
+                at: string;
+                /** @enum {string} */
+                reason: "draft_deleted" | "invoice_voided";
+            } | null;
+            review_sha256: string;
+            /**
+             * @description Committed includes unnumbered drafts. Always read the invoice itself for the fiscal state.
+             * @enum {string}
+             */
+            status: "committed" | "released";
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "data": [
+         *         {
+         *           "object": "delivery_billing",
+         *           "id": "dbi_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "livemode": false,
+         *           "customer": "cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "date": "2026-12-07",
+         *           "reference": "DEC-1",
+         *           "profile_version": 1,
+         *           "customer_version": 1,
+         *           "document_total": "7.32",
+         *           "draft_review_hash": "f168cb8a18dce7317f35af0f336a35a4ee45399476a9469800fe528101dcc0fc",
+         *           "notes": [
+         *             {
+         *               "id": "ddt_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *               "version": 3,
+         *               "state_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *               "number": "OF-DDT-2026-000001",
+         *               "date": "2026-12-07",
+         *               "terms_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *               "dispatch_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+         *               "lines": [
+         *                 {
+         *                   "line": 1,
+         *                   "quantity": "4.00",
+         *                   "invoice_line": 1,
+         *                   "remaining_after": "6.00"
+         *                 }
+         *               ]
+         *             }
+         *           ],
+         *           "review_sha256": "db6daba48d7229a9d6b3d9b22af1567c3977f2290dc54ef03aaeb1326fda1007",
+         *           "invoice": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "actor": {
+         *             "type": "user",
+         *             "id": "billing"
+         *           },
+         *           "created": "2026-12-07T10:00:00.000Z",
+         *           "status": "committed",
+         *           "release": null
+         *         }
+         *       ],
+         *       "has_more": false,
+         *       "next_cursor": null
+         *     }
+         */
+        DeliveryBillingList: {
+            data: components["schemas"]["DeliveryBilling"][];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
+         * @example {
+         *       "object": "delivery_billing_preview",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "customer": "cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "date": "2026-12-07",
+         *       "reference": "DEC-1",
+         *       "profile_version": 1,
+         *       "customer_version": 1,
+         *       "document_total": "7.32",
+         *       "draft_review_hash": "f168cb8a18dce7317f35af0f336a35a4ee45399476a9469800fe528101dcc0fc",
+         *       "notes": [
+         *         {
+         *           "id": "ddt_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "version": 3,
+         *           "state_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *           "number": "OF-DDT-2026-000001",
+         *           "date": "2026-12-07",
+         *           "terms_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *           "dispatch_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+         *           "lines": [
+         *             {
+         *               "line": 1,
+         *               "quantity": "4.00",
+         *               "invoice_line": 1,
+         *               "remaining_after": "6.00"
+         *             }
+         *           ]
+         *         }
+         *       ],
+         *       "review_sha256": "db6daba48d7229a9d6b3d9b22af1567c3977f2290dc54ef03aaeb1326fda1007",
+         *       "document": {
+         *         "review_hash": "f168cb8a18dce7317f35af0f336a35a4ee45399476a9469800fe528101dcc0fc",
+         *         "type": "invoice",
+         *         "document_type": "TD24",
+         *         "date": "2026-12-07",
+         *         "date_source": "input",
+         *         "customer": "cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "customer_details": {
+         *           "type": "it_business",
+         *           "name": "Cliente Sintetico S.r.l.",
+         *           "vat_number": "12352081991",
+         *           "address": {
+         *             "street": "Via degli Esempi",
+         *             "street_number": "3",
+         *             "postal_code": "20100",
+         *             "city": "Milano",
+         *             "province": "MI",
+         *             "country": "IT"
+         *           },
+         *           "delivery": {
+         *             "recipient_code": "RC00000"
+         *           }
+         *         },
+         *         "customer_tax_ids": {
+         *           "vat": {
+         *             "country": "IT",
+         *             "id": "12352081991"
+         *           }
+         *         },
+         *         "tax_regime": "RF01",
+         *         "lines": [
+         *           {
+         *             "number": 1,
+         *             "description": "Quaderno A4",
+         *             "quantity": "4.00",
+         *             "unit": "PZ",
+         *             "unit_price": "1.50",
+         *             "vat": {
+         *               "rate": "22.00"
+         *             },
+         *             "vat_source": "input",
+         *             "kind": "standard",
+         *             "amount": "6.00",
+         *             "derived": false,
+         *             "counts_as_revenue": true,
+         *             "withholding": false
+         *           }
+         *         ],
+         *         "social_security": [],
+         *         "withholding_taxes": [],
+         *         "stamp_duty": {
+         *           "applies": false,
+         *           "virtual": false,
+         *           "amount": "0.00",
+         *           "threshold": "77.47",
+         *           "trigger_base": "0.00",
+         *           "charged_to_customer": false,
+         *           "included_in_total": false
+         *         },
+         *         "notes": [],
+         *         "vat_summary": [
+         *           {
+         *             "rate": "22.00",
+         *             "esigibilita": "I",
+         *             "taxable_amount": "6.00",
+         *             "vat_amount": "1.32"
+         *           }
+         *         ],
+         *         "totals": {
+         *           "lines": "6.00",
+         *           "social_security": "0.00",
+         *           "stamp_duty_recharge": "0.00",
+         *           "taxable": "6.00",
+         *           "vat": "1.32",
+         *           "document_total": "7.32",
+         *           "withholding": "0.00",
+         *           "amount_payable": "7.32",
+         *           "revenue_effect": "7.32"
+         *         },
+         *         "delivery": {
+         *           "recipient_code": "RC00000",
+         *           "channel": "recipient_code",
+         *           "courtesy_copy": false
+         *         },
+         *         "sdi_blocked": false,
+         *         "document_channel": "sdi",
+         *         "issuer_rea": {
+         *           "office": "RM",
+         *           "number": "SBX0585443",
+         *           "share_capital": "10000.00",
+         *           "sole_shareholder": "SM",
+         *           "liquidation_status": "LN"
+         *         },
+         *         "overrides": {},
+         *         "references": {
+         *           "delivery_notes": [
+         *             {
+         *               "number": "OF-DDT-2026-000001",
+         *               "date": "2026-12-07",
+         *               "lines": [
+         *                 1
+         *               ]
+         *             }
+         *           ]
+         *         },
+         *         "rules_version": "it-2026.1+sdi-1.8.4",
+         *         "derivation_fingerprint": "fnv1a64:a965ff5ec58dc52d"
+         *       }
+         *     }
+         */
+        DeliveryBillingPreview: {
+            company: string;
+            customer: string;
+            customer_version: number;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            date: string;
+            document: {
+                altri_dati_gestionali?: {
+                    [key: string]: unknown;
+                }[];
+                client_reference_id?: string;
+                /** @description As sent: a saved customer's ID, or the inline party. */
+                customer: string | components["schemas"]["InvoiceParty"];
+                /** @description The frozen snapshot of the customer the invoice was derived for. */
+                customer_details: components["schemas"]["InvoiceParty"];
+                customer_tax_ids: {
+                    tax_code?: string;
+                    vat?: {
+                        country: string;
+                        /** @description IdCodice: 1 to 28 printable ASCII characters (a foreign tax ID may hold `-`, `/` or `.`). */
+                        id: string;
+                    };
+                };
+                /** @description Data, Europe/Rome. */
+                date: string;
+                /**
+                 * @description `today`: the draft is dated the day it is derived (a draft without a fixed date); finalize fixes it.
+                 * @enum {string}
+                 */
+                date_source: "input" | "today";
+                delivery: {
+                    /** @enum {string} */
+                    channel: "recipient_code" | "pec" | "none" | "foreign" | "pa_office";
+                    courtesy_copy: boolean;
+                    pec?: string;
+                    recipient_code: string;
+                };
+                /** @description What the derivation depended on: a change of profile, customer or rule pack makes a draft `derivation_stale`. */
+                derivation_fingerprint: string;
+                /** @enum {string} */
+                document_channel: "sdi" | "paper_health";
+                /** @enum {string} */
+                document_type: "TD01" | "TD02" | "TD24" | "TD04" | "TD05";
+                issuer_rea?: {
+                    [key: string]: unknown;
+                };
+                lines: components["schemas"]["InvoiceLine"][];
+                metadata?: {
+                    [key: string]: string;
+                };
+                /** @description The derived wording first (stripped from every write), then your notes; each with its Causale elements. */
+                notes: {
+                    causale: string[];
+                    derived: boolean;
+                    derived_by?: string;
+                    text: string;
+                }[];
+                /**
+                 * @description Select an additional tax regime enabled on this company. Omit to use the main regime. RF11 and RF18 support TD01, TD04 and TD05 with explicit 0% VAT, Natura and a legal reference on every line.
+                 * @enum {string}
+                 */
+                operation_regime?: "RF11" | "RF18";
+                overrides: {
+                    social_security?: {
+                        recharge?: boolean;
+                    };
+                    stamp_duty?: {
+                        applies?: boolean;
+                        charge_customer?: boolean;
+                    };
+                    withholding?: {
+                        causale: string;
+                        rate: string;
+                        type: string;
+                    }[];
+                };
+                payment?: {
+                    amount: string;
+                    due_date?: string;
+                    iban?: string;
+                    method?: string;
+                    terms?: string;
+                };
+                references?: {
+                    [key: string]: unknown;
+                };
+                related_document?: {
+                    date: string;
+                    number: string;
+                    sdi_id?: string;
+                };
+                /** @description Opaque review hash of this derived document, including the buyer, VAT, stamp, series and resolved date. Use expected_review_hash on finalize and send. Independent of the XML artifact hash and the allocated number. */
+                review_hash: string;
+                /** @description The rule pack and the SdI rule set the invoice was derived with (`it-2026.1+sdi-1.8.4`). */
+                rules_version: string;
+                sdi_blocked: boolean;
+                /** @description The numbering series code; absent: the company's default series. */
+                series?: string;
+                social_security: {
+                    amount: string;
+                    base: string;
+                    /** @enum {string} */
+                    encoding: "cassa_block" | "line";
+                    rate: string;
+                    type: string;
+                    vat: {
+                        legal_reference?: string;
+                        nature?: string;
+                        /** @description AliquotaIVA: a decimal string. */
+                        rate: string;
+                    };
+                    withholding: boolean;
+                }[];
+                stamp_duty: {
+                    amount: string;
+                    applies: boolean;
+                    charged_to_customer: boolean;
+                    included_in_total: boolean;
+                    threshold: string;
+                    trigger_base: string;
+                    virtual: boolean;
+                };
+                /**
+                 * @description Effective RegimeFiscale of this document. To select an enabled additional regime use operation_regime.
+                 * @enum {string}
+                 */
+                tax_regime: "RF19" | "RF01" | "RF11" | "RF18";
+                totals: {
+                    /** @description ImportoPagamento: a decimal string. */
+                    amount_payable: string;
+                    /** @description ImportoTotaleDocumento: a decimal string. */
+                    document_total: string;
+                    lines: string;
+                    /** @description The signed effect on revenue: + for an invoice or a debit note, − for a credit note (API-03): a decimal string. */
+                    revenue_effect: string;
+                    social_security: string;
+                    stamp_duty_recharge: string;
+                    taxable: string;
+                    vat: string;
+                    withholding: string;
+                };
+                /** @enum {string} */
+                type: "invoice" | "credit_note" | "debit_note";
+                vat_summary: {
+                    /** @enum {string} */
+                    esigibilita?: "I" | "D" | "S";
+                    legal_reference?: string;
+                    nature?: string;
+                    rate: string;
+                    taxable_amount: string;
+                    vat_amount: string;
+                }[];
+                withholding_taxes: {
+                    amount: string;
+                    base: string;
+                    causale: string;
+                    rate: string;
+                    type: string;
+                }[];
+            };
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            document_total: string;
+            draft_review_hash: string;
+            livemode: boolean;
+            notes: {
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date: string;
+                dispatch_sha256: string;
+                id: string;
+                lines: {
+                    invoice_line: number;
+                    line: number;
+                    /**
+                     * @description Non-negative decimal string with up to 8 decimals.
+                     * @example 1.00
+                     */
+                    quantity: string;
+                    /**
+                     * @description Non-negative decimal string with up to 8 decimals.
+                     * @example 1.00
+                     */
+                    remaining_after: string;
+                }[];
+                number: string;
+                state_sha256: string;
+                terms_sha256: string;
+                version: number;
+            }[];
+            /** @constant */
+            object: "delivery_billing_preview";
+            profile_version: number;
+            /** @description One unique reference per consolidation. Permanent even after release. */
+            reference: string;
+            review_sha256: string;
+        };
+        /**
+         * @example {
+         *       "reference": "DEC-1",
+         *       "notes": [
+         *         {
+         *           "id": "ddt_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "version": 3,
+         *           "state_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *           "lines": [
+         *             {
+         *               "line": 1,
+         *               "quantity": "4.00"
+         *             }
+         *           ]
+         *         }
+         *       ]
+         *     }
+         */
+        DeliveryBillingPreviewRequest: {
+            /** @description Distinct dispatched notes for one buyer and calendar month. Select original lines in ascending order, at most 200 lines in all. */
+            notes: {
+                id: string;
+                lines: {
+                    line: number;
+                    /**
+                     * @description Non-negative decimal string with up to 8 decimals.
+                     * @example 1.00
+                     */
+                    quantity: string;
+                }[];
+                state_sha256: string;
+                version: number;
+            }[];
+            payment?: {
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                due_date?: string;
+                /**
+                 * @description IBAN in electronic format (spaces are removed).
+                 * @example IT60X0542811101000000123456
+                 */
+                iban?: string;
+                /** @enum {string} */
+                method?: "MP01" | "MP02" | "MP03" | "MP04" | "MP05" | "MP06" | "MP07" | "MP08" | "MP09" | "MP10" | "MP11" | "MP12" | "MP13" | "MP14" | "MP15" | "MP16" | "MP17" | "MP18" | "MP19" | "MP20" | "MP21" | "MP22" | "MP23";
+                /** @enum {string} */
+                terms?: "TP01" | "TP02" | "TP03";
+            };
+            /** @description One unique reference per consolidation. Permanent even after release. */
+            reference: string;
+            /**
+             * @description Numbering series: 1 to 10 letters, digits, `_` or `-`, starting with a letter or digit.
+             * @example FV
+             */
+            series?: string;
+        };
+        /**
+         * @example {
+         *       "reference": "DEC-1",
+         *       "notes": [
+         *         {
+         *           "id": "ddt_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "version": 3,
+         *           "state_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *           "lines": [
+         *             {
+         *               "line": 1,
+         *               "quantity": "4.00"
+         *             }
+         *           ]
+         *         }
+         *       ],
+         *       "review_sha256": "db6daba48d7229a9d6b3d9b22af1567c3977f2290dc54ef03aaeb1326fda1007",
+         *       "expected_total": "7.32",
+         *       "documents_checked": true
+         *     }
+         */
+        DeliveryBillingRequest: {
+            /** @constant */
+            documents_checked: true;
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            expected_total: string;
+            /** @description Distinct dispatched notes for one buyer and calendar month. Select original lines in ascending order, at most 200 lines in all. */
+            notes: {
+                id: string;
+                lines: {
+                    line: number;
+                    /**
+                     * @description Non-negative decimal string with up to 8 decimals.
+                     * @example 1.00
+                     */
+                    quantity: string;
+                }[];
+                state_sha256: string;
+                version: number;
+            }[];
+            payment?: {
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                due_date?: string;
+                /**
+                 * @description IBAN in electronic format (spaces are removed).
+                 * @example IT60X0542811101000000123456
+                 */
+                iban?: string;
+                /** @enum {string} */
+                method?: "MP01" | "MP02" | "MP03" | "MP04" | "MP05" | "MP06" | "MP07" | "MP08" | "MP09" | "MP10" | "MP11" | "MP12" | "MP13" | "MP14" | "MP15" | "MP16" | "MP17" | "MP18" | "MP19" | "MP20" | "MP21" | "MP22" | "MP23";
+                /** @enum {string} */
+                terms?: "TP01" | "TP02" | "TP03";
+            };
+            /** @description One unique reference per consolidation. Permanent even after release. */
+            reference: string;
+            review_sha256: string;
+            /**
+             * @description Numbering series: 1 to 10 letters, digits, `_` or `-`, starting with a letter or digit.
+             * @example FV
+             */
+            series?: string;
+        };
+        /**
+         * @example {
          *       "object": "delivery_note",
          *       "id": "ddt_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
          *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
@@ -8712,6 +9444,12 @@ export type components = {
              * @enum {string}
              */
             operation_regime?: "RF11" | "RF18";
+            /** @description Read-only consolidation ID and hashes of the DDT selection and the resulting unnumbered TD24. */
+            origin_deliveries?: {
+                draft_review_hash: string;
+                id: string;
+                review_sha256: string;
+            };
             /** @description Read-only imported original, its exact file digest and the owner decision used to create the credit draft. */
             origin_import?: {
                 id: string;
@@ -9947,6 +10685,12 @@ export type components = {
             number: string | null;
             /** @constant */
             object: "invoice";
+            /** @description Read-only consolidation ID and hashes of the DDT selection and the resulting unnumbered TD24. */
+            origin_deliveries?: {
+                draft_review_hash: string;
+                id: string;
+                review_sha256: string;
+            };
             /** @description Read-only imported original, its exact file digest and the owner decision used to create the credit draft. */
             origin_import?: {
                 id: string;
@@ -19210,6 +19954,157 @@ export interface operations {
             };
         };
     };
+    createDeliveryBilling: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryBillingRequest"];
+            };
+        };
+        responses: {
+            /** @description The original result with its current release status. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryBilling"];
+                };
+            };
+            /** @description Reservation and draft link. */
+            201: {
+                headers: {
+                    Location: components["headers"]["Location"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryBilling"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveDeliveryBilling: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One reservation. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryBilling"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    previewDeliveryBilling: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryBillingPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Unreserved selection and resulting invoice. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryBillingPreview"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listDeliveryNotes: {
         parameters: {
             query?: {
@@ -19354,6 +20249,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeliveryNote"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listDeliveryBillings: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                limit?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Delivery reservation history. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryBillingList"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

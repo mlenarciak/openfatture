@@ -406,6 +406,22 @@ const notes: Record<string, [string, string]> = {
     'Registra una sola volta la partenza o il mancato utilizzo. Conserva la prova originale.',
     'Record departure or non-use once. Keep the original evidence.',
   ],
+  previewDeliveryBilling: [
+    'Usa le quantità residue degli ultimi DDT e controlla i riferimenti di riga.',
+    'Use current DDT quantities and check the line assignments.',
+  ],
+  createDeliveryBilling: [
+    'Conferma i dati dell’anteprima. Una risposta persa si recupera con lo stesso corpo e utente.',
+    'Confirm the preview. Repeat as the same actor with an identical body after a lost reply.',
+  ],
+  retrieveDeliveryBilling: [
+    'Controlla la bozza collegata e l’eventuale rilascio delle quantità.',
+    'Check the linked draft and any subsequent release.',
+  ],
+  listDeliveryBillings: [
+    'Segui i cursori fino alla fine per ricostruire gli utilizzi del DDT.',
+    'Follow all cursors to trace each use of the delivery note.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

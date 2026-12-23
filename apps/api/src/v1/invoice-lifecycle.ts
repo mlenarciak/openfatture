@@ -2,7 +2,8 @@ import { fenceNumber, historyConflict } from './numbering-history.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { requireReview } from './invoice-review.js';
+import { guardBilling } from './delivery-billing-store.js';
+import { requireReview, reviewHash } from './invoice-review.js';
 import type { WriteOp } from '@openfatture/storage';
 import { once, retryHeader } from './invoice-idempotency.js';
 import { guardHistorical } from './historical-credit-source.js';
@@ -183,6 +184,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     }
     const number = held?.number ?? formatNumber(series, sequence, year);
     requireExpectedDocument(checks, number, result.invoice.date, locale);
+    if (current.origin_deliveries) requireReview(reviewHash(documentOf(current), current.livemode), result.invoice, current.livemode, locale);
     requireReview(checks.expected_review_hash, result.invoice, access.mode === 'live', locale);
     const check = await renderCheck(worker, { invoice: result.invoice, profile: derive.profile, number, mode: access.mode, adapter: derive.adapter, locale, now });
     if (!check.valid || check.xml === undefined) throw new ProblemError('validation_failed', { errors: [...check.errors, ...check.issues].slice(0, MAX_PROBLEM_ITEMS).map(issue => problemItem(issue, locale, input, result.invoice)) });
@@ -206,6 +208,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
       fenceOriginal(unit, scope, original);
       await creditReservation(repository, unit, scope, record, locale, original);
     }
+    await guardBilling(storage, unit, access, record, { profile: derive.profile });
     const historicalReview = await guardHistorical(repository, artifacts, scope, unit, current, record, derive.profileVersion, 'finalize');
     unit.put(invoiceItem(scope, record), { when: when.eq('version', current.version), label: 'version' });
     const numberOps = held ? counterDateOps(scope, held, counter, result.invoice.date) : takeNumberOps(scope, { series: series.id, year, sequence, id: current.id, read: counter, date: result.invoice.date });
@@ -292,6 +295,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
       const record = invoiceRecordSchema.parse({ ...rest, status: 'draft', revision: current.revision + 1, version: current.version + 1, updated: now().toISOString() });
       const unit = unitOf(access);
       unit.put(invoiceItem(access.scope, record), { when: when.eq('version', current.version), label: 'version' });
+      await guardBilling(storage, unit, access, current, {});
       await creditReservation(repository, unit, access.scope, current, locale);
       if (current.origin_import) await transition(repository, unit, access.scope, current, record);
       await unit.commit({ event: { type: 'invoice.reopened', object: eventObject(record) }, audit: { action: 'invoice.reopen', target: record.id, details: { number: current.numbering!.number, revision: record.revision, ...(reason ? { reason } : {}), ...(current.exported_at ? { exported_at: current.exported_at } : {}) } } });
@@ -303,7 +307,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
   api.post('/invoices/:id/void', {
     schema: {
       operationId: 'voidInvoice', summary: 'Void an invoice and release its number', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Annulla una fattura e libera il numero' } },
-      description: 'Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (a gap would remain: reopen it to correct it instead). The series counter goes back by one in the same transaction, so the next finalize takes the number again. A live invoice whose XML was downloaded may have been sent to SdI by hand, so its number counts as issued and it cannot be voided, even after a reopen: `409 invoice_exported`; one that was sent to SdI, even if rejected and reopened, is never voided either (`409 invoice_sent`). A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:issue`.',
+      description: 'For a DDT consolidation this also needs delivery_notes:write and releases the reserved quantities. Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (a gap would remain: reopen it to correct it instead). The series counter goes back by one in the same transaction, so the next finalize takes the number again. A live invoice whose XML was downloaded may have been sent to SdI by hand, so its number counts as issued and it cannot be voided, even after a reopen: `409 invoice_exported`; one that was sent to SdI, even if rejected and reopened, is never voided either (`409 invoice_sent`). A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:issue`.',
       security, 'x-openfatture-scopes': ['invoices:issue'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 200: ['ETag'] }, headers: ifMatchHeaders, params: idParams,
       response: { 200: json('The voided invoice.', invoiceSchema), ...problemResponses },
     },
@@ -331,6 +335,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
       unit.put(invoiceItem(access.scope, record), { when: when.eq('version', current.version), label: 'version' });
       if (current.status !== 'draft') await creditReservation(repository, unit, access.scope, current, locale);
       if (current.origin_import) await transition(repository, unit, access.scope, current, record);
+      await guardBilling(storage, unit, access, current, { release: 'invoice_voided', at: stamp });
       unit.include(release.counter, 'highest');
       unit.include(release.guard, 'number_guard');
       await unit.commit({ event: { type: 'invoice.voided', object: eventObject(record) }, audit: { action: 'invoice.void', target: record.id, details: { number: numbering.number, series: numbering.series_code, year: numbering.year, sequence: numbering.sequence } } });
@@ -375,6 +380,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
         const stamp = now().toISOString();
         const marked = invoiceRecordSchema.parse({ ...current, exported_at: current.exported_at ?? stamp, artifacts: { canonical: { ...artifact, downloaded_at: stamp } }, updated: stamp, version: current.version + 1 });
         const unit = unitOf(access);
+        await guardBilling(storage, unit, access, current, {});
         const historicalReview = current.origin_import && (current.status === 'finalized' || current.status === 'transmission_failed')
           ? await guardHistorical(repository, artifacts, access.scope, unit, current, current, (await scopeOf(access)).profileVersion, 'export') : undefined;
         unit.put(invoiceItem(access.scope, marked), { when: when.eq('version', current.version), label: 'version' });

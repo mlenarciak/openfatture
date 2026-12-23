@@ -8,6 +8,7 @@ import { isSdiErrorCode } from '@openfatture/fatturapa/sdi-codes';
 import { canSendAgain, deriveTransmission, newAttempt, type TransmissionAttempt } from '@openfatture/providers/attempts';
 import { parseTestScenario, TestScenarioError } from '@openfatture/providers/sandbox/scenario';
 import { recordUsage } from '../repo/usage.js';
+import { guardBilling } from './delivery-billing-store.js';
 import { guardHistorical } from './historical-credit-source.js';
 import { when } from '@openfatture/storage';
 import {
@@ -258,6 +259,7 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
           checkAdjustment(original, documentOf(current), documentOf(current).type === 'credit_note' ? 'credit_note' : 'debit_note', locale);
           fenceOriginal(unit, access.scope, original);
         }
+        await guardBilling(storage, unit, access, current, { profile });
         const historicalReview = await guardHistorical(repository, options.artifacts, access.scope, unit, current, current, snapshot.profileVersion, 'send');
         if (bound) fenceDirectBinding(unit, access.scope, bound);
         unit.put(invoiceItem(access.scope, updated), { when: when.eq('version', current.version), label: 'version' });
