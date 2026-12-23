@@ -15,6 +15,7 @@ import { hasItemDetail, itemDetail, MAX_PROBLEM_ITEMS, ProblemError, sendProblem
 import { catalogueRoutes } from './customers.js';
 import { lookupRoutes } from './lookups.js';
 import { productRoutes } from './products.js';
+import { previewSubmissionRoutes } from './invoice-submissions.js';
 import { transmissionExceptionRoutes } from './transmission-exceptions.js';
 import { eventRoutes, type HookOptions } from './events.js';
 import { numberingRoutes } from './numbering.js';
@@ -386,6 +387,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   companyRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   // Customers, products and the VIES lookup (PR-28).
   catalogueRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
+  previewSubmissionRoutes(app, options.storage, options.fatturapaWorker, options.now ?? (() => new Date()));
   transmissionExceptionRoutes(app, options.storage, options.now ?? (() => new Date()));
   eventRoutes(app, options.storage, options.now ?? (() => new Date()), options.webhooks);
   numberingRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });

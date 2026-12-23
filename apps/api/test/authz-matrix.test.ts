@@ -37,6 +37,7 @@ const ROWS: Record<Action, Row> = {
   'invoices.finalize': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'invoices:issue' },
   'invoices.send': { roles: ['y', 'y', 'no_approval', 'not_own_4eyes', 'n', 'n'], key: 'invoices:send', approval: true },
   'invoices.notes': { roles: ['y', 'y', 'no_approval', 'y', 'n', 'n'], key: 'invoices:send', approval: true },
+  'invoice_submissions.preview': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'invoice_submissions:read' },
   'transmissions.acknowledge': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'transmissions:write' },
   'collections.write': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'collections:write' },
   'exports.read': { roles: ['y', 'y', 'n', 'n', 'y', 'n'], key: 'exports:read' },

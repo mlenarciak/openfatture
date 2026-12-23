@@ -4,6 +4,7 @@ import { useI18n } from '@/i18n';
 import { CheckField } from '@/components/form-fields';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
+const compareFiles = 'invoice_submissions:read' as const;
 const followUp = 'transmissions:write' as const;
 const eventScope = 'events:read' as const;
 const receivedScope = 'received_invoices:read' as const;
@@ -20,16 +21,19 @@ const resources: Resource[] = ['company', 'customers', 'products', 'invoices'];
 const matches = (current: readonly string[], preset: readonly string[]) => preset.length === current.length && preset.every(scope => current.includes(scope));
 
 /** Employee and integration permissions share a vocabulary. Sending by ID never grants a read. */
-export function ScopeEditor({ value, onChange, profileWrite = false, webhookAccess = false, agent = false, codes = false }: {
-  value: readonly OperationScope[]; onChange: (value: OperationScope[]) => void; profileWrite?: boolean; webhookAccess?: boolean; agent?: boolean; codes?: boolean;
+export function ScopeEditor({ value, onChange, profileWrite = false, webhookAccess = false, agent = false, codes = false, cap = codes ? 19 : 9 }: {
+  value: readonly OperationScope[]; onChange: (value: OperationScope[]) => void; profileWrite?: boolean; webhookAccess?: boolean; agent?: boolean; codes?: boolean; cap?: number;
 }) {
   const { t } = useI18n();
   const id = useId();
   const presets = (Object.keys(PRESETS) as Preset[]).filter(key => !agent || (key !== 'dispatch' && key !== 'issue'));
   const selected = presets.find(key => matches(value, PRESETS[key])) ?? '';
   const issue = value.includes('invoices:issue');
-  const update = (remove: OperationScope[], add?: OperationScope) =>
-    onChange([...value.filter(scope => !remove.includes(scope)), ...(add ? [add] : [])]);
+  const full = value.length >= cap;
+  const update = (remove: OperationScope[], add?: OperationScope) => {
+    const next = [...value.filter(scope => !remove.includes(scope)), ...(add ? [add] : [])];
+    if (next.length <= cap) onChange(next);
+  };
   return <section className="scope-editor" aria-label={t('access.label')}>
     <div className="scope-row">
       <label htmlFor={id}>{t('access.preset')}</label>
@@ -39,6 +43,7 @@ export function ScopeEditor({ value, onChange, profileWrite = false, webhookAcce
       </NativeSelect>
     </div>
     <p className="field-hint">{t('access.scopeHint')}</p>
+    {full && <p className="field-hint" role="status">{t('files.scopeLimit', { number: cap })}</p>}
     <div className="scope-grid">{resources.map(resource => {
       const read = `${resource}:read` as const;
       const write = `${resource}:write` as const;
@@ -51,29 +56,33 @@ export function ScopeEditor({ value, onChange, profileWrite = false, webhookAcce
           {codes && grant && <code>{grant}</code>}
           {implied && grant === read && <small>{t('access.implied')}</small>}
         </label>
-        <NativeSelect id={input} value={grant} onChange={event => update([read, write], event.target.value as OperationScope || undefined)}>
+        <NativeSelect id={input} disabled={full && !grant} value={grant} onChange={event => update([read, write], event.target.value as OperationScope || undefined)}>
           <NativeSelectOption value="" disabled={implied}>{t('access.permissions.none')}</NativeSelectOption>
           <NativeSelectOption value={read}>{t('access.permissions.read')}</NativeSelectOption>
           {editable && <NativeSelectOption value={write}>{t(resource === 'invoices' ? 'access.permissions.draft' : 'access.permissions.write')}</NativeSelectOption>}
         </NativeSelect>
       </div>;
     })}</div>
-    <CheckField checked={value.includes(receivedScope)} onChange={event => update([receivedScope], event.target.checked ? receivedScope : undefined)}>
+    <CheckField disabled={full && !value.includes(receivedScope)} checked={value.includes(receivedScope)} onChange={event => update([receivedScope], event.target.checked ? receivedScope : undefined)}>
       {t('access.resources.received')}{codes && <code>{receivedScope}</code>}
     </CheckField>
-    <CheckField checked={value.includes('events:read')} onChange={event => update(['events:read'], event.target.checked ? 'events:read' : undefined)}>
+    <CheckField disabled={full && !value.includes(eventScope)} checked={value.includes('events:read')} onChange={event => update(['events:read'], event.target.checked ? 'events:read' : undefined)}>
       {t('access.eventRead')}{codes && <code>{eventScope}</code>}
     </CheckField>
-    {!agent && <CheckField checked={value.includes(followUp)} onChange={event => update([followUp], event.target.checked ? followUp : undefined)}>
+    <CheckField disabled={full && !value.includes(compareFiles)} checked={value.includes(compareFiles)}
+      onChange={event => update([compareFiles], event.target.checked ? compareFiles : undefined)}>
+      {t('files.permission')}{codes && <code>{compareFiles}</code>}
+    </CheckField>
+    {!agent && <CheckField disabled={full && !value.includes(followUp)} checked={value.includes(followUp)} onChange={event => update([followUp], event.target.checked ? followUp : undefined)}>
       {t('exceptions.permission')}{codes && <code>{followUp}</code>}
     </CheckField>}
     {webhookAccess && !agent && (['webhooks:write', 'webhooks:replay'] as const).map(scope =>
-      <CheckField key={scope} checked={value.includes(scope)} onChange={event => update([scope], event.target.checked ? scope : undefined)}>
+      <CheckField key={scope} disabled={full && !value.includes(scope)} checked={value.includes(scope)} onChange={event => update([scope], event.target.checked ? scope : undefined)}>
         {t(scope === 'webhooks:write' ? 'access.hookManage' : 'access.hookReplay')}{codes && <code>{scope}</code>}
       </CheckField>)}
     {!agent && <div className="scope-actions">{(['issue', 'send'] as const).map(action => {
       const scope = `invoices:${action}` as const;
-      return <CheckField key={scope} checked={value.includes(scope)} onChange={event => update([scope], event.target.checked ? scope : undefined)}>
+      return <CheckField key={scope} disabled={full && !value.includes(scope)} checked={value.includes(scope)} onChange={event => update([scope], event.target.checked ? scope : undefined)}>
         {t(`access.permissions.${action}`)}{codes && <code>{scope}</code>}
       </CheckField>;
     })}</div>}

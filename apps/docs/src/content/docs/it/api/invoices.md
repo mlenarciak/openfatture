@@ -199,3 +199,45 @@ In [GET /v1/meta/codes/{list}](/docs/it/api/operations/retrieve-code-list/) part
 [GET /v1/invoices](/docs/it/api/operations/list-invoices/) elenca i documenti senza le righe. Usa `status`, `type`, `series`, `customer` e le date inclusive `date_from` e `date_to`. La ricerca per `client_reference_id` esclude `customer` e `cursor`.
 
 [GET /v1/invoices/summary?year=2026](/docs/it/api/operations/summarize-invoices/) espone `by_status`, `document_total` e `revenue_effect`. Il secondo totale tiene conto del segno delle note di credito. Gli importi includono le fatture numerate anche dopo uno scarto o un tentativo fallito ed escludono bozze e annullate. Non misurano i pagamenti. Se `complete` è falso, il calcolo ha raggiunto il limite di tempo o di pagine e copre solo i documenti più recenti. Per una riconciliazione completa scorri tutte le pagine e tieni conto del ritardo di aggiornamento dell’indice.
+
+## Confronta un file numerato dal gestionale
+
+In **Fatture → Confronta XML** scegli il file e, se serve, il sezionale. **Verifica file** carica il documento per un solo confronto. Il sistema scarta l’originale, senza riservare numeri o creare invii. L’[operazione di confronto](/docs/it/api/operations/preview-invoice-submission/) richiede sia `invoices:read` sia `invoice_submissions:read`. Se usi una sessione seleziona attività e ambiente corretti. Nei test usa solo documenti fittizi.
+
+Usa un FPR12 nazionale senza firma, con un corpo TD01 in euro. Invia uno solo tra `xml` (UTF-8) e `xml_base64` (byte originali in base64 standard con padding, su una riga). Il limite del JSON è 5,5 MiB. Mantieni i file entro 4 MiB. Nel [pilota locale](/docs/it/api/quickstart/) imposta `COMPANY_ID` e usa un XML fittizio con i dati indipendenti del suo registro. Se non hai verificato l’invio vedrai `filing_unverified` in entrambe le risposte.
+
+```js
+import { readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+
+const xml = await readFile('./invoice.xml')
+const url = 'http://127.0.0.1:3001/v1/invoice_submissions/preview'
+async function compare(expected) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer demo', 'OpenFatture-Mode': 'test',
+      'OpenFatture-Company': process.env.COMPANY_ID,
+      'OpenFatture-Version': '2026-12-01', 'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      xml_base64: xml.toString('base64'), series: 'FV',
+      filing_status: 'unverified', expected,
+    }),
+  })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.json()
+}
+const snapshot = {
+  source_sha256: createHash('sha256').update(xml).digest('hex'),
+  number: '1', date: '2026-12-01', document_total: '1878.80',
+}
+const first = await compare(snapshot)
+const again = await compare({ ...snapshot, review_sha256: first.review_sha256 })
+console.log(again.matches, again.findings, again.issue_codes)
+```
+
+- HTTP 200 indica che il rapporto è pronto. `valid` riguarda la validazione. `matches` richiede anche il superamento del confronto. Leggi `findings` e `issue_codes`. Il file rimane invariato. `number_reserved` e `dispatch_allowed` sono sempre falsi.
+- Verifica `number_taken`, `number_mismatch`, `year_not_open`, `series_not_found` e `date_rollback` nel registro di riferimento. Mantieni gli zeri iniziali di `number`. Confronta cedente, regime, cliente, riepiloghi e totale. Con `expected.buyer_vat_number` puoi indicare la partita IVA attesa del cliente. Servono verifiche a parte per ruoli di emissione non supportati, clienti esteri, firme, archivi, più corpi o totali da riconciliare.
+- Conserva entrambe le impronte SHA-256 nel gestionale con accesso riservato. `source_changed` rileva byte diversi. `review_changed` può anche derivare da variazioni di profilo, data, schema, dichiarazione di invio o registro. Ripeti il controllo con i dati aggiornati. Un altro operatore può ancora occupare il numero.
+- Controlla l’invio con il gestore precedente. Indica `submitted` se c’è già stato un invio e `not_submitted` solo dopo averlo escluso. Il confronto non autorizza l’invio. Durante il passaggio usa un solo sistema di numerazione. Evita di ricreare un documento già emesso.

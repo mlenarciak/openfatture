@@ -1248,6 +1248,7 @@ components:
                             - received_invoices:read
                             - events:read
                             - transmissions:write
+                            - invoice_submissions:read
                     required:
                       - id
                       - account
@@ -3520,6 +3521,730 @@ components:
               updated: "2026-12-07T09:00:00.000Z"
           has_more: false
           next_cursor: null
+    FatturapaIssue:
+      type: object
+      properties:
+        code:
+          type: string
+          description: "The rule ID: the SdI error code it mirrors."
+        sdi_code:
+          type: string
+          description: The SdI error code (`00200`, `00423`, …) SdI would answer with.
+        layer:
+          type: string
+          enum:
+            - L0
+            - L1
+            - L2
+          description: "`L0` the file and the XSD, `L1` the SdI-equivalent content checks, `L2` the identifier checksums."
+        message:
+          type: string
+          description: What SdI checks, in the language of `Accept-Language`.
+        detail:
+          description: For a schema error, what exactly is wrong.
+          type: string
+        hint:
+          type: string
+          description: How to fix it.
+        fatturapa_path:
+          description: The element, with the index of repeated elements. Absent for a file-level issue.
+          type: string
+        line:
+          description: The line of the file, when the parser reports one.
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        column:
+          description: The column, when the parser reports one.
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        pointer:
+          description: "On a render: the JSON Pointer of the request field that gives the element; empty when no request field does. Absent for a file-level issue."
+          type: string
+        invoice_pointer:
+          description: "On a render: for an element of the invoice the request derives (the domain model the renderer reads; not returned), its JSON Pointer there."
+          type: string
+        source_url:
+          type: string
+          format: uri
+          description: The official source of the rule.
+        params:
+          description: "Details: the schema, the `reason`, the parser message with the document's values removed (`detail_raw`), the amounts compared."
+          type: object
+          propertyNames:
+            type: string
+          additionalProperties: {}
+      required:
+        - code
+        - sdi_code
+        - layer
+        - message
+        - hint
+        - source_url
+      description: A failed check, with its SdI code.
+    FatturapaValidation:
+      type: object
+      properties:
+        object:
+          type: string
+          const: fatturapa_validation
+        valid:
+          type: boolean
+          description: "True when the file passes every schema and every check. SdI may still refuse it for what needs its registries: a reused file name (00002), a duplicate invoice (00404) or a recipient code that does not exist."
+        format:
+          type: string
+          enum:
+            - FPR12
+            - FPA12
+            - FSM10
+          description: The parsed XML format. FPR12 and FPA12 (public administration) share the ordinary schema. FSM10 uses XSD 1.0.2 through 2027-01-10 and 1.0.3 from 2027-01-11. If the root cannot be read, this identifies the attempted schema family.
+        send_date:
+          type: string
+          description: "The earliest reception date: the bound of the invoice date (00403)."
+          examples:
+            - "2026-12-01"
+          format: date
+        adapter:
+          type: string
+          enum:
+            - sandbox
+            - manual
+            - aruba
+            - pec
+            - sdi-direct
+        expected_reception_date:
+          type: string
+          description: "The latest reception date: `send_date` plus the channel's latency allowance."
+          examples:
+            - "2026-12-01"
+          format: date
+        xsd_version:
+          type: string
+          enum:
+            - 1.2.3
+            - 1.2.4
+          description: The ordinary FPR12/FPA12 XSD in effect on the expected reception date. For the actual validation of FSM10, read schemas.
+        rule_set:
+          type: string
+          description: The SdI rule set on the expected reception date. SdI 1.8.5 and Elenco controlli 2.1 apply from 2027-01-11.
+        schemas:
+          type: array
+          items:
+            type: object
+            properties:
+              schema:
+                type: string
+              valid:
+                type: boolean
+            required:
+              - schema
+              - valid
+          description: "Each schema the file was validated against: every one in force between `send_date` and `expected_reception_date`, plus any the channel declares."
+        issues:
+          type: array
+          items:
+            $ref: "#/components/schemas/FatturapaIssue"
+          description: "Every failed check: L0, then L1 and L2. SdI stops at the first failing layer; this list does not."
+        issues_truncated:
+          type: boolean
+          description: True when there were more issues than the 200 listed.
+        file_bytes:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: The size of the file validated (UTF-8 bytes for `xml`).
+      required:
+        - object
+        - valid
+        - format
+        - send_date
+        - adapter
+        - expected_reception_date
+        - xsd_version
+        - rule_set
+        - schemas
+        - issues
+        - issues_truncated
+        - file_bytes
+      description: The result of validating a FatturaPA file. Nothing is stored.
+      examples:
+        - object: fatturapa_validation
+          valid: false
+          format: FPR12
+          send_date: "2026-12-07"
+          adapter: sandbox
+          expected_reception_date: "2026-12-07"
+          xsd_version: 1.2.3
+          rule_set: sdi-1.8.4
+          schemas:
+            - schema: fatturapa-1.2.3
+              valid: false
+          issues:
+            - code: "00200"
+              sdi_code: "00200"
+              layer: L0
+              message: "The file does not match the format: the XSD schema is not met (elements, order, lengths, characters, the choice between a company name and a first and last name)."
+              detail: The value does not have the format this field requires.
+              hint: Fix the field shown; text fields accept Latin characters only (Latin-1).
+              fatturapa_path: /FatturaElettronica/FatturaElettronicaHeader/CessionarioCommittente/DatiAnagrafici/Anagrafica/Denominazione
+              line: 48
+              source_url: https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.4/Schema_VFPR12_v1.2.3.xsd
+              params:
+                schema: fatturapa-1.2.3
+                reason: pattern
+                element: Denominazione
+          issues_truncated: false
+          file_bytes: 3412
+    FatturapaRender:
+      type: object
+      properties:
+        object:
+          type: string
+          const: fatturapa_render
+        xml:
+          type: string
+          description: "The FatturaPA file (FPR12, UTF-8). Always a test document: its first Causale is the test marker, and DatiTrasmissione is the neutral profile of a canonical render. It is still a well-formed FatturaPA file; never send it."
+        validation:
+          description: The validation of `xml`, with pointers back into the request.
+          $ref: "#/components/schemas/FatturapaValidation"
+        warnings:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              pointer:
+                type: string
+                description: JSON Pointer of the request field that gives the element; empty when no request field does. A `fiscal.uncertain_default` points at the field that chooses the value, when the request has one.
+              invoice_pointer:
+                description: Present for an element of the invoice the request derives (the domain model the renderer reads; not returned), its JSON Pointer there.
+                type: string
+              uncertainty:
+                description: The item of the uncertainty register (`U-05`, …) the warning depends on, to confirm with the commercialista. A `fiscal.uncertain_default` message names it and says where the request can choose the value.
+                type: string
+                pattern: ^U-\d{2}$
+              message:
+                type: string
+              sdi_code:
+                type: string
+              fatturapa_path:
+                type: string
+              source_url:
+                type: string
+                format: uri
+            required:
+              - code
+              - pointer
+              - message
+          description: Advisories of the derivation and the renderer, such as a default the regime applied.
+        changes:
+          type: array
+          items:
+            type: object
+            properties:
+              pointer:
+                type: string
+                description: JSON Pointer of the request field that gives the element; empty when no request field does.
+              invoice_pointer:
+                description: Present for an element of the invoice the request derives (the domain model the renderer reads; not returned), its JSON Pointer there.
+                type: string
+              fatturapa_path:
+                type: string
+              original:
+                type: string
+              replacement:
+                type: string
+              reason:
+                type: string
+            required:
+              - pointer
+              - fatturapa_path
+              - original
+              - replacement
+              - reason
+          description: "What the sanitiser changed to fit the FatturaPA character set: `’` to `'`, `€` to `EUR`, `–` to `-`. A change in a note points at the note and at `Causale`."
+      required:
+        - object
+        - xml
+        - validation
+        - warnings
+        - changes
+      description: A rendered and validated FatturaPA test file. Nothing is stored.
+      examples:
+        - object: fatturapa_render
+          xml: |-
+            <?xml version="1.0" encoding="UTF-8"?>
+            <p:FatturaElettronica …
+          validation:
+            object: fatturapa_validation
+            valid: true
+            format: FPR12
+            send_date: "2026-12-07"
+            adapter: sandbox
+            expected_reception_date: "2026-12-07"
+            xsd_version: 1.2.3
+            rule_set: sdi-1.8.4
+            schemas:
+              - schema: fatturapa-1.2.3
+                valid: true
+            issues: []
+            issues_truncated: false
+            file_bytes: 4002
+          warnings:
+            - code: fiscal.uncertain_default
+              pointer: ""
+              invoice_pointer: /social_security/0/encoding
+              uncertainty: U-06
+              message: "A fiscal choice to confirm with the commercialista (U-06: Encoding of the 4% INPS recharge: TC22 cassa block or a line): OpenFatture used a conservative default; this route always applies it (a company chooses its value in its settings)."
+            - code: fiscal.uncertain_default
+              pointer: /issuer
+              invoice_pointer: /social_security/0/base
+              uncertainty: U-19
+              message: "A fiscal choice to confirm with the commercialista (U-19: Is the recharged stamp duty part of the recharge or cassa base?): OpenFatture used a conservative default, as it always does for a developer preset; to choose another value, send a full issuer profile with `/issuer/forfettario/recharge_in_social_security_base`."
+            - code: fiscal.uncertain_default
+              pointer: ""
+              invoice_pointer: /lines/1/vat/nature
+              uncertainty: U-02
+              message: "A fiscal choice to confirm with the commercialista (U-02: Natura of the stamp-duty recharge line): OpenFatture used a conservative default; this route always applies it (a company chooses its value in its settings)."
+          changes: []
+    NumberingSeries:
+      type: object
+      properties:
+        object:
+          type: string
+          const: numbering_series
+        id:
+          type: string
+          pattern: ^ser_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        code:
+          type: string
+        is_default:
+          type: boolean
+        format:
+          type: string
+        year:
+          type: integer
+          minimum: 2000
+          maximum: 2999
+        last_date:
+          anyOf:
+            - type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            - type: "null"
+        not_before:
+          anyOf:
+            - type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            - type: "null"
+        next_invoice_number:
+          anyOf:
+            - type: integer
+              exclusiveMinimum: 0
+              maximum: 9007199254740991
+            - type: "null"
+        next_number:
+          description: A preview only. Finalization assigns the actual number transactionally. Null if unavailable.
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - id
+        - livemode
+        - code
+        - is_default
+        - format
+        - year
+        - last_date
+        - not_before
+        - next_invoice_number
+        - next_number
+      examples:
+        - object: numbering_series
+          id: ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF
+          livemode: false
+          code: "01"
+          is_default: false
+          format: "{seq}/{code}"
+          year: 2026
+          last_date: "2026-12-03"
+          not_before: "2026-12-04"
+          next_invoice_number: 213
+          next_number: 213/01
+    NumberingSeriesList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/NumberingSeries"
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - data
+        - has_more
+        - next_cursor
+      examples:
+        - object: list
+          data:
+            - object: numbering_series
+              id: ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF
+              livemode: false
+              code: "01"
+              is_default: false
+              format: "{seq}/{code}"
+              year: 2026
+              last_date: "2026-12-03"
+              not_before: "2026-12-04"
+              next_invoice_number: 213
+              next_number: 213/01
+          has_more: false
+          next_cursor: null
+    InvoiceSubmissionPreview:
+      type: object
+      properties:
+        object:
+          type: string
+          const: invoice_submission_preview
+        company:
+          type: string
+        livemode:
+          type: boolean
+        profile_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        matches:
+          type: boolean
+          description: No difference or unsupported case found in this comparison. Never an authorization to transmit.
+        dispatch_allowed:
+          type: boolean
+          const: false
+        number_reserved:
+          type: boolean
+          const: false
+        transformation:
+          type: string
+          const: none
+        numbering_authority:
+          type: string
+          const: openfatture
+        filing_status:
+          type: string
+          enum:
+            - not_submitted
+            - submitted
+            - unverified
+        source_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        bytes:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        reviewed_on:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        schemas:
+          type: array
+          items:
+            type: string
+        valid:
+          type: boolean
+        issue_codes:
+          type: array
+          items:
+            type: string
+        findings:
+          type: array
+          items:
+            type: string
+            enum:
+              - signed_envelope
+              - zip
+              - invalid_xml
+              - xml_signature
+              - unsupported_format
+              - multiple_bodies
+              - inspection_limit
+              - validation_failed
+              - test_marker
+              - unsupported_issuer_role
+              - issuer_mismatch
+              - tax_regime_mismatch
+              - unsupported_document_type
+              - unsupported_currency
+              - unsupported_buyer
+              - unsupported_tax_rows
+              - missing_totals
+              - totals_require_review
+              - invalid_date
+              - future_date
+              - date_rollback
+              - series_not_found
+              - year_not_open
+              - number_mismatch
+              - number_taken
+              - expected_date_mismatch
+              - expected_number_mismatch
+              - expected_buyer_mismatch
+              - expected_total_mismatch
+              - source_changed
+              - review_changed
+              - filing_unverified
+              - already_submitted
+        format:
+          type:
+            - string
+            - "null"
+        transmitter:
+          type:
+            - string
+            - "null"
+        tax_regime:
+          type:
+            - string
+            - "null"
+        supplier:
+          anyOf:
+            - type: object
+              properties:
+                vat_country:
+                  type:
+                    - string
+                    - "null"
+                vat_number:
+                  type:
+                    - string
+                    - "null"
+                tax_code:
+                  type:
+                    - string
+                    - "null"
+                country:
+                  type:
+                    - string
+                    - "null"
+                name:
+                  type:
+                    - string
+                    - "null"
+              required:
+                - vat_country
+                - vat_number
+                - tax_code
+                - country
+                - name
+            - type: "null"
+        buyer:
+          anyOf:
+            - type: object
+              properties:
+                vat_country:
+                  type:
+                    - string
+                    - "null"
+                vat_number:
+                  type:
+                    - string
+                    - "null"
+                tax_code:
+                  type:
+                    - string
+                    - "null"
+                country:
+                  type:
+                    - string
+                    - "null"
+                name:
+                  type:
+                    - string
+                    - "null"
+              required:
+                - vat_country
+                - vat_number
+                - tax_code
+                - country
+                - name
+            - type: "null"
+        recipient_code:
+          type:
+            - string
+            - "null"
+        body_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        documents:
+          type: array
+          items:
+            type: object
+            properties:
+              index:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+              document_type:
+                type:
+                  - string
+                  - "null"
+              currency:
+                type:
+                  - string
+                  - "null"
+              date:
+                type:
+                  - string
+                  - "null"
+              number:
+                type:
+                  - string
+                  - "null"
+              document_total:
+                type:
+                  - string
+                  - "null"
+              summary_total:
+                type:
+                  - string
+                  - "null"
+              taxable:
+                type:
+                  - string
+                  - "null"
+              tax:
+                type:
+                  - string
+                  - "null"
+              payable:
+                type:
+                  - string
+                  - "null"
+              due_date:
+                type:
+                  - string
+                  - "null"
+              attachment_count:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+            required:
+              - index
+              - document_type
+              - currency
+              - date
+              - number
+              - document_total
+              - summary_total
+              - taxable
+              - tax
+              - payable
+              - due_date
+              - attachment_count
+        series:
+          type:
+            - string
+            - "null"
+        next_number:
+          type:
+            - string
+            - "null"
+        last_date:
+          anyOf:
+            - type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            - type: "null"
+      required:
+        - object
+        - company
+        - livemode
+        - profile_version
+        - matches
+        - dispatch_allowed
+        - number_reserved
+        - transformation
+        - numbering_authority
+        - filing_status
+        - source_sha256
+        - bytes
+        - review_sha256
+        - reviewed_on
+        - schemas
+        - valid
+        - issue_codes
+        - findings
+        - format
+        - transmitter
+        - tax_regime
+        - supplier
+        - buyer
+        - recipient_code
+        - body_count
+        - documents
+        - series
+        - next_number
+        - last_date
+      examples:
+        - object: invoice_submission_preview
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          profile_version: 1
+          matches: false
+          dispatch_allowed: false
+          number_reserved: false
+          transformation: none
+          numbering_authority: openfatture
+          filing_status: unverified
+          source_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+          review_sha256: "1111111111111111111111111111111111111111111111111111111111111111"
+          bytes: 42
+          reviewed_on: "2026-12-01"
+          schemas:
+            - fatturapa-1.2.3
+          valid: false
+          issue_codes:
+            - "00200"
+          findings:
+            - validation_failed
+            - filing_unverified
+          format: FPR12
+          transmitter: null
+          tax_regime: null
+          supplier: null
+          buyer: null
+          recipient_code: null
+          body_count: 0
+          documents: []
+          series: FV
+          next_number: null
+          last_date: null
     TransmissionException:
       type: object
       properties:
@@ -4299,403 +5024,6 @@ components:
           data: []
           has_more: false
           next_cursor: null
-    NumberingSeries:
-      type: object
-      properties:
-        object:
-          type: string
-          const: numbering_series
-        id:
-          type: string
-          pattern: ^ser_[0-9A-HJKMNP-TV-Z]{26}$
-        livemode:
-          type: boolean
-        code:
-          type: string
-        is_default:
-          type: boolean
-        format:
-          type: string
-        year:
-          type: integer
-          minimum: 2000
-          maximum: 2999
-        last_date:
-          anyOf:
-            - type: string
-              description: Calendar date YYYY-MM-DD in Europe/Rome.
-              examples:
-                - "2026-12-01"
-              format: date
-            - type: "null"
-        not_before:
-          anyOf:
-            - type: string
-              description: Calendar date YYYY-MM-DD in Europe/Rome.
-              examples:
-                - "2026-12-01"
-              format: date
-            - type: "null"
-        next_invoice_number:
-          anyOf:
-            - type: integer
-              exclusiveMinimum: 0
-              maximum: 9007199254740991
-            - type: "null"
-        next_number:
-          description: A preview only. Finalization assigns the actual number transactionally. Null if unavailable.
-          type:
-            - string
-            - "null"
-      required:
-        - object
-        - id
-        - livemode
-        - code
-        - is_default
-        - format
-        - year
-        - last_date
-        - not_before
-        - next_invoice_number
-        - next_number
-      examples:
-        - object: numbering_series
-          id: ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF
-          livemode: false
-          code: "01"
-          is_default: false
-          format: "{seq}/{code}"
-          year: 2026
-          last_date: "2026-12-03"
-          not_before: "2026-12-04"
-          next_invoice_number: 213
-          next_number: 213/01
-    NumberingSeriesList:
-      type: object
-      properties:
-        object:
-          type: string
-          const: list
-        data:
-          type: array
-          items:
-            $ref: "#/components/schemas/NumberingSeries"
-        has_more:
-          type: boolean
-        next_cursor:
-          type:
-            - string
-            - "null"
-      required:
-        - object
-        - data
-        - has_more
-        - next_cursor
-      examples:
-        - object: list
-          data:
-            - object: numbering_series
-              id: ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF
-              livemode: false
-              code: "01"
-              is_default: false
-              format: "{seq}/{code}"
-              year: 2026
-              last_date: "2026-12-03"
-              not_before: "2026-12-04"
-              next_invoice_number: 213
-              next_number: 213/01
-          has_more: false
-          next_cursor: null
-    FatturapaIssue:
-      type: object
-      properties:
-        code:
-          type: string
-          description: "The rule ID: the SdI error code it mirrors."
-        sdi_code:
-          type: string
-          description: The SdI error code (`00200`, `00423`, …) SdI would answer with.
-        layer:
-          type: string
-          enum:
-            - L0
-            - L1
-            - L2
-          description: "`L0` the file and the XSD, `L1` the SdI-equivalent content checks, `L2` the identifier checksums."
-        message:
-          type: string
-          description: What SdI checks, in the language of `Accept-Language`.
-        detail:
-          description: For a schema error, what exactly is wrong.
-          type: string
-        hint:
-          type: string
-          description: How to fix it.
-        fatturapa_path:
-          description: The element, with the index of repeated elements. Absent for a file-level issue.
-          type: string
-        line:
-          description: The line of the file, when the parser reports one.
-          type: integer
-          exclusiveMinimum: 0
-          maximum: 9007199254740991
-        column:
-          description: The column, when the parser reports one.
-          type: integer
-          exclusiveMinimum: 0
-          maximum: 9007199254740991
-        pointer:
-          description: "On a render: the JSON Pointer of the request field that gives the element; empty when no request field does. Absent for a file-level issue."
-          type: string
-        invoice_pointer:
-          description: "On a render: for an element of the invoice the request derives (the domain model the renderer reads; not returned), its JSON Pointer there."
-          type: string
-        source_url:
-          type: string
-          format: uri
-          description: The official source of the rule.
-        params:
-          description: "Details: the schema, the `reason`, the parser message with the document's values removed (`detail_raw`), the amounts compared."
-          type: object
-          propertyNames:
-            type: string
-          additionalProperties: {}
-      required:
-        - code
-        - sdi_code
-        - layer
-        - message
-        - hint
-        - source_url
-      description: A failed check, with its SdI code.
-    FatturapaValidation:
-      type: object
-      properties:
-        object:
-          type: string
-          const: fatturapa_validation
-        valid:
-          type: boolean
-          description: "True when the file passes every schema and every check. SdI may still refuse it for what needs its registries: a reused file name (00002), a duplicate invoice (00404) or a recipient code that does not exist."
-        format:
-          type: string
-          enum:
-            - FPR12
-            - FPA12
-            - FSM10
-          description: The parsed XML format. FPR12 and FPA12 (public administration) share the ordinary schema. FSM10 uses XSD 1.0.2 through 2027-01-10 and 1.0.3 from 2027-01-11. If the root cannot be read, this identifies the attempted schema family.
-        send_date:
-          type: string
-          description: "The earliest reception date: the bound of the invoice date (00403)."
-          examples:
-            - "2026-12-01"
-          format: date
-        adapter:
-          type: string
-          enum:
-            - sandbox
-            - manual
-            - aruba
-            - pec
-            - sdi-direct
-        expected_reception_date:
-          type: string
-          description: "The latest reception date: `send_date` plus the channel's latency allowance."
-          examples:
-            - "2026-12-01"
-          format: date
-        xsd_version:
-          type: string
-          enum:
-            - 1.2.3
-            - 1.2.4
-          description: The ordinary FPR12/FPA12 XSD in effect on the expected reception date. For the actual validation of FSM10, read schemas.
-        rule_set:
-          type: string
-          description: The SdI rule set on the expected reception date. SdI 1.8.5 and Elenco controlli 2.1 apply from 2027-01-11.
-        schemas:
-          type: array
-          items:
-            type: object
-            properties:
-              schema:
-                type: string
-              valid:
-                type: boolean
-            required:
-              - schema
-              - valid
-          description: "Each schema the file was validated against: every one in force between `send_date` and `expected_reception_date`, plus any the channel declares."
-        issues:
-          type: array
-          items:
-            $ref: "#/components/schemas/FatturapaIssue"
-          description: "Every failed check: L0, then L1 and L2. SdI stops at the first failing layer; this list does not."
-        issues_truncated:
-          type: boolean
-          description: True when there were more issues than the 200 listed.
-        file_bytes:
-          type: integer
-          minimum: 0
-          maximum: 9007199254740991
-          description: The size of the file validated (UTF-8 bytes for `xml`).
-      required:
-        - object
-        - valid
-        - format
-        - send_date
-        - adapter
-        - expected_reception_date
-        - xsd_version
-        - rule_set
-        - schemas
-        - issues
-        - issues_truncated
-        - file_bytes
-      description: The result of validating a FatturaPA file. Nothing is stored.
-      examples:
-        - object: fatturapa_validation
-          valid: false
-          format: FPR12
-          send_date: "2026-12-07"
-          adapter: sandbox
-          expected_reception_date: "2026-12-07"
-          xsd_version: 1.2.3
-          rule_set: sdi-1.8.4
-          schemas:
-            - schema: fatturapa-1.2.3
-              valid: false
-          issues:
-            - code: "00200"
-              sdi_code: "00200"
-              layer: L0
-              message: "The file does not match the format: the XSD schema is not met (elements, order, lengths, characters, the choice between a company name and a first and last name)."
-              detail: The value does not have the format this field requires.
-              hint: Fix the field shown; text fields accept Latin characters only (Latin-1).
-              fatturapa_path: /FatturaElettronica/FatturaElettronicaHeader/CessionarioCommittente/DatiAnagrafici/Anagrafica/Denominazione
-              line: 48
-              source_url: https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.4/Schema_VFPR12_v1.2.3.xsd
-              params:
-                schema: fatturapa-1.2.3
-                reason: pattern
-                element: Denominazione
-          issues_truncated: false
-          file_bytes: 3412
-    FatturapaRender:
-      type: object
-      properties:
-        object:
-          type: string
-          const: fatturapa_render
-        xml:
-          type: string
-          description: "The FatturaPA file (FPR12, UTF-8). Always a test document: its first Causale is the test marker, and DatiTrasmissione is the neutral profile of a canonical render. It is still a well-formed FatturaPA file; never send it."
-        validation:
-          description: The validation of `xml`, with pointers back into the request.
-          $ref: "#/components/schemas/FatturapaValidation"
-        warnings:
-          type: array
-          items:
-            type: object
-            properties:
-              code:
-                type: string
-              pointer:
-                type: string
-                description: JSON Pointer of the request field that gives the element; empty when no request field does. A `fiscal.uncertain_default` points at the field that chooses the value, when the request has one.
-              invoice_pointer:
-                description: Present for an element of the invoice the request derives (the domain model the renderer reads; not returned), its JSON Pointer there.
-                type: string
-              uncertainty:
-                description: The item of the uncertainty register (`U-05`, …) the warning depends on, to confirm with the commercialista. A `fiscal.uncertain_default` message names it and says where the request can choose the value.
-                type: string
-                pattern: ^U-\d{2}$
-              message:
-                type: string
-              sdi_code:
-                type: string
-              fatturapa_path:
-                type: string
-              source_url:
-                type: string
-                format: uri
-            required:
-              - code
-              - pointer
-              - message
-          description: Advisories of the derivation and the renderer, such as a default the regime applied.
-        changes:
-          type: array
-          items:
-            type: object
-            properties:
-              pointer:
-                type: string
-                description: JSON Pointer of the request field that gives the element; empty when no request field does.
-              invoice_pointer:
-                description: Present for an element of the invoice the request derives (the domain model the renderer reads; not returned), its JSON Pointer there.
-                type: string
-              fatturapa_path:
-                type: string
-              original:
-                type: string
-              replacement:
-                type: string
-              reason:
-                type: string
-            required:
-              - pointer
-              - fatturapa_path
-              - original
-              - replacement
-              - reason
-          description: "What the sanitiser changed to fit the FatturaPA character set: `’` to `'`, `€` to `EUR`, `–` to `-`. A change in a note points at the note and at `Causale`."
-      required:
-        - object
-        - xml
-        - validation
-        - warnings
-        - changes
-      description: A rendered and validated FatturaPA test file. Nothing is stored.
-      examples:
-        - object: fatturapa_render
-          xml: |-
-            <?xml version="1.0" encoding="UTF-8"?>
-            <p:FatturaElettronica …
-          validation:
-            object: fatturapa_validation
-            valid: true
-            format: FPR12
-            send_date: "2026-12-07"
-            adapter: sandbox
-            expected_reception_date: "2026-12-07"
-            xsd_version: 1.2.3
-            rule_set: sdi-1.8.4
-            schemas:
-              - schema: fatturapa-1.2.3
-                valid: true
-            issues: []
-            issues_truncated: false
-            file_bytes: 4002
-          warnings:
-            - code: fiscal.uncertain_default
-              pointer: ""
-              invoice_pointer: /social_security/0/encoding
-              uncertainty: U-06
-              message: "A fiscal choice to confirm with the commercialista (U-06: Encoding of the 4% INPS recharge: TC22 cassa block or a line): OpenFatture used a conservative default; this route always applies it (a company chooses its value in its settings)."
-            - code: fiscal.uncertain_default
-              pointer: /issuer
-              invoice_pointer: /social_security/0/base
-              uncertainty: U-19
-              message: "A fiscal choice to confirm with the commercialista (U-19: Is the recharged stamp duty part of the recharge or cassa base?): OpenFatture used a conservative default, as it always does for a developer preset; to choose another value, send a full issuer profile with `/issuer/forfettario/recharge_in_social_security_base`."
-            - code: fiscal.uncertain_default
-              pointer: ""
-              invoice_pointer: /lines/1/vat/nature
-              uncertainty: U-02
-              message: "A fiscal choice to confirm with the commercialista (U-02: Natura of the stamp-duty recharge line): OpenFatture used a conservative default; this route always applies it (a company chooses its value in its settings)."
-          changes: []
     ReceivedInvoice:
       type: object
       properties:
@@ -7628,6 +7956,7 @@ components:
               - received_invoices:read
               - events:read
               - transmissions:write
+              - invoice_submissions:read
               - company:write
               - webhooks:write
               - webhooks:replay
@@ -7658,6 +7987,7 @@ components:
               - received_invoices:read
               - events:read
               - transmissions:write
+              - invoice_submissions:read
               - company:write
               - webhooks:write
               - webhooks:replay
@@ -7923,6 +8253,7 @@ components:
               - received_invoices:read
               - events:read
               - transmissions:write
+              - invoice_submissions:read
         email:
           type: string
           format: email
@@ -7994,6 +8325,7 @@ components:
               - received_invoices:read
               - events:read
               - transmissions:write
+              - invoice_submissions:read
         created:
           type: string
           format: date-time
@@ -8191,6 +8523,7 @@ components:
                             - received_invoices:read
                             - events:read
                             - transmissions:write
+                            - invoice_submissions:read
                     required:
                       - company
                       - id
@@ -9920,146 +10253,6 @@ components:
       description: A JSON Merge Patch (RFC 7396) of the product; `null` removes an optional member. The read-only members (`object`, `id`, `livemode`, `created`, `updated`) are ignored.
       examples:
         - unit_price: "65.00"
-    WebhookEndpointCreateRequest:
-      type: object
-      properties:
-        url:
-          type: string
-          minLength: 1
-          maxLength: 512
-          description: Public HTTPS URL on port 443. Use a DNS name and a path without credentials, query or fragment.
-        description:
-          default: ""
-          type: string
-          maxLength: 100
-        enabled_events:
-          minItems: 1
-          maxItems: 64
-          type: array
-          items:
-            type: string
-            enum:
-              - invoice.created
-              - invoice.updated
-              - invoice.deleted
-              - invoice.finalized
-              - invoice.reopened
-              - invoice.voided
-              - invoice.queued
-              - invoice.submitting
-              - invoice.submitted
-              - invoice.delivered
-              - invoice.not_delivered
-              - invoice.rejected
-              - invoice.transmission_failed
-              - invoice.reconciling
-              - sdi_notification.received
-              - transmission_exception.acknowledged
-              - received_invoice.created
-              - numbering_series.created
-              - customer.created
-              - customer.updated
-              - customer.deleted
-              - product.created
-              - product.updated
-              - product.deleted
-      required:
-        - url
-        - enabled_events
-      additionalProperties: false
-      examples:
-        - url: https://hooks.example.com/invoices
-          enabled_events:
-            - invoice.delivered
-    WebhookEndpointPatchRequest:
-      type: object
-      properties:
-        description:
-          type: string
-          maxLength: 100
-        enabled_events:
-          minItems: 1
-          maxItems: 64
-          type: array
-          items:
-            type: string
-            enum:
-              - invoice.created
-              - invoice.updated
-              - invoice.deleted
-              - invoice.finalized
-              - invoice.reopened
-              - invoice.voided
-              - invoice.queued
-              - invoice.submitting
-              - invoice.submitted
-              - invoice.delivered
-              - invoice.not_delivered
-              - invoice.rejected
-              - invoice.transmission_failed
-              - invoice.reconciling
-              - sdi_notification.received
-              - transmission_exception.acknowledged
-              - received_invoice.created
-              - numbering_series.created
-              - customer.created
-              - customer.updated
-              - customer.deleted
-              - product.created
-              - product.updated
-              - product.deleted
-        status:
-          type: string
-          enum:
-            - enabled
-            - paused
-      additionalProperties: false
-      examples:
-        - status: paused
-    CreateNumberingSeriesRequest:
-      type: object
-      properties:
-        code:
-          type: string
-          pattern: ^[A-Z0-9][A-Z0-9_-]{0,9}$
-          description: Unique, case-sensitive series code. Preserve leading zeros. FV belongs to the default series.
-        format:
-          description: Defaults to {seq}/{code}, for example 17/01. Use {seq:4}/{code} for 0017/01.
-          type: string
-          pattern: ^\{seq(?::[1-9])?\}\/\{code\}$
-        year:
-          type: integer
-          minimum: 2000
-          maximum: 2999
-          description: First calendar year, current year in Rome or next year. Each later year starts at 1.
-        next_invoice_number:
-          type: integer
-          minimum: 1
-          maximum: 999999999
-          description: First unallocated sequence in the opening year, after reconciling prior registers.
-        last_date:
-          description: Latest date already assigned in the opening year, if any. This date cannot be later than today in Rome.
-          type: string
-          examples:
-            - "2026-12-01"
-          format: date
-        not_before:
-          description: First permitted document date in the opening year. Defaults to last_date or 1 January.
-          type: string
-          examples:
-            - "2026-12-01"
-          format: date
-      required:
-        - code
-        - year
-        - next_invoice_number
-      additionalProperties: false
-      examples:
-        - code: "01"
-          year: 2026
-          next_invoice_number: 213
-          last_date: "2026-12-03"
-          not_before: "2026-12-04"
     FatturapaValidateRequest:
       type: object
       properties:
@@ -11529,6 +11722,212 @@ components:
             lines:
               - description: Consulenza
                 unit_price: "1000.00"
+    CreateNumberingSeriesRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          pattern: ^[A-Z0-9][A-Z0-9_-]{0,9}$
+          description: Unique, case-sensitive series code. Preserve leading zeros. FV belongs to the default series.
+        format:
+          description: Defaults to {seq}/{code}, for example 17/01. Use {seq:4}/{code} for 0017/01.
+          type: string
+          pattern: ^\{seq(?::[1-9])?\}\/\{code\}$
+        year:
+          type: integer
+          minimum: 2000
+          maximum: 2999
+          description: First calendar year, current year in Rome or next year. Each later year starts at 1.
+        next_invoice_number:
+          type: integer
+          minimum: 1
+          maximum: 999999999
+          description: First unallocated sequence in the opening year, after reconciling prior registers.
+        last_date:
+          description: Latest date already assigned in the opening year, if any. This date cannot be later than today in Rome.
+          type: string
+          examples:
+            - "2026-12-01"
+          format: date
+        not_before:
+          description: First permitted document date in the opening year. Defaults to last_date or 1 January.
+          type: string
+          examples:
+            - "2026-12-01"
+          format: date
+      required:
+        - code
+        - year
+        - next_invoice_number
+      additionalProperties: false
+      examples:
+        - code: "01"
+          year: 2026
+          next_invoice_number: 213
+          last_date: "2026-12-03"
+          not_before: "2026-12-04"
+    InvoiceSubmissionPreviewRequest:
+      type: object
+      properties:
+        xml:
+          description: UTF-8 XML. Use xml_base64 to preserve original file bytes in other encodings.
+          type: string
+          minLength: 1
+        xml_base64:
+          description: Original file bytes in canonical RFC 4648 base64, without line breaks.
+          type: string
+          minLength: 4
+          format: base64
+          contentEncoding: base64
+          pattern: ^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$
+        series:
+          description: Case-sensitive series code. Defaults to the company’s default register.
+          type: string
+          pattern: ^[A-Z0-9][A-Z0-9_-]{0,9}$
+        filing_status:
+          default: unverified
+          description: The caller’s external-provider check. OpenFatture cannot infer filing from a bare XML file.
+          type: string
+          enum:
+            - not_submitted
+            - submitted
+            - unverified
+        expected:
+          description: Compare with an independent ERP snapshot or a previous review.
+          type: object
+          properties:
+            number:
+              type: string
+              minLength: 1
+              maxLength: 20
+            date:
+              type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            document_total:
+              type: string
+              description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+              examples:
+                - "1500.00"
+              pattern: ^-?\d{1,11}\.\d{2}$
+            buyer_vat_number:
+              type: string
+              pattern: ^[0-9]{11}$
+            source_sha256:
+              type: string
+              pattern: ^[0-9a-f]{64}$
+            review_sha256:
+              type: string
+              pattern: ^[0-9a-f]{64}$
+          additionalProperties: false
+      additionalProperties: false
+      oneOf:
+        - required:
+            - xml
+        - required:
+            - xml_base64
+      examples:
+        - series: FV
+          filing_status: unverified
+          xml: <FatturaElettronica versione="FPR12"/>
+    WebhookEndpointCreateRequest:
+      type: object
+      properties:
+        url:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: Public HTTPS URL on port 443. Use a DNS name and a path without credentials, query or fragment.
+        description:
+          default: ""
+          type: string
+          maxLength: 100
+        enabled_events:
+          minItems: 1
+          maxItems: 64
+          type: array
+          items:
+            type: string
+            enum:
+              - invoice.created
+              - invoice.updated
+              - invoice.deleted
+              - invoice.finalized
+              - invoice.reopened
+              - invoice.voided
+              - invoice.queued
+              - invoice.submitting
+              - invoice.submitted
+              - invoice.delivered
+              - invoice.not_delivered
+              - invoice.rejected
+              - invoice.transmission_failed
+              - invoice.reconciling
+              - sdi_notification.received
+              - transmission_exception.acknowledged
+              - received_invoice.created
+              - numbering_series.created
+              - customer.created
+              - customer.updated
+              - customer.deleted
+              - product.created
+              - product.updated
+              - product.deleted
+      required:
+        - url
+        - enabled_events
+      additionalProperties: false
+      examples:
+        - url: https://hooks.example.com/invoices
+          enabled_events:
+            - invoice.delivered
+    WebhookEndpointPatchRequest:
+      type: object
+      properties:
+        description:
+          type: string
+          maxLength: 100
+        enabled_events:
+          minItems: 1
+          maxItems: 64
+          type: array
+          items:
+            type: string
+            enum:
+              - invoice.created
+              - invoice.updated
+              - invoice.deleted
+              - invoice.finalized
+              - invoice.reopened
+              - invoice.voided
+              - invoice.queued
+              - invoice.submitting
+              - invoice.submitted
+              - invoice.delivered
+              - invoice.not_delivered
+              - invoice.rejected
+              - invoice.transmission_failed
+              - invoice.reconciling
+              - sdi_notification.received
+              - transmission_exception.acknowledged
+              - received_invoice.created
+              - numbering_series.created
+              - customer.created
+              - customer.updated
+              - customer.deleted
+              - product.created
+              - product.updated
+              - product.deleted
+        status:
+          type: string
+          enum:
+            - enabled
+            - paused
+      additionalProperties: false
+      examples:
+        - status: paused
     InvoiceCreateRequest:
       type: object
       properties:
@@ -13787,6 +14186,7 @@ components:
               - received_invoices:read
               - events:read
               - transmissions:write
+              - invoice_submissions:read
               - company:write
               - webhooks:write
               - webhooks:replay
@@ -13830,6 +14230,7 @@ components:
               - received_invoices:read
               - events:read
               - transmissions:write
+              - invoice_submissions:read
               - company:write
               - webhooks:write
               - webhooks:replay
@@ -13909,6 +14310,7 @@ components:
               - received_invoices:read
               - events:read
               - transmissions:write
+              - invoice_submissions:read
         send_email:
           description: Request an email notification in addition to the in-app invitation. Default false.
           type: boolean
@@ -13959,6 +14361,7 @@ components:
               - received_invoices:read
               - events:read
               - transmissions:write
+              - invoice_submissions:read
       required:
         - role
       additionalProperties: false
@@ -16652,6 +17055,59 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DeletedObject"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/invoice_submissions/preview:
+    post:
+      operationId: previewInvoiceSubmission
+      summary: Compare an externally numbered XML invoice
+      tags:
+        - Invoices
+      description: Read-only comparison for unsigned single-body FPR12 domestic TD01 invoices. Use invoice_submissions:read with invoice read access. Returns machine-readable findings even for unsupported inputs. This never stores files, takes a number or submits an invoice. Compare the returned review digest again after any change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvoiceSubmissionPreviewRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Confronta una fattura XML numerata dal gestionale
+      x-openfatture-scopes:
+        - invoices:read
+        - invoice_submissions:read
+      responses:
+        "200":
+          description: Comparison only, no receipt or fiscal action.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoiceSubmissionPreview"
           headers:
             Request-Id:
               $ref: "#/components/headers/RequestId"

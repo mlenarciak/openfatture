@@ -489,6 +489,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/invoice_submissions/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare an externally numbered XML invoice
+         * @description Read-only comparison for unsigned single-body FPR12 domestic TD01 invoices. Use invoice_submissions:read with invoice read access. Returns machine-readable findings even for unsupported inputs. This never stores files, takes a number or submits an invoice. Compare the returned review digest again after any change.
+         */
+        post: operations["previewInvoiceSubmission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/invoices": {
         parameters: {
             query?: never;
@@ -1465,7 +1485,7 @@ export type components = {
                         previous_role?: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
                         /** @enum {string} */
                         role?: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-                        scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write")[];
+                        scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read")[];
                     };
                 };
                 id: string;
@@ -1523,7 +1543,7 @@ export type components = {
             };
             expires_at: string | null;
             grantable_modes: ("test" | "live")[];
-            grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "company:write" | "webhooks:write" | "webhooks:replay")[];
+            grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "company:write" | "webhooks:write" | "webhooks:replay")[];
             id: string;
             /** @enum {string} */
             kind: "operational" | "management";
@@ -1538,7 +1558,7 @@ export type components = {
             previous_expires_at: string | null;
             revoked_at: string | null;
             rolled_at: string | null;
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "company:write" | "webhooks:write" | "webhooks:replay" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
             /**
              * @description A disabled child has no active granting management key.
              * @enum {string}
@@ -1584,7 +1604,7 @@ export type components = {
             /** @description Only for management keys allowed to create or rotate keys. Default test only. */
             grantable_modes?: ("test" | "live")[];
             /** @description Management only. Maximum rights this credential may give to people or operational keys. */
-            grantable_scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "company:write" | "webhooks:write" | "webhooks:replay")[];
+            grantable_scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "company:write" | "webhooks:write" | "webhooks:replay")[];
             /**
              * @default operational
              * @enum {string}
@@ -1598,7 +1618,7 @@ export type components = {
             /** @description A short label for the integration, without secrets. */
             name: string;
             /** @description Explicit rights only. A management key takes only members and keys permissions. */
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "company:write" | "webhooks:write" | "webhooks:replay" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
         };
         /**
          * @example {
@@ -2271,7 +2291,7 @@ export type components = {
             object: "company_member";
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read")[];
             subject: string;
             version: number;
         };
@@ -4910,7 +4930,7 @@ export type components = {
             locale?: "it" | "en";
             /** @enum {string} */
             role: "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read")[];
             /** @description Request an email notification in addition to the in-app invitation. Default false. */
             send_email?: boolean;
         };
@@ -7518,6 +7538,156 @@ export type components = {
             };
         };
         /**
+         * @example {
+         *       "object": "invoice_submission_preview",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "profile_version": 1,
+         *       "matches": false,
+         *       "dispatch_allowed": false,
+         *       "number_reserved": false,
+         *       "transformation": "none",
+         *       "numbering_authority": "openfatture",
+         *       "filing_status": "unverified",
+         *       "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         *       "review_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+         *       "bytes": 42,
+         *       "reviewed_on": "2026-12-01",
+         *       "schemas": [
+         *         "fatturapa-1.2.3"
+         *       ],
+         *       "valid": false,
+         *       "issue_codes": [
+         *         "00200"
+         *       ],
+         *       "findings": [
+         *         "validation_failed",
+         *         "filing_unverified"
+         *       ],
+         *       "format": "FPR12",
+         *       "transmitter": null,
+         *       "tax_regime": null,
+         *       "supplier": null,
+         *       "buyer": null,
+         *       "recipient_code": null,
+         *       "body_count": 0,
+         *       "documents": [],
+         *       "series": "FV",
+         *       "next_number": null,
+         *       "last_date": null
+         *     }
+         */
+        InvoiceSubmissionPreview: {
+            body_count: number;
+            buyer: {
+                country: string | null;
+                name: string | null;
+                tax_code: string | null;
+                vat_country: string | null;
+                vat_number: string | null;
+            } | null;
+            bytes: number;
+            company: string;
+            /** @constant */
+            dispatch_allowed: false;
+            documents: {
+                attachment_count: number;
+                currency: string | null;
+                date: string | null;
+                document_total: string | null;
+                document_type: string | null;
+                due_date: string | null;
+                index: number;
+                number: string | null;
+                payable: string | null;
+                summary_total: string | null;
+                tax: string | null;
+                taxable: string | null;
+            }[];
+            /** @enum {string} */
+            filing_status: "not_submitted" | "submitted" | "unverified";
+            findings: ("signed_envelope" | "zip" | "invalid_xml" | "xml_signature" | "unsupported_format" | "multiple_bodies" | "inspection_limit" | "validation_failed" | "test_marker" | "unsupported_issuer_role" | "issuer_mismatch" | "tax_regime_mismatch" | "unsupported_document_type" | "unsupported_currency" | "unsupported_buyer" | "unsupported_tax_rows" | "missing_totals" | "totals_require_review" | "invalid_date" | "future_date" | "date_rollback" | "series_not_found" | "year_not_open" | "number_mismatch" | "number_taken" | "expected_date_mismatch" | "expected_number_mismatch" | "expected_buyer_mismatch" | "expected_total_mismatch" | "source_changed" | "review_changed" | "filing_unverified" | "already_submitted")[];
+            format: string | null;
+            issue_codes: string[];
+            last_date: string | null;
+            livemode: boolean;
+            /** @description No difference or unsupported case found in this comparison. Never an authorization to transmit. */
+            matches: boolean;
+            next_number: string | null;
+            /** @constant */
+            number_reserved: false;
+            /** @constant */
+            numbering_authority: "openfatture";
+            /** @constant */
+            object: "invoice_submission_preview";
+            profile_version: number;
+            recipient_code: string | null;
+            review_sha256: string;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            reviewed_on: string;
+            schemas: string[];
+            series: string | null;
+            source_sha256: string;
+            supplier: {
+                country: string | null;
+                name: string | null;
+                tax_code: string | null;
+                vat_country: string | null;
+                vat_number: string | null;
+            } | null;
+            tax_regime: string | null;
+            /** @constant */
+            transformation: "none";
+            transmitter: string | null;
+            valid: boolean;
+        };
+        /**
+         * @example {
+         *       "series": "FV",
+         *       "filing_status": "unverified",
+         *       "xml": "<FatturaElettronica versione=\"FPR12\"/>"
+         *     }
+         */
+        InvoiceSubmissionPreviewRequest: {
+            /** @description Compare with an independent ERP snapshot or a previous review. */
+            expected?: {
+                buyer_vat_number?: string;
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date?: string;
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                document_total?: string;
+                number?: string;
+                review_sha256?: string;
+                source_sha256?: string;
+            };
+            /**
+             * @description The caller’s external-provider check. OpenFatture cannot infer filing from a bare XML file.
+             * @default unverified
+             * @enum {string}
+             */
+            filing_status?: "not_submitted" | "submitted" | "unverified";
+            /** @description Case-sensitive series code. Defaults to the company’s default register. */
+            series?: string;
+            /** @description UTF-8 XML. Use xml_base64 to preserve original file bytes in other encodings. */
+            xml?: string;
+            /**
+             * Format: base64
+             * @description Original file bytes in canonical RFC 4648 base64, without line breaks.
+             */
+            xml_base64?: string;
+        } & (unknown | unknown);
+        /**
          * @description Counts by status and totals for numbered documents in one year and mode. Includes rejected and failed transmissions. This is not a payments report.
          * @example {
          *       "object": "invoice_summary",
@@ -7719,7 +7889,7 @@ export type components = {
                     /** @enum {string} */
                     role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
                     sandbox_only: boolean;
-                    scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write")[];
+                    scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read")[];
                 }[];
             } | null;
             /** @constant */
@@ -8716,7 +8886,7 @@ export type components = {
             object: "invitation";
             /** @enum {string} */
             role: "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read")[];
         };
         /**
          * @example {
@@ -8993,7 +9163,7 @@ export type components = {
         UpdateMemberRequest: {
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read")[];
         };
         /**
          * @example {
@@ -11052,6 +11222,53 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    previewInvoiceSubmission: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceSubmissionPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Comparison only, no receipt or fiscal action. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceSubmissionPreview"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

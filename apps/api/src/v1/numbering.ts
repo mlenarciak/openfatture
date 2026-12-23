@@ -74,7 +74,7 @@ export async function findSeries(storage: Storage, scope: TenantScope, code?: st
   return undefined;
 }
 
-function present(scope: TenantScope, series: Series, year: number, counter: z.output<typeof counterSchema> | undefined, firstYear: number) {
+export function presentSeries(scope: TenantScope, series: Series, year: number, counter: z.output<typeof counterSchema> | undefined, firstYear: number) {
   const next = counter?.next ?? series.start ?? 1;
   const open = (counter !== undefined || year >= firstYear) && (!series.not_before || year >= Number(series.not_before.slice(0, 4)));
   const available = open && (!series.not_before || next <= MAX_REGISTER_SEQUENCE);
@@ -113,7 +113,7 @@ export function numberingRoutes(app: FastifyInstance, { storage, now }: { storag
     const data = await Promise.all(page.items.map(async item => {
       const row = entityOf(seriesSchema, item);
       const counter = await repository.read(scope, counterKey(scope, row.id, year));
-      return present(scope, row, year, counter && counterSchema.parse(counter), created);
+      return presentSeries(scope, row, year, counter && counterSchema.parse(counter), created);
     }));
     return { object: 'list' as const, data, has_more: page.has_more, next_cursor: page.next_cursor };
   });
@@ -153,7 +153,7 @@ export function numberingRoutes(app: FastifyInstance, { storage, now }: { storag
     unit.include(claimGuard(seriesCodeKey(scope, code), id, scope), 'code');
     unit.put({ ...keys.entity(scope, 'SER', id), tenant, ...row }, { when: when.itemAbsent, label: 'series' });
     unit.put({ ...counterKey(scope, id, year), tenant, ...counter }, { when: when.itemAbsent, label: 'counter' });
-    const data = present(scope, row, year, counter, year);
+    const data = presentSeries(scope, row, year, counter, year);
     try {
       await unit.commit({
         event: { type: 'numbering_series.created', object: data },

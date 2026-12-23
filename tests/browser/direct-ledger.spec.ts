@@ -19,7 +19,7 @@ async function downloadPdf(page: Page, label: RegExp, name: RegExp) {
 async function connect(page: Page, api: string) {
   const writes: { method: string; path: string; mode: string }[] = [];
   await hostedOwner(page);
-  await page.route(/\/v1\/(?:company|me|invoices|customers|products|transmission_exceptions)(?:[/?]|$)/, async route => {
+  await page.route(/\/v1\/(?:company|me|invoices|customers|products|transmission_exceptions|invoice_submissions)(?:[/?]|$)/, async route => {
     const current = route.request();
     const { pathname, search } = new URL(current.url());
     if (pathname === '/v1/me/consents') return route.fallback();
@@ -227,4 +227,37 @@ test('live follow-up takes responsibility without changing any invoice or transm
     await panel.getByRole('link').click();
     await expect(page).toHaveURL(new RegExp('/reale/fatture/' + id));
   }, '--active', '--age-queue');
+});
+
+test('live XML comparison flags an unrelated issuer and test marker without storing or submitting a file', async ({ page }) => {
+  await withLocalApi('personal', async api => {
+    const writes = await connect(page, api);
+    const input = (await readFile('packages/fatturapa/test/fixtures/golden/srl-22.xml', 'utf8'))
+      .replace('</DatiGeneraliDocumento>', '<Causale>DOCUMENTO DI PROVA - NON VALIDO AI FINI FISCALI</Causale></DatiGeneraliDocumento>');
+    await page.goto('/');
+    await page.locator('.workspace-nav a[href="/reale/fatture"]').click();
+    await page.getByRole('button', { name: 'Confronta XML' }).click();
+    const panel = page.getByRole('region', { name: 'Confronta un file già numerato' });
+    const picker = panel.getByLabel(/XML originale/);
+    const file = { name: 'invoice.xml', mimeType: 'application/xml', buffer: Buffer.from(input) };
+    await picker.setInputFiles({ ...file, buffer: Buffer.alloc(0) });
+    await expect(panel.getByRole('button', { name: 'Verifica file' })).toBeDisabled();
+    await picker.setInputFiles(file);
+    expect(writes).toEqual([]);
+    await panel.getByRole('button', { name: 'Verifica file' }).click();
+    await expect(panel).toContainText('Verifica il cedente');
+    await expect(panel).toContainText('file di prova');
+    await expect(panel).toContainText('FV-12/2026');
+    await expect(panel).toContainText('1878.80 EUR');
+    await panel.getByText('Codici e impronte').click();
+    await expect(panel).toContainText('test_marker');
+    await page.setViewportSize({ width: 390, height: 800 });
+    await fits(page);
+    await panel.getByRole('checkbox').check();
+    await expect(panel).not.toContainText('1878.80');
+    await picker.setInputFiles({ ...file, name: 'other.xml' });
+    await expect(panel.getByRole('checkbox')).not.toBeChecked();
+    expect(writes).toEqual([{ method: 'POST', mode: 'live', path: '/v1/invoice_submissions/preview' }]);
+    await page.unrouteAll({ behavior: 'wait' });
+  }, '--active');
 });

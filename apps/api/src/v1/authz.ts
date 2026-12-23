@@ -67,6 +67,7 @@ export const AUTHZ_RULES = Object.freeze({
   'invoices.send': { roles: { owner: true, admin: true, member: 'no_approval_required', approver: 'not_own_when_four_eyes' }, keys: { scopes: ['invoices:send'], approval: true } },
   /** Credit and debit notes: a member as for send. */
   'invoices.notes': { roles: { owner: true, admin: true, member: 'no_approval_required', approver: true }, keys: { scopes: ['invoices:send'], approval: true } },
+  'invoice_submissions.preview': { roles: WRITERS, keys: { scopes: ['invoice_submissions:read'] } },
   'transmissions.acknowledge': { roles: WRITERS, keys: { scopes: ['transmissions:write'] } },
   'collections.write': { roles: WRITERS, keys: { scopes: ['collections:write'] } },
   'exports.read': { roles: { owner: true, admin: true, accountant: true }, keys: { scopes: ['exports:read'] } },

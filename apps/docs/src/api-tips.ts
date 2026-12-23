@@ -66,6 +66,10 @@ const notes: Record<string, [string, string]> = {
     'Indica entrambe le versioni appena lette. Prendere in carico non modifica l’esito fiscale e non invia la fattura.',
     'Supply both versions just reviewed. Taking ownership does not change fiscal status or send an invoice.',
   ],
+  previewInvoiceSubmission: [
+    'Confronta l’XML originale con il profilo e il prossimo numero del sezionale. La verifica non riserva il numero e non invia il file.',
+    'Compare the original XML with the current profile and the next register number. This does not reserve a number or send a file.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',
