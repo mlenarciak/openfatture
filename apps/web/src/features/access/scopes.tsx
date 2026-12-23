@@ -4,6 +4,8 @@ import { useI18n } from '@/i18n';
 import { CheckField } from '@/components/form-fields';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
+const exportScope = 'exports:read' as const;
+const importScope = 'invoice_imports:write' as const;
 const compareFiles = 'invoice_submissions:read' as const;
 const followUp = 'transmissions:write' as const;
 const eventScope = 'events:read' as const;
@@ -76,6 +78,16 @@ export function ScopeEditor({ value, onChange, profileWrite = false, webhookAcce
     {!agent && <CheckField disabled={full && !value.includes(followUp)} checked={value.includes(followUp)} onChange={event => update([followUp], event.target.checked ? followUp : undefined)}>
       {t('exceptions.permission')}{codes && <code>{followUp}</code>}
     </CheckField>}
+    {webhookAccess && !agent && <>
+      <CheckField disabled={full && !value.includes(exportScope)} checked={value.includes(exportScope)}
+        onChange={event => update(event.target.checked ? [] : [exportScope, importScope], event.target.checked ? exportScope : undefined)}>
+        {t('archive.permission')}<code>{exportScope}</code>
+      </CheckField>
+      <CheckField disabled={!value.includes(exportScope) || (full && !value.includes(importScope))} checked={value.includes(importScope)}
+        onChange={event => update([importScope], event.target.checked ? importScope : undefined)}>
+        {t('archive.uploadPermission')}<code>{importScope}</code>
+      </CheckField>
+    </>}
     {webhookAccess && !agent && (['webhooks:write', 'webhooks:replay'] as const).map(scope =>
       <CheckField key={scope} disabled={full && !value.includes(scope)} checked={value.includes(scope)} onChange={event => update([scope], event.target.checked ? scope : undefined)}>
         {t(scope === 'webhooks:write' ? 'access.hookManage' : 'access.hookReplay')}{codes && <code>{scope}</code>}

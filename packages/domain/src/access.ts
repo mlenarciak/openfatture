@@ -6,7 +6,7 @@ export const EMPLOYEE_SCOPES = [
   'invoices:read', 'invoices:write', 'invoices:issue', 'invoices:send', 'received_invoices:read', 'events:read', 'transmissions:write', 'invoice_submissions:read',
 ] as const;
 export type EmployeeScope = typeof EMPLOYEE_SCOPES[number];
-export const OPERATION_SCOPES = [...EMPLOYEE_SCOPES, 'company:write', 'webhooks:write', 'webhooks:replay'] as const;
+export const OPERATION_SCOPES = [...EMPLOYEE_SCOPES, 'company:write', 'webhooks:write', 'webhooks:replay', 'exports:read', 'invoice_imports:write'] as const;
 export type OperationScope = typeof OPERATION_SCOPES[number];
 export const ACCOUNT_SCOPES = ['companies:read', 'companies:write'] as const;
 export const MANAGEMENT_SCOPES = ['members:read', 'members:invite', 'members:write', 'keys:read', 'keys:create', 'keys:rotate', 'keys:revoke'] as const;

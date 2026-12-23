@@ -36,7 +36,8 @@ describe('the committed /v1 OpenAPI document', () => {
       '/v1/api_keys', '/v1/api_keys/{key}', '/v1/api_keys/{key}/roll',
       '/v1/companies', '/v1/companies/{company}/access_events', '/v1/companies/{company}/invitations', '/v1/companies/{company}/invitations/{invitation}', '/v1/companies/{company}/members', '/v1/companies/{company}/members/{subject}', '/v1/companies/{id}', '/v1/company', '/v1/company/profile', '/v1/company/profile/test/reset_from_live', '/v1/company/vat_review', '/v1/company/vat_review/uploads', '/v1/customers', '/v1/customers/{id}',
       '/v1/events', '/v1/events/{id}', '/v1/events/{id}/redeliver',
-      '/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/invoice_submissions/preview', '/v1/invoices', '/v1/invoices/preview', '/v1/invoices/summary', '/v1/invoices/validate', '/v1/invoices/{id}',
+      '/v1/exports', '/v1/exports/{id}',
+      '/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/invoice_imports', '/v1/invoice_imports/{id}', '/v1/invoice_imports/{id}/files/{index}', '/v1/invoice_submissions/preview', '/v1/invoices', '/v1/invoices/preview', '/v1/invoices/summary', '/v1/invoices/validate', '/v1/invoices/{id}',
       '/v1/invoices/{id}/credit_note', '/v1/invoices/{id}/debit_note', '/v1/invoices/{id}/finalize', '/v1/invoices/{id}/pdf', '/v1/invoices/{id}/proforma.pdf', '/v1/invoices/{id}/reopen', '/v1/invoices/{id}/send', '/v1/invoices/{id}/transmissions', '/v1/invoices/{id}/transmissions/{attempt}/files/{kind}', '/v1/invoices/{id}/void', '/v1/invoices/{id}/xml', '/v1/lookups/vat', '/v1/me', '/v1/me/consents', '/v1/me/invitations', '/v1/me/invitations/{invitation}/accept', '/v1/me/invitations/{invitation}/decline', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/meta/sandbox', '/v1/numbering_series', '/v1/products', '/v1/products/{id}',
       '/v1/received_invoices', '/v1/received_invoices/{id}/xml', '/v1/session', '/v1/session/logout', '/v1/session/refresh', '/v1/test_helpers/invoices/{id}/sdi_notifications',
       '/v1/transmission_exceptions', '/v1/transmission_exceptions/{id}', '/v1/transmission_exceptions/{id}/acknowledge',
@@ -46,6 +47,9 @@ describe('the committed /v1 OpenAPI document', () => {
     // The least scope a key needs, as the authorization matrix checks it (src/v1/authz.ts, where a write scope of
     // customers or products also reads them).
     const scopes: Record<string, string[]> = {
+      'post /v1/invoice_imports': ['exports:read', 'invoice_imports:write'], 'get /v1/invoice_imports': ['exports:read'],
+      'get /v1/invoice_imports/{id}': ['exports:read'], 'get /v1/invoice_imports/{id}/files/{index}': ['exports:read'],
+      'post /v1/exports': ['exports:read'], 'get /v1/exports/{id}': ['exports:read'],
       'post /v1/invoice_submissions/preview': ['invoices:read', 'invoice_submissions:read'],
       'get /v1/transmission_exceptions': ['invoices:read'], 'get /v1/transmission_exceptions/{id}': ['invoices:read'],
       'post /v1/transmission_exceptions/{id}/acknowledge': ['invoices:read', 'transmissions:write'],
@@ -121,7 +125,8 @@ describe('the committed /v1 OpenAPI document', () => {
       'AccessEventList', 'ApiKey', 'ApiKeyCreateRequest', 'ApiKeyIssued', 'ApiKeyList', 'ApiKeyRollRequest', 'ArtifactLink', 'CodeList', 'Company', 'CompanyCreateRequest', 'CompanyList', 'CompanyMember', 'CompanyMemberList', 'CompanyPatchRequest', 'ConsentRequest', 'ConsentStatus', 'CreateNumberingSeriesRequest', 'Customer', 'CustomerCreateRequest', 'CustomerList', 'CustomerPatchRequest', 'DeletedObject',
       'Event', 'EventList',
       'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'FiscalProfile', 'FiscalProfilePatchRequest',
-      'InvitationCreated', 'InvitationInbox', 'InviteMemberRequest', 'Invoice', 'InvoiceAdjustmentRequest', 'InvoiceCreateRequest', 'InvoiceDefaultApplied', 'InvoiceFinalizeRequest', 'InvoiceLine', 'InvoiceList', 'InvoiceListItem', 'InvoiceParty', 'InvoicePatchRequest', 'InvoicePdfLink', 'InvoicePreview', 'InvoicePreviewRequest', 'InvoiceReopenRequest', 'InvoiceSdi', 'InvoiceSendRequest', 'InvoiceSendResult', 'InvoiceSubmissionPreview', 'InvoiceSubmissionPreviewRequest', 'InvoiceSummary', 'InvoiceValidation', 'InvoiceWarning',
+      'HistoryExport', 'HistoryExportRequest', 'HistoryManifest',
+      'InvitationCreated', 'InvitationInbox', 'InviteMemberRequest', 'Invoice', 'InvoiceAdjustmentRequest', 'InvoiceCreateRequest', 'InvoiceDefaultApplied', 'InvoiceFinalizeRequest', 'InvoiceImport', 'InvoiceImportFile', 'InvoiceImportList', 'InvoiceImportRequest', 'InvoiceLine', 'InvoiceList', 'InvoiceListItem', 'InvoiceParty', 'InvoicePatchRequest', 'InvoicePdfLink', 'InvoicePreview', 'InvoicePreviewRequest', 'InvoiceReopenRequest', 'InvoiceSdi', 'InvoiceSendRequest', 'InvoiceSendResult', 'InvoiceSubmissionPreview', 'InvoiceSubmissionPreviewRequest', 'InvoiceSummary', 'InvoiceValidation', 'InvoiceWarning',
       'Me', 'NumberingSeries', 'NumberingSeriesList', 'PrepareVatReviewRequest', 'Problem', 'Product', 'ProductCreateRequest', 'ProductList',
       'ProductPatchRequest', 'ReceivedInvoice', 'ReceivedInvoiceList', 'RulePack', 'RulePackList', 'SandboxReference', 'SdiArtifactLink', 'SdiError', 'SdiNotificationRequest', 'SdiNotificationResult', 'Session', 'TeamInvitation', 'TeamInvitationList', 'Transmission', 'TransmissionException', 'TransmissionExceptionAcknowledgeRequest', 'TransmissionExceptionList', 'TransmissionList', 'UpdateMemberRequest', 'UpdateVatReviewRequest', 'VatLookup', 'VatLookupRequest', 'VatReview', 'VatReviewUpload',
       'WebhookDelivery', 'WebhookDeliveryList', 'WebhookEndpoint', 'WebhookEndpointCreateRequest', 'WebhookEndpointList',

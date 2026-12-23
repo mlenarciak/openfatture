@@ -70,6 +70,7 @@ export const AUTHZ_RULES = Object.freeze({
   'invoice_submissions.preview': { roles: WRITERS, keys: { scopes: ['invoice_submissions:read'] } },
   'transmissions.acknowledge': { roles: WRITERS, keys: { scopes: ['transmissions:write'] } },
   'collections.write': { roles: WRITERS, keys: { scopes: ['collections:write'] } },
+  'invoice_imports.write': { roles: ADMINS, keys: { scopes: ['invoice_imports:write'] } },
   'exports.read': { roles: { owner: true, admin: true, accountant: true }, keys: { scopes: ['exports:read'] } },
   'profile.live.write': { roles: ADMINS, keys: { scopes: ['company:write'] }, live: true, administer: 'company' },
   'profile.test.write': { roles: { owner: true, admin: true, member: true }, keys: { scopes: ['company:write'] } },
@@ -132,7 +133,7 @@ export function authorize(subject: AuthzSubject, action: Action, context: AuthzC
     if (!allowed) return { allowed: false, code: 'permission_denied' };
   } else {
     // A legacy unrestricted or account-level credential must never redirect another company's notifications.
-    if (action.startsWith('webhooks.') && (subject.owner !== 'company' || subject.agent || subject.scopes === null)) {
+    if ((action.startsWith('webhooks.') || action === 'exports.read' || action === 'invoice_imports.write') && (subject.owner !== 'company' || subject.agent || subject.scopes === null)) {
       return { allowed: false, code: 'permission_denied' };
     }
     const keys = rule.keys;

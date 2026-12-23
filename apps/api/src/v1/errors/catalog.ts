@@ -214,6 +214,16 @@ export const PROBLEM_CATALOG = {
     title: { en: 'The file was downloaded', it: 'Il file è stato scaricato' },
     detail: { en: 'The XML file of this live invoice was downloaded, so it may already have been sent to SdI: its number counts as issued, and the invoice cannot be voided. If SdI rejected that file, it was never issued: correct it (a finalized invoice reopens with `reason: sdi_rejected`), finalize it again and send it again, preferably under the same number and date within five days of the rejection notice. Once SdI has delivered it, only a credit note corrects it.', it: 'Il file XML di questa fattura live è stato scaricato, quindi potrebbe essere già stato inviato allo SdI: il suo numero conta come emesso e la fattura non si può annullare. Se lo SdI ha scartato quel file, la fattura non è mai stata emessa: correggila (una fattura finalizzata si riapre con `reason: sdi_rejected`), finalizzala di nuovo e inviala di nuovo, preferibilmente con lo stesso numero e la stessa data entro cinque giorni dalla notifica di scarto. Dopo la consegna da parte dello SdI, la corregge solo una nota di credito.' },
   },
+  history_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Historical evidence conflicts', it: 'Conflitto nello storico' },
+    detail: { en: 'This source, original or SdI identifier already belongs to a different import. Check the latest revision and keep the original evidence.', it: 'La fonte, l’originale o l’identificativo SdI appartengono già a un’altra importazione. Verifica l’ultima revisione e conserva le prove originali.' },
+  },
+  evidence_unavailable: {
+    status: 410, retryable: false,
+    title: { en: 'Evidence unavailable', it: 'File storico non disponibile' },
+    detail: { en: 'This working copy is missing or fails the recorded integrity check. Retrieve the independently retained original and check its digest before restoring.', it: 'La copia di lavoro manca o non supera il controllo di integrità. Recupera l’originale conservato separatamente e verifica l’impronta prima del ripristino.' },
+  },
   artifact_unavailable: {
     status: 410, retryable: false,
     title: { en: 'File no longer kept', it: 'File non più conservato' },

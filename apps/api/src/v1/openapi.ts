@@ -24,6 +24,7 @@ export const openapiOptions: FastifyDynamicSwaggerOptions = {
     tags: [
       { name: 'Me', description: 'The credential of a request, and the signed-in user\'s accounts and companies.' },
       { name: 'API keys', description: 'Issue, inspect, rotate and revoke scoped credentials. Only the creation and rotation responses include a secret.' },
+      { name: 'History', description: 'Bring in historical evidence and retrieve a reproducible manifest without dispatch.' },
       { name: 'Events', description: 'Read thin events, manage signed HTTPS notifications and replay individual deliveries.' },
       { name: 'Team', description: 'Company members and verified email invitations. Access applies across the company’s modes.' },
       { name: 'Companies', description: 'Accounts, companies and their fiscal profiles (one per mode: live is authoritative, test is a copy). Company-scoped routes need `OpenFatture-Company` and, for sessions, `OpenFatture-Mode`.' },

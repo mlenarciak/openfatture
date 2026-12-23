@@ -70,6 +70,30 @@ const notes: Record<string, [string, string]> = {
     'Confronta l’XML originale con il profilo e il prossimo numero del sezionale. La verifica non riserva il numero e non invia il file.',
     'Compare the original XML with the current profile and the next register number. This does not reserve a number or send a file.',
   ],
+  createInvoiceImport: [
+    'Importa una vendita o un acquisto storico con copie di lavoro dei file. Un invio ripetuto e identico restituisce lo stesso record.',
+    'Keep working copies of one historic sale or purchase. An exact repeat returns the same record.',
+  ],
+  listInvoiceImports: [
+    'Sfoglia le revisioni in ordine inverso con next_before.',
+    'Page through revisions newest first with next_before.',
+  ],
+  retrieveInvoiceImport: [
+    'Leggi le prove dichiarate e i rilievi su ogni corpo del file.',
+    'Read the declared evidence and the findings for each body.',
+  ],
+  retrieveInvoiceImportFile: [
+    'L’indice zero è l’originale. Verifica i byte dopo la decodifica base64.',
+    'Index zero is the original. Check the bytes after base64 decoding.',
+  ],
+  createHistoryExport: [
+    'Fissa l’ultima sequenza e l’impronta dell’intero storico importato.',
+    'Capture the last sequence and root digest for the entire import history.',
+  ],
+  retrieveHistoryExport: [
+    'Riparti da next_after fino alla fine. Controlla unavailable su ogni pagina.',
+    'Follow next_after to the end. Inspect unavailable on each page.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

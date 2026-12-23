@@ -1,0 +1,71 @@
+---
+title: Bring over invoice history
+description: Keep historical sales and purchases separate from issuance, restore a missing original and verify an export independently.
+sidebar:
+  order: 4.5
+---
+Keep access to your previous provider until the business and accountant have checked a closed month against the register, provider export and independent receipt log. Include every attempt, credit, rejected file, attachment, signed envelope, notice and associated metadata file. Preserve those originals separately.
+
+**Invoices → History** shows historical records, including earlier revisions. A single XML, with an optional notice or metadata file, can be stored under **Import from Aruba**. This simplified import can flag a missing register comparison or attempts. Use the complete API bundle below for batch work.
+
+History never creates an invoice to send, a number, a payable, a verified SdI outcome or a credit entitlement. Copies in the workspace are temporary, up to 90 days in test and 400 in production from object creation. A later reference does not extend the lifetime of a shared copy. Journal metadata survives file expiry. Arrange statutory preservation separately.
+
+## Choose access
+
+Owners and administrators can import. Accountants can inspect files and export. A company [operational key](/docs/en/api/keys/) needs `exports:read` to read **both sales and purchases** with their files. Add `invoice_imports:write` for imports. Keep these grants restricted. Account, management, agent and legacy unrestricted keys cannot use this workflow.
+
+## Prepare one bundle per provider record
+
+In test use synthetic files and the VAT number of the test company. For example, save this as `prepare.mjs`, set `SAMPLE_VAT` to the supplier VAT number and adapt the values to an independently checked sample. The generated digest proves which bytes you copied. Compare it with your independent source before import.
+
+```js
+import { readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+
+const xml = await readFile('./sale.xml')
+const sha256 = createHash('sha256').update(xml).digest('hex')
+const notice = await readFile('./notice.xml')
+const row = {
+  source: 'aruba', reference: 'sale:1', direction: 'outbound',
+  company_vat_number: process.env.SAMPLE_VAT, sdi_id: '18200',
+  file_name: 'sale.xml', content_base64: xml.toString('base64'), sha256,
+  attempts: [{
+    reference: 'a1', sdi_id: '18200', file_sha256: sha256, status: 'delivered'
+  }],
+  evidence: [{
+    kind: 'notice', attempt: 'a1', file_name: 'notice.xml',
+    content_base64: notice.toString('base64')
+  }],
+  expected: [{
+    body_index: 1, number: 'FV-12/2026', date: '2026-12-01',
+    document_total: '1878.80', currency: 'EUR', document_type: 'TD01'
+  }]
+}
+console.log(JSON.stringify(row))
+```
+
+- Use a permanent `reference` within the source and direction. Keep the exact printed number, including zeros and slashes, in `expected` for each body starting at 1. Amounts are decimal strings.
+- Send exact bytes in standard base64 with padding and no line breaks. The combined decoded limit is 4 MiB, the JSON limit 5.5 MiB. Keep up to 16 attempts and 15 supporting files. Larger bundles stay in your separate archive for manual review.
+- Use `inbound` for purchases with the company's buyer VAT and `metadata` evidence. For sales list attempts oldest first. Link each notice by attempt reference. Keep earlier XML as `attempt_original` with its own digest. Provider declarations remain unverified even if there are no findings.
+- P7M and ZIP remain intact. Check ownership before setting `allow_unreadable: true`. You can add one `extracted_xml` for inspection of a container. Its relationship to the original remains unverified. A readable VAT mismatch is refused. XML checks use the current validator and do not determine historical acceptance.
+- Review `findings` and `issue_codes`. A repeated supplier number, an unresolved total, a rejected attempt or a credit deserves an independent check. Keep credits separate. Never infer a credit balance from an import.
+
+## Run a batch and verify the archive
+
+Download the [standalone Node.js client](/docs/examples/history.mjs). Use Node.js 22 or newer and a private directory. Supply `OF_API_KEY` from a secret manager, `OF_COMPANY` as the company ID, `OF_MODE=test` and `OF_ORIGIN` as your loopback test server origin such as `http://127.0.0.1:3001`. The hosted origin is `https://api.openfatture.com`. The client checks the key owner and mode before transferring any document.
+
+Run the first three commands. Save the printed `pinned_root` in a separate trusted location. Set `PINNED_ROOT` from that independent value and run the fourth command on a restored copy, offline without credentials.
+
+```sh
+umask 077
+node prepare.mjs > sales.ndjson
+node history.mjs import sales.ndjson
+node history.mjs export ./handover-01
+node history.mjs verify ./handover-01 "$PINNED_ROOT"
+```
+
+`import` reads one complete JSON object per line. [POST /v1/invoice_imports](/docs/en/api/operations/create-invoice-import/) returns 201 for a new immutable entry or 200 for an identical repeat. If interrupted, repeat the input. A conflict returns 409. Investigate it before continuing. To append evidence, supply `revises` with the latest import ID, the same source, reference, direction and original, and retain previous files and attempt references in order. Only the latest revision contributes to the report.
+
+[POST /v1/exports](/docs/en/api/operations/create-history-export/) with `{"kind":"invoice_imports"}` freezes the last sequence and root digest. [Read pages](/docs/en/api/operations/retrieve-history-export/) using `next_after` as `after`. `unavailable` reflects current working copies. [File index 0](/docs/en/api/operations/retrieve-invoice-import-file/) is the original. The web download contains the checkpoint and manifest pages only. The client saves the journal and exact bytes in a fresh directory, names files by SHA-256 and fails if a file is missing or damaged.
+
+Verify the chain from 64 zeros through `previous_sha256`. For each record omit `record_sha256` and hash UTF-8 compact JSON with recursively sorted keys and unchanged array order. Compare the final digest with the independent root. Report totals are unnetted source amounts in cents for EUR, split by direction, month, document type and currency. Check missing fields, unresolved records, duplicates and gaps against external controls. This only proves the imported set. If a working copy expired, repeat its exact original bundle and export again to a new directory.

@@ -292,8 +292,12 @@ for (const { locale, theme } of locales) {
     await page.screenshot({ path: 'test-results/docs-reference-' + locale + '.png' });
     await search.fill('not-an-operation');
     await expect(matches).toHaveText('0');
+    await search.fill('createInvoic');
+    await expect(index.locator('li[data-operation=createInvoice]')).toBeVisible();
+    await expect(index.locator('li[data-operation=createInvoiceImport]')).toBeVisible();
     await search.fill('createInvoice');
     await expect(matches).toHaveText('1');
+    await expect(index.locator('li[data-operation=createInvoiceImport]')).toBeHidden();
     await search.press('Tab');
     await page.keyboard.press('Tab');
     const create = index.locator('li[data-operation=createInvoice] a');

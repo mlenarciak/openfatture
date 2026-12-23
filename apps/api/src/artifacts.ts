@@ -15,6 +15,9 @@ import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from 
 
 export interface StoredArtifact { readonly key: string; readonly sha256: string; readonly bytes: number }
 export interface ArtifactStore {
+  /** Binary evidence is kept separately from generated renders and cannot be passed to the PDF service. */
+  putEvidence?(input: EvidenceAddress, bytes: Buffer): Promise<void>;
+  readEvidence?(input: EvidenceAddress): Promise<Buffer | undefined>;
   /** Stores a canonical render under its content address and returns where. */
   putRender(input: { company: string; livemode: boolean; xml: string }): Promise<StoredArtifact>;
   /** A URL that downloads the object as `fileName`, valid for `expiresIn` seconds; `undefined` when the store serves no URLs (memory). */
@@ -41,6 +44,14 @@ export const renderKey = (company: string, livemode: boolean, digest: string) =>
   return `${livemode ? '' : 'test/'}renders/${company}/${digest}.xml`;
 };
 
+export interface EvidenceAddress { company: string; livemode: boolean; sha256: string }
+export const evidenceKey = ({ company, livemode, sha256: digest }: EvidenceAddress) =>
+  renderKey(company, livemode, digest).replace('renders/', 'renders/evidence/').replace(/\.xml$/, '.bin');
+export const MAX_EVIDENCE_BYTES = 4 * 1024 * 1024;
+function validEvidence(input: EvidenceAddress, bytes: Buffer) {
+  if (!bytes.length || bytes.length > MAX_EVIDENCE_BYTES || sha256(bytes) !== input.sha256) throw new RangeError('Unexpected evidence bytes');
+}
+
 /** PDFs have their own namespace. A link can never hand out the canonical XML. */
 export const pdfKey = (company: string, livemode: boolean, digest: string) => {
   if (!/^cmp_[0-9A-HJKMNP-TV-Z]{26}$/.test(company) || !/^[0-9a-f]{64}$/.test(digest)) throw new RangeError('Invalid PDF key component');
@@ -50,6 +61,17 @@ export const pdfKey = (company: string, livemode: boolean, digest: string) => {
 /** An artifact store in memory: no URLs, the API serves the bytes itself. */
 export class MemoryArtifacts implements ArtifactStore {
   readonly objects = new Map<string, string>();
+  readonly evidence = new Map<string, Buffer>();
+  async putEvidence(input: EvidenceAddress, bytes: Buffer) {
+    validEvidence(input, bytes);
+    const key = evidenceKey(input);
+    if (!this.evidence.has(key)) this.evidence.set(key, Buffer.from(bytes));
+    validEvidence(input, this.evidence.get(key)!);
+  }
+  async readEvidence(input: EvidenceAddress) {
+    const bytes = this.evidence.get(evidenceKey(input));
+    return bytes && Buffer.from(bytes);
+  }
   async putRender(input: { company: string; livemode: boolean; xml: string }) {
     const digest = sha256(input.xml);
     const key = renderKey(input.company, input.livemode, digest);
@@ -58,7 +80,7 @@ export class MemoryArtifacts implements ArtifactStore {
   }
   async downloadUrl() { return undefined; }
   async read(key: string) { return this.objects.get(key); }
-  async exists(key: string) { return this.objects.has(key); }
+  async exists(key: string) { return this.objects.has(key) || this.evidence.has(key); }
 }
 
 /** RFC 3986 encoding, as SigV4 requires (`/` kept in the path). */
@@ -96,6 +118,36 @@ export const WORKSPACE_CLIENT_CONFIG = { maxAttempts: 3, requestHandler: { conne
 /** The hosted store: the `Workspace` bucket (`WORKSPACE_BUCKET`). */
 export function s3Artifacts(bucket: string, client = new S3Client(WORKSPACE_CLIENT_CONFIG), now: () => Date = () => new Date()): ArtifactStore {
   return {
+    async putEvidence(input, bytes) {
+      validEvidence(input, bytes);
+      try {
+        await client.send(new PutObjectCommand({ Bucket: bucket, Key: evidenceKey(input), Body: bytes, IfNoneMatch: '*',
+          ContentType: 'application/octet-stream', ContentDisposition: 'attachment', CacheControl: 'private, no-store',
+          ChecksumSHA256: Buffer.from(input.sha256, 'hex').toString('base64') }));
+      } catch (error) {
+        if ((error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode !== 412) throw error;
+        // A retry can reuse a retained object only if the existing bytes match in full.
+        const existing = await this.readEvidence!(input);
+        if (!existing) throw error;
+        validEvidence(input, existing);
+      }
+    },
+    async readEvidence(input) {
+      try {
+        const { Body, ContentLength } = await client.send(new GetObjectCommand({ Bucket: bucket, Key: evidenceKey(input) }));
+        if (!Body || !ContentLength || ContentLength > MAX_EVIDENCE_BYTES) {
+          if (Body && 'destroy' in Body) Body.destroy();
+          return undefined;
+        }
+        const bytes = Buffer.from(await Body.transformToByteArray());
+        if (ContentLength !== bytes.length) throw new Error('Incomplete file');
+        return bytes;
+      } catch (error) {
+        const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+        if (status === 403 || status === 404) return undefined;
+        throw error;
+      }
+    },
     async putRender(input) {
       const digest = sha256(input.xml);
       const key = renderKey(input.company, input.livemode, digest);
