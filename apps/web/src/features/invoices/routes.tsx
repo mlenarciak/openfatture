@@ -163,7 +163,8 @@ function InvoiceList({ company, writable }: { company: string; writable: boolean
   const { api, live, keys, check } = useBilling(company);
   const target = live ? '/reale/fatture/$id' : '/fatture/$id';
   const { compare, history, communications } = useRights();
-  const [tool, setTool] = useState<'exceptions' | 'compare' | 'history' | 'mailbox'>();
+  const fromStudio = useLocation({ select: item => item.state.workspaceCompany === company && item.state.reviewQueue === 'transmission_exception_summary' });
+  const [tool, setTool] = useState<'exceptions' | 'compare' | 'history' | 'mailbox' | undefined>(fromStudio ? 'exceptions' : undefined);
   const toggle = (name: typeof tool) => setTool(tool === name ? undefined : name);
   const { t, locale, date } = useI18n();
   const [status, setStatus] = useState<Status | ''>('');

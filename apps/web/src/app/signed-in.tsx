@@ -46,6 +46,7 @@ type ConsentStatus = components['schemas']['ConsentStatus'];
 
 // The invoice workspace (PR-40) loads on use: the editor, customers and the invoice page are one chunk.
 const InvoiceRoutes = lazy(() => import('@/features/invoices/routes').then(module => ({ default: module.InvoiceRoutes })));
+const ReviewQueue = lazy(() => import('@/features/access/review-queue'));
 const Studio = lazy(() => import('@/features/access/studio').then(module => ({ default: module.Studio })));
 const Team = lazy(() => import('@/features/access/team').then(module => ({ default: module.Team })));
 const Dispatch = lazy(() => import('@/features/access/dispatch').then(module => ({ default: module.Dispatch })));
@@ -258,7 +259,7 @@ function PersonalArea({ me, owner, path, subject }: { me: Me; owner: Membership;
         </nav>
         <Suspense fallback={<Loading />}>
           {screen === '/' ? <Dashboard me={me} company={owner} />
-            : screen === '/studio' && visible ? <Studio me={me} live />
+            : screen === '/studio' && visible ? <Studio me={me} live selected={owner.id} />
             : screen === '/team' && visible ? <><Inbox /><Team me={me} company={owner} /></>
             : screen === '/sviluppatori' && visible ? <><p className="field-warning">{t('developers.warning')}</p><Developers me={me} company={owner} live /></>
               : allowed ? <InvoiceRoutes company={owner.id} path={screen} /> : <Denied />}
@@ -450,6 +451,8 @@ function Dashboard({ me, company, children }: { me: Me; company: Membership; chi
       {editor && rights.draft && <Button asChild><Link to={target} state={state} params={{ id: 'nuova' }}><Plus data-icon="inline-start" aria-hidden="true" />{t(first && !live ? 'onboarding.done.firstInvoice' : 'invoices.list.new')}</Link></Button>}
     </div>
     {!editor || first ? <p className="onboarding-lead">{t(live ? 'direct.empty' : company.sandbox_only ? 'home.sandboxLead' : 'home.testLead')}</p> : null}
+    {company.role === 'accountant' && me.user?.subject && me.credential.type === 'session' && !isPublicDemo() &&
+      <Suspense fallback={<Loading />}><ReviewQueue key={company.id} company={company} subject={me.user.subject} live={live} /></Suspense>}
     {live && (!rights.profile || !rights.invoices) && (rights.issue || rights.send) && <p className="field-warning">{t('liveTeam.identity')}</p>}
     {!live && !rights.invoices && rights.send && <Suspense fallback={<Loading />}><Dispatch key={company.id} company={company} /></Suspense>}
     {editor && <>

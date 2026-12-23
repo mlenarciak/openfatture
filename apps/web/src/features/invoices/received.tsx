@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
+import { useLocation } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRights } from '../access/rights';
 import { Problem, Time } from '../access/shared';
@@ -52,7 +53,8 @@ export function ReceivedFiles({ company }: { company: string }) {
   const { api, keys, session, mode, check } = useBilling(company);
   const { reviewPurchases, profile } = useRights();
   const [route, setRoute] = useState(false);
-  const [search, setSearch] = useState(false);
+  const fromStudio = useLocation({ select: item => item.state.workspaceCompany === company && item.state.reviewQueue === 'purchase_inbox_summary' });
+  const [search, setSearch] = useState(fromStudio);
   const [opened, setOpened] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();

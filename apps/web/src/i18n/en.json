@@ -3057,6 +3057,26 @@
       "cost_other": "Other costs"
     }
   },
+  "workList": {
+    "purchases": "Supplier reviews",
+    "sales": "Transmission exceptions",
+    "open": "Unassigned",
+    "assigned": "Being handled",
+    "pending": "Awaiting review",
+    "held": "On hold",
+    "categories": "Category to review",
+    "missing": "Missing metadata",
+    "files": "Files checked · {count}",
+    "records": "Invoices with transmission history checked · {count}",
+    "incomplete": "Incomplete files · {count}. Check for additional documents.",
+    "partial": "Partial count",
+    "more": "Count the next page",
+    "refresh": "Refresh counts",
+    "changed": "The business or the figures have changed. Refresh Studio.",
+    "show": "Show production figures",
+    "live": "Reviews in production",
+    "test": "Reviews in test mode"
+  },
   "developers": {
     "title": "Developers",
     "keys": "API keys",

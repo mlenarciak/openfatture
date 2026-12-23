@@ -28,12 +28,17 @@ export function liveRights(company: Membership) {
     ...(rights.profile && rights.invoices ? {} : { issue: false, send: false }) };
 }
 
-export function acceptsGrant(company: Membership, subject: string, grant: Grant) {
-  return !!liveChoice(company, subject) && grant.object === 'live_workspace' && grant.livemode === true &&
+export function currentWorkspace(company: Membership, subject: string, grant: Grant) {
+  return !!subject && company.sandbox_only === false && company.live_status === 'active' &&
+    (!company.access_expires_at || Date.parse(company.access_expires_at) > Date.now()) && grant.object === 'live_workspace' && grant.livemode === true &&
     grant.company === company.id && grant.account === company.account && subject === grant.subject && grant.role === company.role &&
     JSON.stringify(company.scopes ?? null) === JSON.stringify(grant.scopes) &&
     (company.access_expires_at ?? null) === grant.access_expires_at && /^[a-f0-9]{64}$/.test(grant.revision) &&
     (rightsFor(company).profile ? Number.isSafeInteger(grant.profile_version) && grant.profile_version! > 0 : grant.profile_version === null);
+}
+
+export function acceptsGrant(company: Membership, subject: string, grant: Grant) {
+  return !!liveChoice(company, subject) && currentWorkspace(company, subject, grant);
 }
 
 export async function inspectTeam(company: Membership, subject: string, signal?: AbortSignal): Promise<TeamStatus> {

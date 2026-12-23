@@ -19,7 +19,7 @@ async function downloadPdf(page: Page, label: RegExp, name: RegExp) {
 async function connect(page: Page, api: string) {
   const writes: { method: string; path: string; mode: string }[] = [];
   await hostedOwner(page);
-  await page.route(/\/v1\/(?:company|me|invoices|customers|products|open_items|transmission_exceptions|invoice_submissions|invoice_imports|exports)(?:[/?]|$)/, async route => {
+  await page.route(/\/v1\/(?:company|me|invoices|customers|products|open_items|transmission_exceptions|live_workspace|purchase_inbox|invoice_submissions|invoice_imports|exports)(?:[/?]|$)/, async route => {
     const current = route.request();
     const { pathname, search } = new URL(current.url());
     if (pathname === '/v1/me/consents') return route.fallback();
@@ -138,7 +138,7 @@ test('production navigation, profile edits, catalogue and studio use the live le
     const writes = await connect(page, api);
     const modes: (string | undefined)[] = [];
     page.on('request', request => {
-      if (/^\/v1\/(company|products|invoices|customers|open_items)(\/|$)/.test(new URL(request.url()).pathname)) {
+      if (/^\/v1\/(company|products|invoices|customers|open_items|live_workspace|purchase_inbox|transmission_exceptions)(\/|$)/.test(new URL(request.url()).pathname)) {
         modes.push(request.headers()['openfatture-mode']);
       }
     });
@@ -183,6 +183,7 @@ test('production navigation, profile edits, catalogue and studio use the live le
     expect((await get('products', 'test')).data).toEqual([]);
     await open('Studio');
     await expect(page.locator('.studio-row dl')).toBeVisible();
+    await expect(page.locator('.studio-row .work-figures')).toHaveCount(2);
     await fits(page);
     await open('Inizio');
     await page.getByRole('link', { name: 'Nuova fattura' }).click();

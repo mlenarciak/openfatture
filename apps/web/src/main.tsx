@@ -89,7 +89,7 @@ const routes = [
   ...Object.values(LEGAL_PATHS).map(path => createRoute({ getParentRoute: () => rootRoute, path, component: () => null })),
 ];
 const router = createRouter({ routeTree: rootRoute.addChildren(routes), defaultNotFoundComponent: NotFound });
-declare module '@tanstack/react-router' { interface Register { router: typeof router } interface HistoryState { workspaceCompany?: string; copyInvoice?: string } }
+declare module '@tanstack/react-router' { interface Register { router: typeof router } interface HistoryState { workspaceCompany?: string; copyInvoice?: string; reviewQueue?: 'purchase_inbox_summary' | 'transmission_exception_summary' } }
 
 // The browser demo writes its copy (activity labels, channel descriptions, bulk-request details) when it answers, in
 // the current language: refetch after a switch. Legacy `/api` text needs only the re-render `useI18n()` triggers: the

@@ -13,7 +13,15 @@ Use one sign-in for your own business and for each client that invites you. You 
 3. Review the business and role in **Your invitations** on Home, in **Studio**, or above the setup choices if this is your first business. Choose **Accept and open**. Decline an unexpected invitation. You can join before registering your own business.
 4. Open **Studio** to switch between clients. Search by business name or company ID, or filter by role. Choose **Open**, then check the name and role before working. To enter a personal P.IVA, choose **Add another business**.
 
-Studio shows up to eight businesses per page. Each row has its own test figures for the current year, including drafts, issues to review and the value of numbered documents. Rejected and failed transmissions need attention. Totals include numbered documents with these outcomes. They exclude voids and drafts and do not measure cash received. Check any partial-result warning. Restricted figures and unavailable figures are never counted as zero.
+Studio shows up to eight businesses per page. The annual figures show drafts, issues to review and the value of numbered documents. Test and production views keep their figures separate. Rejected and failed transmissions need attention. Totals include numbered documents with these outcomes. They exclude voids and drafts and do not measure cash received. Check any partial-result warning. Restricted figures and unavailable figures are never counted as zero.
+
+### Work through a client’s reviews
+
+Accountants see pending work on Home. In Studio each business shows the queues you can read. In production, the current business opens first. Choose **Show production figures** on another active client to check that client’s access and counts. Opening the client’s documents can require a second confirmation of which business you want to enter. Test-only businesses have no production figures.
+
+- **Transmission exceptions** opens the follow-up list. Unassigned and assigned cases are separate. A failed or delayed transmission can appear here even if it is outside the annual summary.
+- **Supplier reviews** opens search. Filter by status or cost category. Missing metadata is a count of files. A file can contain multiple pending or held documents. Category reviews concern approved purchases. Those counts can overlap.
+- **Partial count** means more pages are available. Choose **Count the next page** until you reach the end. Incomplete files may have more documents, even on the last page. After a change choose **Refresh counts** to restart from page one. Verify the source before acting.
 
 ### When a client is missing
 

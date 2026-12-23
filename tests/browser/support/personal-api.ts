@@ -21,5 +21,18 @@ if (process.argv.includes('--active')) await changeDirectBinding(h.repository, s
   companyVersion: (await h.repository.company(scope))!.version, profileVersion: (await h.repository.profile(scope))!.version,
 }, new Date());
 
+if (process.argv.includes('--second-company')) {
+  const ordinary = limitedCompany();
+  const vat = '01234567897';
+  const client = await h.create('owner', { display_name: 'Zeta SRL', profile: {
+    ...ordinary, identity: { ...ordinary.identity, name: { denomination: 'Zeta SRL' }, vat_number: vat, tax_code: vat },
+  } });
+  const selected = tenantScope({ account: client.account, company: client.id, mode: 'live' });
+  await changeDirectBinding(h.repository, selected, {
+    action: 'activate', vat, taxCode: vat, evidenceSha256: 'b'.repeat(64),
+    companyVersion: (await h.repository.company(selected))!.version, profileVersion: (await h.repository.profile(selected))!.version,
+  }, new Date());
+}
+
 const api = await h.app.listen({ port: 0, host: '127.0.0.1' });
 console.info(JSON.stringify({ api, company: company.id }));
