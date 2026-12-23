@@ -42,6 +42,14 @@ I ruoli aziendali standard possono consultare sia le fatture attive sia i file r
 
 Solo le aziende verificate e abilitate possono inviare fatture reali dall’API ospitata. Una sandbox per sviluppatori ha solo dati di prova. Per limitare un’integrazione a un ambiente, usa una [chiave API con permessi specifici](/docs/it/api/keys/).
 
+### Incarichi a termine per collaboratori e commercialisti
+
+Scegli **Durata dell’accesso → Imposta una scadenza** per dare un incarico a termine. Inserisci data e ora di Roma anche se il browser usa un altro fuso orario. Controlla l’orario mostrato prima di salvare. Se l’ora si ripete o viene saltata al cambio dell’ora, scegline un’altra. Per includere tutta la giornata, scegli la mezzanotte all’inizio del giorno seguente.
+
+L’elenco degli inviti in attesa e la casella del destinatario indicano il termine per accettare e, per un incarico temporaneo, la fine dell’accesso. Dopo l’accettazione vedi la scadenza anche in Studio. Vale per entrambi gli ambienti della singola attività. Alla scadenza si chiude l’area di lavoro. Salva prima le modifiche in corso. L’accesso agli altri clienti e i permessi di amministrazione ereditati dall’account proseguono.
+
+In **Persone → Modifica accesso** puoi mantenere la scadenza attuale o sceglierne un’altra. Anche dopo la scadenza trovi la persona nell’elenco e puoi rinnovarne l’accesso. Per rimuovere il termine conferma **Senza scadenza**. Titolari e amministratori devono avere accesso senza scadenza. Prima di chiudere un incarico controlla anche chiavi, app e ruoli dell’account. Gli [esempi API](/docs/it/api/requests/) spiegano come aggiornare i permessi con la versione corretta.
+
 ## Esempio di ufficio fatturazione con tre persone
 
 | Persona | Permessi da assegnare al collaboratore | Verifica |

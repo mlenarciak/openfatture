@@ -11,7 +11,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { euro } from '../invoices/money';
 import { directKeys, keys } from '../invoices/model';
 import { rightsFor, type Membership, type Me } from './rights';
-import { Header } from './shared';
+import { Header, TermStamp } from './shared';
 import { Inbox } from './inbox';
 
 const pageSize = 8;
@@ -102,7 +102,9 @@ export function Studio({ me, live = false }: { me: Me; live?: boolean }) {
           <div className="grant-label"><Badge variant={company.role === 'accountant' ? 'default' : 'secondary'}>{t(`access.roles.${company.role}`)}</Badge>
             {company.sandbox_only && <Badge variant="outline">{t('home.sandbox')}</Badge>}
             <code title={company.id}>…{company.id.slice(-6)}</code>
-          </div></div>
+          </div>
+          {company.access_expires_at && <TermStamp value={company.access_expires_at} />}
+          </div>
         </div>
         <Figures company={company} live={live} />
         <Button asChild variant="outline" size="sm"><Link to="/" state={{ workspaceCompany: company.id }}>

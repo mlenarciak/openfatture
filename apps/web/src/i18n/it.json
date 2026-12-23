@@ -1988,7 +1988,6 @@
     "declined": "Invito rifiutato.",
     "inboxError": "Impossibile controllare gli inviti.",
     "declineConfirm": "Rifiutare l’invito di {name}? Per entrare servirà un nuovo invito.",
-    "expires": "Scade il {date}",
     "both": "I permessi valgono sia in prova sia in produzione. Controlla l’attività selezionata prima di procedere.",
     "label": "Permessi",
     "preset": "Modello di permessi",
@@ -2035,7 +2034,7 @@
     "invite": "Invita una persona",
     "email": "Email di lavoro",
     "sendMail": "Invia anche una notifica via email",
-    "inviteHelp": "L’invito scade dopo 7 giorni. Si accetta con la stessa email verificata. Per registrarsi al progetto pilota serve anche un codice di accesso.",
+    "inviteHelp": "L’invito dura fino a 7 giorni e scade prima se termina l’accesso. Si accetta con la stessa email verificata. Per registrarsi al progetto pilota serve anche un codice.",
     "submitted": "Invito creato e notifica email richiesta.",
     "unavailable": "L’invito è disponibile nell’app. L’email non è partita. Chiedi alla persona di accedere con l’indirizzo invitato.",
     "in_app": "Invito disponibile nell’app.",
@@ -2843,6 +2842,26 @@
       "too_many_credits": "Oltre otto note precedenti serve una verifica separata.",
       "excess_credit": "Le note superano l’imponibile o l’IVA disponibile per un’aliquota. Riconciliale prima di proseguire.",
       "fully_credited": "La vendita è già stata stornata interamente."
+    }
+  },
+  "teamTerm": {
+    "duration": "Durata dell’accesso",
+    "ongoing": "Senza scadenza",
+    "fixed": "Imposta una scadenza",
+    "keep": "Mantieni la scadenza attuale",
+    "wall": "Fine accesso (ora di Roma)",
+    "choice": "A quest’ora la persona perde l’accesso anche se ha una sessione aperta.",
+    "becomesPermanent": "Confermo che questa persona potrà accedere senza scadenza.",
+    "ends": "Fine accesso",
+    "ended": "Accesso scaduto",
+    "previous": "Scadenza precedente",
+    "zone": "ora di Roma",
+    "join": "Accetta prima del",
+    "error": {
+      "manager": "Per titolari e amministratori scegli un accesso senza scadenza.",
+      "invalid": "Scegli una data e un’ora valide. Evita l’ora ripetuta o saltata al cambio dell’ora.",
+      "renew": "L’accesso è scaduto. Scegli una data futura per rinnovarlo o seleziona un accesso senza scadenza.",
+      "past": "Scegli una scadenza futura."
     }
   },
   "developers": {

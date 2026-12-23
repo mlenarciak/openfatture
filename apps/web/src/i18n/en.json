@@ -1988,7 +1988,6 @@
     "declined": "Invitation declined.",
     "inboxError": "Unable to check for invitations.",
     "declineConfirm": "Decline the invitation from {name}? You’ll need another invitation to join.",
-    "expires": "Expires {date}",
     "both": "Permissions apply to both test and live data. Check the selected business before proceeding.",
     "label": "Permissions",
     "preset": "Permission preset",
@@ -2035,7 +2034,7 @@
     "invite": "Invite a person",
     "email": "Work email",
     "sendMail": "Also send an email notification",
-    "inviteHelp": "The invitation expires in 7 days and requires this verified email. New pilot users also need a sign-up code.",
+    "inviteHelp": "The invitation lasts up to 7 days and ends sooner if access expires first. Use the same verified email to join. New pilot users need a sign-up code.",
     "submitted": "Invitation created and email submitted.",
     "unavailable": "The invitation is in the app. Email failed. Ask the person to sign in with the invited address.",
     "in_app": "Invitation available in the app.",
@@ -2843,6 +2842,26 @@
       "too_many_credits": "More than eight earlier credits require a separate review.",
       "excess_credit": "The credits exceed the available net or VAT at a rate. Reconcile them before continuing.",
       "fully_credited": "This sale has already been credited in full."
+    }
+  },
+  "teamTerm": {
+    "duration": "Access duration",
+    "ongoing": "No end date",
+    "fixed": "Set an end date",
+    "keep": "Keep current end date",
+    "wall": "Access ends (Rome time)",
+    "choice": "The person loses access at this time, including in an open session.",
+    "becomesPermanent": "I confirm this person should keep access without an end date.",
+    "ends": "Access ends",
+    "ended": "Access expired",
+    "previous": "Previous end date",
+    "zone": "Rome time",
+    "join": "Accept before",
+    "error": {
+      "manager": "Owners and admins need ongoing access. Choose no end date to continue.",
+      "invalid": "Choose a valid date and time. Avoid the hour that repeats or disappears when clocks change.",
+      "renew": "Access has ended. Set a future date to renew it or explicitly choose ongoing access.",
+      "past": "Choose a future end date."
     }
   },
   "developers": {

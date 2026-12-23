@@ -5,7 +5,7 @@ import type { components } from '@/api/v1-schema';
 export type Me = components['schemas']['Me'];
 export type Membership = NonNullable<Me['memberships']>['companies'][number];
 export type Role = Membership['role'];
-export type Grant = Pick<Membership, 'role' | 'scopes'>;
+export type Grant = Pick<Membership, 'role' | 'scopes' | 'access_expires_at'>;
 export const privileged = (role: Role) => role === 'admin' || role === 'owner';
 
 /** Both read operations accept any company role. A scoped membership grants each separately.

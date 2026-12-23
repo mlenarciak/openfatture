@@ -34,6 +34,7 @@ import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@/compon
 import { euro } from '@/features/invoices/money';
 import { nextListRefresh, statusLabel } from '@/features/invoices/model';
 import { monitorRights, Rights, rightsFor, type Membership } from '@/features/access/rights';
+import { useCompanyTerms } from '@/features/access/access-clock';
 import { Denied, GrantLabel, Loading } from '@/features/access/shared';
 import { Inbox } from '@/features/access/inbox';
 import { Onboarding } from '@/features/onboarding/onboarding';
@@ -124,7 +125,8 @@ export function SignedIn({ legacyWorkspace }: { legacyWorkspace: ReactNode }) {
   // The legacy store's companies (operator-provisioned before PR-30): such a user keeps the legacy workspace until
   // PR-57, whatever /v1 holds. Only a successful empty answer counts as "none": an outage never starts onboarding.
   const legacy = useQuery({ queryKey: ['companies'], queryFn: () => isLocalPilot() ? [] : request<unknown[]>('/api/companies'), enabled: ready });
-  const companies = me.data?.memberships?.companies ?? [];
+  const currentMe = useCompanyTerms(me.data);
+  const companies = currentMe?.memberships?.companies ?? [];
   const legacyUser = (legacy.data?.length ?? 0) > 0;
   const onboarding = location.pathname.startsWith('/onboarding');
   const toOnboarding = me.isSuccess && legacy.isSuccess && !legacyUser && companies.length === 0 && !onboarding;
@@ -136,6 +138,7 @@ export function SignedIn({ legacyWorkspace }: { legacyWorkspace: ReactNode }) {
   if (me.error) return <Failure error={me.error} retry={() => void me.refetch()} />;
   if (legacy.error) return <Failure error={legacy.error} retry={() => void legacy.refetch()} />;
   if (legacyUser) return legacyWorkspace;
+  if (!currentMe) return <Waiting />;
   // Old practice bookmarks may lead to the list, never to a live draft, customer or invoice.
   // Live deep links still require company state from a navigation within the workspace.
   const path = location.pathname;
@@ -144,23 +147,23 @@ export function SignedIn({ legacyWorkspace }: { legacyWorkspace: ReactNode }) {
   const selected = location.state.workspaceCompany;
   const company = entry && !selected && companies.length === 1 ? companies[0] : companies.find(item => item.id === selected);
   const direct = (item?: Membership) => item?.live_status === 'active' && canReview(item);
-  if (entry && !selected && companies.length > 1 && companies.some(direct)) return <ChooseBusiness me={me.data} />;
+  if (entry && !selected && companies.length > 1 && companies.some(direct)) return <ChooseBusiness me={currentMe} />;
   if (scoped || (entry && direct(company))) {
-    if (!company || !canReview(company) || me.data.credential.type !== 'session' || !me.data.user?.subject) return <Frame><Denied missing={!company} /></Frame>;
+    if (!company || !canReview(company) || currentMe.credential.type !== 'session' || !currentMe.user?.subject) return <Frame><Denied missing={!company} /></Frame>;
     if (company.live_status !== 'active') return <Frame company={company} wide><Suspense fallback={<Loading />}>
       {path === '/attivazione' ? <PersonalReview company={company} /> : <Denied />}
     </Suspense></Frame>;
-    return <PersonalArea key={JSON.stringify([me.data.user.subject, company.account, company.id])} me={me.data}
-      subject={me.data.user.subject} owner={company} path={path.startsWith('/reale/') ? path : WORKSPACE_PATH.test(path) || path === '/attivazione' ? '/reale/fatture' : '/'} />;
+    return <PersonalArea key={JSON.stringify([currentMe.user.subject, company.account, company.id])} me={currentMe}
+      subject={currentMe.user.subject} owner={company} path={path.startsWith('/reale/') ? path : WORKSPACE_PATH.test(path) || path === '/attivazione' ? '/reale/fatture' : '/'} />;
   }
   const refresh = () => cache.invalidateQueries({ queryKey: ['v1', 'me'] });
-  if (onboarding) return <Frame>{location.pathname === '/onboarding/start' && <Inbox />}<Onboarding me={me.data} step={location.pathname.split('/')[2] ?? 'start'} onCreated={refresh} /></Frame>;
+  if (onboarding) return <Frame>{location.pathname === '/onboarding/start' && <Inbox />}<Onboarding me={currentMe} step={location.pathname.split('/')[2] ?? 'start'} onCreated={refresh} /></Frame>;
   // A stale history entry must never open the equivalent route in a different business.
   if (location.state.workspaceCompany && !companies.some(item => item.id === location.state.workspaceCompany) && companies.length) {
     return <Frame><Denied missing /></Frame>;
   }
-  if (companies.length && flag('invoices.editor') && WORKSPACE_PATH.test(location.pathname)) return <Workspace me={me.data} path={location.pathname} />;
-  if (companies.length) return <Home me={me.data} />;
+  if (companies.length && flag('invoices.editor') && WORKSPACE_PATH.test(location.pathname)) return <Workspace me={currentMe} path={location.pathname} />;
+  if (companies.length) return <Home me={currentMe} />;
   return <Waiting />;
 }
 
