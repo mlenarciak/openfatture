@@ -338,6 +338,18 @@ const notes: Record<string, [string, string]> = {
     'Il mese segue la registrazione di cassa. Verifica documento e riferimento anche quando gli importi coincidono.',
     'The month follows the cash date. Check document and reference even when the amounts agree.',
   ],
+  createStatementExport: [
+    'Copia ID e impronta dal prospetto mensile. Se cambiano i pagamenti, prepara un nuovo prospetto.',
+    'Use the ID and digest of the monthly close. Refresh the close if postings changed.',
+  ],
+  listStatementExports: [
+    'Filtra per period_export per confrontare versioni dello stesso prospetto.',
+    'Filter by period_export to compare revisions tied to one monthly close.',
+  ],
+  retrieveStatementExport: [
+    'Conserva entrambi i file e confronta le impronte prima di leggere i totali.',
+    'Keep both files and check their digests before using the totals.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

@@ -7,6 +7,8 @@ sidebar:
 
 Il movimento descrive una voce del conto bancario. Un [incasso o pagamento](/docs/it/api/collections/) collega il denaro a una fattura o a un acquisto. L’importazione lascia invariati i saldi delle partite, le note di credito e i solleciti. Queste operazioni non si collegano alla banca e non trasferiscono denaro.
 
+Per conservare gli abbinamenti insieme al prospetto mensile [salva entrambi i file e verifica le impronte](/docs/it/api/statement-exports/).
+
 ## Assegna i permessi
 
 Lo storico comprende entrate e uscite. Servono tutti e quattro i permessi aziendali.

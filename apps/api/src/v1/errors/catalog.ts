@@ -222,7 +222,7 @@ export const PROBLEM_CATALOG = {
   period_changed: {
     status: 409, retryable: false,
     title: { en: 'The ledger changed', it: 'I registri sono cambiati' },
-    detail: { en: 'A posting changed during the export or the date rolled over in Rome. Read the balances and try again.', it: 'Durante l’esportazione è cambiata una registrazione o la data a Roma. Rileggi i saldi e riprova.' },
+    detail: { en: 'Check the monthly report and its digest. A posting, matching history or date may have changed. Refresh the balances and prepare a new close if needed.', it: 'Verifica il prospetto mensile e la sua impronta. Potrebbero essere cambiati una registrazione, gli abbinamenti o la data. Aggiorna i saldi e prepara un nuovo prospetto se necessario.' },
   },
   period_too_large: {
     status: 422, retryable: false,

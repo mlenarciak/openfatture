@@ -2133,6 +2133,50 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/statement_exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List statement reports
+         * @description Filter by the exact monthly report ID. Follow next_cursor even on an empty page. Digests and totals remain after working files expire. All five company permissions are required.
+         */
+        get: operations["listStatementExports"];
+        put?: never;
+        /**
+         * Freeze statement reconciliation
+         * @description Pair the selected monthly report and digest with the latest observed matches. All postings through the cutoff must agree. Includes earlier entries and only connected later history. Repeat after adjustments for a new snapshot. Up to 15,000 source rows, 32 MiB of sources and 3 MiB of canonical report. All five company permissions are required.
+         */
+        post: operations["createStatementExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/statement_exports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a matching report
+         * @description Verify the digest of the report object and pair it with the original monthly file using period_export and period_sha256. Save both privately. Working bytes expire after 90 days in test and 400 in live. All five company permissions are required.
+         */
+        get: operations["retrieveStatementExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/statement_movements": {
         parameters: {
             query?: never;
@@ -14153,6 +14197,650 @@ export type components = {
         };
         /**
          * @example {
+         *       "object": "statement_export",
+         *       "period_export": "pex_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "period_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "bank_coverage_verified": false,
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "currency": "EUR",
+         *       "period": "2026-12",
+         *       "through": "2026-12-03",
+         *       "totals": {
+         *         "credit": {
+         *           "movements": {
+         *             "count": 0,
+         *             "amount": "0.00",
+         *             "matched": "0.00",
+         *             "remaining": "0.00",
+         *             "unmatched_count": 0,
+         *             "partial_count": 0,
+         *             "set_aside_count": 0,
+         *             "set_aside": "0.00"
+         *           },
+         *           "payments": {
+         *             "count": 0,
+         *             "amount": "0.00",
+         *             "matched": "0.00",
+         *             "remaining": "0.00",
+         *             "unmatched_count": 0,
+         *             "partial_count": 0,
+         *             "set_aside_count": 0,
+         *             "set_aside": "0.00"
+         *           },
+         *           "within_month": "0.00",
+         *           "other_payments": "0.00",
+         *           "other_movements": "0.00",
+         *           "previous_movement_remaining": "0.00",
+         *           "previous_payment_remaining": "0.00"
+         *         },
+         *         "debit": {
+         *           "movements": {
+         *             "count": 0,
+         *             "amount": "0.00",
+         *             "matched": "0.00",
+         *             "remaining": "0.00",
+         *             "unmatched_count": 0,
+         *             "partial_count": 0,
+         *             "set_aside_count": 0,
+         *             "set_aside": "0.00"
+         *           },
+         *           "payments": {
+         *             "count": 0,
+         *             "amount": "0.00",
+         *             "matched": "0.00",
+         *             "remaining": "0.00",
+         *             "unmatched_count": 0,
+         *             "partial_count": 0,
+         *             "set_aside_count": 0,
+         *             "set_aside": "0.00"
+         *           },
+         *           "within_month": "0.00",
+         *           "other_payments": "0.00",
+         *           "other_movements": "0.00",
+         *           "previous_movement_remaining": "0.00",
+         *           "previous_payment_remaining": "0.00"
+         *         },
+         *         "later_movements": 0,
+         *         "later_payments": 0
+         *       },
+         *       "id": "stx_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "created": "2026-12-03T08:02:00.000Z",
+         *       "bytes": 1369,
+         *       "sha256": "68ad912c2379a73534f92302f8dd7509721dc07275d6b9e86853bcc27e13608d"
+         *     }
+         */
+        StatementExport: {
+            /**
+             * @description Only imported entries are visible. Check statement completeness independently.
+             * @constant
+             */
+            bank_coverage_verified: false;
+            bytes: number;
+            company: string;
+            /** Format: date-time */
+            created: string;
+            /** @constant */
+            currency: "EUR";
+            id: string;
+            livemode: boolean;
+            /** @constant */
+            object: "statement_export";
+            period: string;
+            period_export: string;
+            period_sha256: string;
+            /** @description SHA-256 of report as canonical UTF-8 JSON with recursively sorted keys and no whitespace. */
+            sha256: string;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            through: string;
+            totals: {
+                credit: {
+                    movements: {
+                        amount: string;
+                        count: number;
+                        matched: string;
+                        partial_count: number;
+                        /** @description Eligible unmatched amount including the residual on partially matched rows. */
+                        remaining: string;
+                        /** @description Excluded statement amounts or cancelled cash postings. Excluded from remaining. */
+                        set_aside: string;
+                        set_aside_count: number;
+                        unmatched_count: number;
+                    };
+                    /** @description Matched on in-month postings against movements outside the month. */
+                    other_movements: string;
+                    /** @description Matched on in-month movements against postings outside the month. */
+                    other_payments: string;
+                    payments: {
+                        amount: string;
+                        count: number;
+                        matched: string;
+                        partial_count: number;
+                        /** @description Eligible unmatched amount including the residual on partially matched rows. */
+                        remaining: string;
+                        /** @description Excluded statement amounts or cancelled cash postings. Excluded from remaining. */
+                        set_aside: string;
+                        set_aside_count: number;
+                        unmatched_count: number;
+                    };
+                    previous_movement_remaining: string;
+                    previous_payment_remaining: string;
+                    /** @description Active matches with both dates in the selected month through the cutoff. */
+                    within_month: string;
+                };
+                debit: {
+                    movements: {
+                        amount: string;
+                        count: number;
+                        matched: string;
+                        partial_count: number;
+                        /** @description Eligible unmatched amount including the residual on partially matched rows. */
+                        remaining: string;
+                        /** @description Excluded statement amounts or cancelled cash postings. Excluded from remaining. */
+                        set_aside: string;
+                        set_aside_count: number;
+                        unmatched_count: number;
+                    };
+                    /** @description Matched on in-month postings against movements outside the month. */
+                    other_movements: string;
+                    /** @description Matched on in-month movements against postings outside the month. */
+                    other_payments: string;
+                    payments: {
+                        amount: string;
+                        count: number;
+                        matched: string;
+                        partial_count: number;
+                        /** @description Eligible unmatched amount including the residual on partially matched rows. */
+                        remaining: string;
+                        /** @description Excluded statement amounts or cancelled cash postings. Excluded from remaining. */
+                        set_aside: string;
+                        set_aside_count: number;
+                        unmatched_count: number;
+                    };
+                    previous_movement_remaining: string;
+                    previous_payment_remaining: string;
+                    /** @description Active matches with both dates in the selected month through the cutoff. */
+                    within_month: string;
+                };
+                later_movements: number;
+                later_payments: number;
+            };
+        };
+        /**
+         * @example {
+         *       "object": "statement_export",
+         *       "period_export": "pex_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "period_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "bank_coverage_verified": false,
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "currency": "EUR",
+         *       "period": "2026-12",
+         *       "through": "2026-12-03",
+         *       "totals": {
+         *         "credit": {
+         *           "movements": {
+         *             "count": 0,
+         *             "amount": "0.00",
+         *             "matched": "0.00",
+         *             "remaining": "0.00",
+         *             "unmatched_count": 0,
+         *             "partial_count": 0,
+         *             "set_aside_count": 0,
+         *             "set_aside": "0.00"
+         *           },
+         *           "payments": {
+         *             "count": 0,
+         *             "amount": "0.00",
+         *             "matched": "0.00",
+         *             "remaining": "0.00",
+         *             "unmatched_count": 0,
+         *             "partial_count": 0,
+         *             "set_aside_count": 0,
+         *             "set_aside": "0.00"
+         *           },
+         *           "within_month": "0.00",
+         *           "other_payments": "0.00",
+         *           "other_movements": "0.00",
+         *           "previous_movement_remaining": "0.00",
+         *           "previous_payment_remaining": "0.00"
+         *         },
+         *         "debit": {
+         *           "movements": {
+         *             "count": 0,
+         *             "amount": "0.00",
+         *             "matched": "0.00",
+         *             "remaining": "0.00",
+         *             "unmatched_count": 0,
+         *             "partial_count": 0,
+         *             "set_aside_count": 0,
+         *             "set_aside": "0.00"
+         *           },
+         *           "payments": {
+         *             "count": 0,
+         *             "amount": "0.00",
+         *             "matched": "0.00",
+         *             "remaining": "0.00",
+         *             "unmatched_count": 0,
+         *             "partial_count": 0,
+         *             "set_aside_count": 0,
+         *             "set_aside": "0.00"
+         *           },
+         *           "within_month": "0.00",
+         *           "other_payments": "0.00",
+         *           "other_movements": "0.00",
+         *           "previous_movement_remaining": "0.00",
+         *           "previous_payment_remaining": "0.00"
+         *         },
+         *         "later_movements": 0,
+         *         "later_payments": 0
+         *       },
+         *       "id": "stx_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "created": "2026-12-03T08:02:00.000Z",
+         *       "bytes": 1369,
+         *       "sha256": "68ad912c2379a73534f92302f8dd7509721dc07275d6b9e86853bcc27e13608d",
+         *       "report": {
+         *         "object": "statement_report.v1",
+         *         "period_export": "pex_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "period_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *         "bank_coverage_verified": false,
+         *         "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "livemode": false,
+         *         "currency": "EUR",
+         *         "period": "2026-12",
+         *         "through": "2026-12-03",
+         *         "totals": {
+         *           "credit": {
+         *             "movements": {
+         *               "count": 0,
+         *               "amount": "0.00",
+         *               "matched": "0.00",
+         *               "remaining": "0.00",
+         *               "unmatched_count": 0,
+         *               "partial_count": 0,
+         *               "set_aside_count": 0,
+         *               "set_aside": "0.00"
+         *             },
+         *             "payments": {
+         *               "count": 0,
+         *               "amount": "0.00",
+         *               "matched": "0.00",
+         *               "remaining": "0.00",
+         *               "unmatched_count": 0,
+         *               "partial_count": 0,
+         *               "set_aside_count": 0,
+         *               "set_aside": "0.00"
+         *             },
+         *             "within_month": "0.00",
+         *             "other_payments": "0.00",
+         *             "other_movements": "0.00",
+         *             "previous_movement_remaining": "0.00",
+         *             "previous_payment_remaining": "0.00"
+         *           },
+         *           "debit": {
+         *             "movements": {
+         *               "count": 0,
+         *               "amount": "0.00",
+         *               "matched": "0.00",
+         *               "remaining": "0.00",
+         *               "unmatched_count": 0,
+         *               "partial_count": 0,
+         *               "set_aside_count": 0,
+         *               "set_aside": "0.00"
+         *             },
+         *             "payments": {
+         *               "count": 0,
+         *               "amount": "0.00",
+         *               "matched": "0.00",
+         *               "remaining": "0.00",
+         *               "unmatched_count": 0,
+         *               "partial_count": 0,
+         *               "set_aside_count": 0,
+         *               "set_aside": "0.00"
+         *             },
+         *             "within_month": "0.00",
+         *             "other_payments": "0.00",
+         *             "other_movements": "0.00",
+         *             "previous_movement_remaining": "0.00",
+         *             "previous_payment_remaining": "0.00"
+         *           },
+         *           "later_movements": 0,
+         *           "later_payments": 0
+         *         },
+         *         "basis": "cash_at_close_latest_matching",
+         *         "movements": [],
+         *         "payments": [],
+         *         "adjustments": []
+         *       }
+         *     }
+         */
+        StatementExportFile: {
+            /**
+             * @description Only imported entries are visible. Check statement completeness independently.
+             * @constant
+             */
+            bank_coverage_verified: false;
+            bytes: number;
+            company: string;
+            /** Format: date-time */
+            created: string;
+            /** @constant */
+            currency: "EUR";
+            id: string;
+            livemode: boolean;
+            /** @constant */
+            object: "statement_export";
+            period: string;
+            period_export: string;
+            period_sha256: string;
+            report: {
+                adjustments: components["schemas"]["StatementAdjustment"][];
+                /**
+                 * @description Only imported entries are visible. Check statement completeness independently.
+                 * @constant
+                 */
+                bank_coverage_verified: false;
+                /** @constant */
+                basis: "cash_at_close_latest_matching";
+                company: string;
+                /** @constant */
+                currency: "EUR";
+                livemode: boolean;
+                movements: components["schemas"]["StatementMovement"][];
+                /** @constant */
+                object: "statement_report.v1";
+                payments: {
+                    /**
+                     * @description Credit adds funds to the account. Debit removes funds.
+                     * @enum {string}
+                     */
+                    direction: "credit" | "debit";
+                    /** @description False on clerical corrections and the payments they cancel. A returned payment and its return have opposite directions. */
+                    eligible: boolean;
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    matched: string;
+                    payment: components["schemas"]["Payment"];
+                    previous_sha256: string | null;
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    remaining: string;
+                    /** @description SHA-256 of canonical JSON for the payment header, omitting object, review_sha256, data, has_more and next_cursor. */
+                    review_sha256: string;
+                    version: number;
+                }[];
+                period: string;
+                period_export: string;
+                period_sha256: string;
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                through: string;
+                totals: {
+                    credit: {
+                        movements: {
+                            amount: string;
+                            count: number;
+                            matched: string;
+                            partial_count: number;
+                            /** @description Eligible unmatched amount including the residual on partially matched rows. */
+                            remaining: string;
+                            /** @description Excluded statement amounts or cancelled cash postings. Excluded from remaining. */
+                            set_aside: string;
+                            set_aside_count: number;
+                            unmatched_count: number;
+                        };
+                        /** @description Matched on in-month postings against movements outside the month. */
+                        other_movements: string;
+                        /** @description Matched on in-month movements against postings outside the month. */
+                        other_payments: string;
+                        payments: {
+                            amount: string;
+                            count: number;
+                            matched: string;
+                            partial_count: number;
+                            /** @description Eligible unmatched amount including the residual on partially matched rows. */
+                            remaining: string;
+                            /** @description Excluded statement amounts or cancelled cash postings. Excluded from remaining. */
+                            set_aside: string;
+                            set_aside_count: number;
+                            unmatched_count: number;
+                        };
+                        previous_movement_remaining: string;
+                        previous_payment_remaining: string;
+                        /** @description Active matches with both dates in the selected month through the cutoff. */
+                        within_month: string;
+                    };
+                    debit: {
+                        movements: {
+                            amount: string;
+                            count: number;
+                            matched: string;
+                            partial_count: number;
+                            /** @description Eligible unmatched amount including the residual on partially matched rows. */
+                            remaining: string;
+                            /** @description Excluded statement amounts or cancelled cash postings. Excluded from remaining. */
+                            set_aside: string;
+                            set_aside_count: number;
+                            unmatched_count: number;
+                        };
+                        /** @description Matched on in-month postings against movements outside the month. */
+                        other_movements: string;
+                        /** @description Matched on in-month movements against postings outside the month. */
+                        other_payments: string;
+                        payments: {
+                            amount: string;
+                            count: number;
+                            matched: string;
+                            partial_count: number;
+                            /** @description Eligible unmatched amount including the residual on partially matched rows. */
+                            remaining: string;
+                            /** @description Excluded statement amounts or cancelled cash postings. Excluded from remaining. */
+                            set_aside: string;
+                            set_aside_count: number;
+                            unmatched_count: number;
+                        };
+                        previous_movement_remaining: string;
+                        previous_payment_remaining: string;
+                        /** @description Active matches with both dates in the selected month through the cutoff. */
+                        within_month: string;
+                    };
+                    later_movements: number;
+                    later_payments: number;
+                };
+            };
+            /** @description SHA-256 of report as canonical UTF-8 JSON with recursively sorted keys and no whitespace. */
+            sha256: string;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            through: string;
+            totals: {
+                credit: {
+                    movements: {
+                        amount: string;
+                        count: number;
+                        matched: string;
+                        partial_count: number;
+                        /** @description Eligible unmatched amount including the residual on partially matched rows. */
+                        remaining: string;
+                        /** @description Excluded statement amounts or cancelled cash postings. Excluded from remaining. */
+                        set_aside: string;
+                        set_aside_count: number;
+                        unmatched_count: number;
+                    };
+                    /** @description Matched on in-month postings against movements outside the month. */
+                    other_movements: string;
+                    /** @description Matched on in-month movements against postings outside the month. */
+                    other_payments: string;
+                    payments: {
+                        amount: string;
+                        count: number;
+                        matched: string;
+                        partial_count: number;
+                        /** @description Eligible unmatched amount including the residual on partially matched rows. */
+                        remaining: string;
+                        /** @description Excluded statement amounts or cancelled cash postings. Excluded from remaining. */
+                        set_aside: string;
+                        set_aside_count: number;
+                        unmatched_count: number;
+                    };
+                    previous_movement_remaining: string;
+                    previous_payment_remaining: string;
+                    /** @description Active matches with both dates in the selected month through the cutoff. */
+                    within_month: string;
+                };
+                debit: {
+                    movements: {
+                        amount: string;
+                        count: number;
+                        matched: string;
+                        partial_count: number;
+                        /** @description Eligible unmatched amount including the residual on partially matched rows. */
+                        remaining: string;
+                        /** @description Excluded statement amounts or cancelled cash postings. Excluded from remaining. */
+                        set_aside: string;
+                        set_aside_count: number;
+                        unmatched_count: number;
+                    };
+                    /** @description Matched on in-month postings against movements outside the month. */
+                    other_movements: string;
+                    /** @description Matched on in-month movements against postings outside the month. */
+                    other_payments: string;
+                    payments: {
+                        amount: string;
+                        count: number;
+                        matched: string;
+                        partial_count: number;
+                        /** @description Eligible unmatched amount including the residual on partially matched rows. */
+                        remaining: string;
+                        /** @description Excluded statement amounts or cancelled cash postings. Excluded from remaining. */
+                        set_aside: string;
+                        set_aside_count: number;
+                        unmatched_count: number;
+                    };
+                    previous_movement_remaining: string;
+                    previous_payment_remaining: string;
+                    /** @description Active matches with both dates in the selected month through the cutoff. */
+                    within_month: string;
+                };
+                later_movements: number;
+                later_payments: number;
+            };
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "has_more": false,
+         *       "next_cursor": null,
+         *       "data": [
+         *         {
+         *           "object": "statement_export",
+         *           "period_export": "pex_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "period_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *           "bank_coverage_verified": false,
+         *           "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "livemode": false,
+         *           "currency": "EUR",
+         *           "period": "2026-12",
+         *           "through": "2026-12-03",
+         *           "totals": {
+         *             "credit": {
+         *               "movements": {
+         *                 "count": 0,
+         *                 "amount": "0.00",
+         *                 "matched": "0.00",
+         *                 "remaining": "0.00",
+         *                 "unmatched_count": 0,
+         *                 "partial_count": 0,
+         *                 "set_aside_count": 0,
+         *                 "set_aside": "0.00"
+         *               },
+         *               "payments": {
+         *                 "count": 0,
+         *                 "amount": "0.00",
+         *                 "matched": "0.00",
+         *                 "remaining": "0.00",
+         *                 "unmatched_count": 0,
+         *                 "partial_count": 0,
+         *                 "set_aside_count": 0,
+         *                 "set_aside": "0.00"
+         *               },
+         *               "within_month": "0.00",
+         *               "other_payments": "0.00",
+         *               "other_movements": "0.00",
+         *               "previous_movement_remaining": "0.00",
+         *               "previous_payment_remaining": "0.00"
+         *             },
+         *             "debit": {
+         *               "movements": {
+         *                 "count": 0,
+         *                 "amount": "0.00",
+         *                 "matched": "0.00",
+         *                 "remaining": "0.00",
+         *                 "unmatched_count": 0,
+         *                 "partial_count": 0,
+         *                 "set_aside_count": 0,
+         *                 "set_aside": "0.00"
+         *               },
+         *               "payments": {
+         *                 "count": 0,
+         *                 "amount": "0.00",
+         *                 "matched": "0.00",
+         *                 "remaining": "0.00",
+         *                 "unmatched_count": 0,
+         *                 "partial_count": 0,
+         *                 "set_aside_count": 0,
+         *                 "set_aside": "0.00"
+         *               },
+         *               "within_month": "0.00",
+         *               "other_payments": "0.00",
+         *               "other_movements": "0.00",
+         *               "previous_movement_remaining": "0.00",
+         *               "previous_payment_remaining": "0.00"
+         *             },
+         *             "later_movements": 0,
+         *             "later_payments": 0
+         *           },
+         *           "id": "stx_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "created": "2026-12-03T08:02:00.000Z",
+         *           "bytes": 1369,
+         *           "sha256": "68ad912c2379a73534f92302f8dd7509721dc07275d6b9e86853bcc27e13608d"
+         *         }
+         *       ]
+         *     }
+         */
+        StatementExportList: {
+            data: components["schemas"]["StatementExport"][];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
+         * @example {
+         *       "period_export": "pex_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "period_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+         *     }
+         */
+        StatementExportRequest: {
+            period_export: string;
+            period_sha256: string;
+        };
+        /**
+         * @example {
          *       "object": "statement_movement",
          *       "account": "main",
          *       "reference_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -21761,6 +22449,159 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listStatementExports: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+                period_export?: string;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Statement reports. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementExportList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createStatementExport: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatementExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Identical report already saved. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementExport"];
+                };
+            };
+            /** @description Frozen matching report. */
+            201: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementExport"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveStatementExport: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Verified report and summary. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementExportFile"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

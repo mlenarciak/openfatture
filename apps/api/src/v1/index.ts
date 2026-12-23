@@ -35,6 +35,7 @@ import { invoiceRoutes } from './invoices.js';
 import { invoicePdfRoutes } from './invoice-pdf.js';
 import { codeListSchema, json, meSchema, problemResponses, rulePackList, rulePackListSchema, sandbox, sandboxSchema } from './schemas.js';
 import { communicationRoutes } from './communications.js';
+import { statementExportRoutes } from './statement-export.js';
 import { statementRoutes } from './statements.js';
 import { collectionsRoutes } from './collections.js';
 import { installationRoutes } from './installations.js';
@@ -431,6 +432,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   historyRoutes(app, invoices);
   historicalCreditRoutes(app, { ...invoices, archive: options.fiscalArchive });
   periodRoutes(app, invoices);
+  statementExportRoutes(app, invoices);
   preservationRoutes(app, { ...invoices, archive: options.fiscalArchive });
   const readers = invoiceRoutes(app, invoices);
   communicationRoutes(app, { ...invoices, fiscalArchive: options.fiscalArchive }, async request => {

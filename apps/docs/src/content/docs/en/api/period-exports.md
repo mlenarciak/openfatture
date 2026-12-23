@@ -8,6 +8,8 @@ In **Open items → Monthly reports**, choose a month and select **Prepare repor
 
 The month stays open. After a late delivery, approval or correction, prepare another report. Identical content returns the same saved version. A different view gets a new ID and digest. An invoice or supplier link shows the current source, which can differ from a saved report.
 
+To review payment matches, prepare a [separate reconciliation file](/docs/en/api/statement-exports/) against the saved ID and digest. Statement access is an additional permission.
+
 ## What counts
 
 - Periods use Europe/Rome. The cutoff is the last day of the selected month or today, whichever comes first. The report uses what is known at export time. An approval today for an invoice dated last month can change a new report for last month. Keep both versions.

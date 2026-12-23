@@ -56,8 +56,9 @@ export const paymentFilter = listQuerySchema.extend({
   direction: direction.optional(), period: period.optional(), document: itemId.optional(), side: side.optional(),
   state: z.enum(['available', 'unmatched', 'partial', 'matched', 'cancelled', 'all']).default('available'),
 });
+export const paymentHeader = z.object(paymentFields);
 export const paymentReconciliationList = z.object({
-  object: z.literal('list'), has_more: z.boolean(), next_cursor: z.string().nullable(), data: z.array(z.object(paymentFields)),
+  object: z.literal('list'), has_more: z.boolean(), next_cursor: z.string().nullable(), data: z.array(paymentHeader),
 }).meta({ id: 'PaymentReconciliationList', examples: [
   { object: 'list', has_more: false, next_cursor: null, data: [{ ...pay, review_sha256: request.payment_review_sha256 }] },
 ] });

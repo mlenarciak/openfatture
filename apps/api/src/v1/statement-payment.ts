@@ -30,6 +30,17 @@ export function paymentFacts(row: Payment, opposite?: Payment) {
   return { direction: inbound ? 'credit' as const : 'debit' as const, eligible: !reversal || reversal.reason === 'returned' };
 }
 
+export function cashReview(row: Payment, opposite: Payment | undefined, head: ReturnType<typeof cashHead>): PaymentReview {
+  const facts = paymentFacts(row, opposite);
+  const matched = cents(head.matched);
+  if (matched < 0n || matched > cents(row.amount) || (!facts.eligible && matched !== 0n)) throw damaged();
+  const fields = {
+    payment: row.action === 'record' && opposite ? { ...row, reversed_by: opposite.id } : row,
+    ...facts, ...head, remaining: eur(cents(row.amount) - matched),
+  };
+  return { ...fields, review_sha256: sha256(canonical(fields)) };
+}
+
 export async function inspectCash({ repository: repo }: Storage, scope: TenantScope, id: string, listed?: Item) {
   const raw = listed ?? await repo.entity(scope, 'PAY', id);
   if (!raw) throw notFound();
@@ -50,14 +61,7 @@ export async function inspectCash({ repository: repo }: Storage, scope: TenantSc
     if (opposite.id !== peer) throw damaged();
   }
   const head = cashHead(scope, id, stored);
-  const facts = paymentFacts(row, opposite);
-  const matched = cents(head.matched);
-  if (matched < 0n || matched > cents(row.amount) || (!facts.eligible && matched !== 0n)) throw damaged();
-  const fields = {
-    payment: row.action === 'record' && reversedBy ? { ...row, reversed_by: reversedBy } : row,
-    ...facts, ...head, remaining: eur(cents(row.amount) - matched),
-  };
-  const data: PaymentReview = { ...fields, review_sha256: sha256(canonical(fields)) };
+  const data = cashReview(row, opposite, head);
   function fence(unit: UnitOfWork) {
     unit.check(keys.entity(scope, 'PAY', id), when.and(when.eq('version', row.version), when.eq('document', row.document),
       when.eq('amount', row.amount)), 'payment');
