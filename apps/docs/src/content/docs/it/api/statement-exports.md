@@ -35,6 +35,18 @@ Un’uscita di dicembre di 40,50 € abbinata per 10 € a un pagamento di dicem
 - Il file include le righe fino a `through` e quelle successive collegate da abbinamenti, annullamenti o storni, anche indiretti. `later_movements` e `later_payments` contano le righe successive che servono per ricostruire gli storici. Restano fuori quelle successive prive di collegamenti.
 - Ogni decisione riporta versioni, autore e impronte. L’abbinamento e il suo annullamento fanno avanzare entrambi gli storici. Controlla entrambe le versioni prima di leggere i residui attuali.
 
+## Verifica i due file senza rete
+
+Scarica [statement-close.mjs](/docs/examples/statement-close.mjs), [statement-close.mts](/docs/examples/statement-close.mts) e [period-close.mjs](/docs/examples/period-close.mjs) in una cartella privata. Mantieni entrambi i file statement-close con le due estensioni diverse. Usa Node.js 22.24 o successivo. Non servono pacchetti, connessione o chiavi API.
+
+Salva le due risposte complete in `monthly.json` e `statement.json`. Imposta `MONTHLY_SHA256` e `STATEMENT_SHA256` con le due impronte conservate a parte alla preparazione. Esegui il comando nella cartella.
+
+```sh
+node --experimental-strip-types statement-close.mjs monthly.json "$MONTHLY_SHA256" statement.json "$STATEMENT_SHA256"
+```
+
+Lo script controlla i calcoli mensili, il collegamento tra i file, i saldi storici e la presenza di ogni abbinamento e annullamento in entrambi gli storici. Stampa totali aggregati senza riferimenti a clienti o pagamenti. Il codice di uscita `0` conferma questi controlli. Il codice `1` indica che la verifica è fallita e `2` segnala argomenti incompleti o non validi. In caso di errore recupera una copia di fiducia. Ricalcolando l’impronta da un file dubbio perderesti il confronto indipendente.
+
 ## Recupera un’esportazione interrotta
 
 Se cambiano i pagamenti con data entro `through` o l’impronta mensile è diversa, ricevi `409 period_changed`. L’API rifiuta anche un registro che cambia tra due letture coerenti. Verifica il file originale, aggiorna i dati e prepara un nuovo prospetto se sono cambiati i pagamenti. Gli altri importi mensili restano quelli del prospetto selezionato.
