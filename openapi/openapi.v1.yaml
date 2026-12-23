@@ -1256,6 +1256,11 @@ components:
                             - collections:write
                             - communications:read
                             - communications:write
+                      access_expires_at:
+                        description: End of this direct grant, in UTC. Inherited access is independent.
+                        type: string
+                        format: date-time
+                        pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
                     required:
                       - id
                       - account
@@ -14399,6 +14404,11 @@ components:
               - collections:write
               - communications:read
               - communications:write
+        access_expires_at:
+          description: This direct grant ends at the indicated UTC instant. A lapsed membership remains visible to managers.
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
         email:
           type: string
           format: email
@@ -14481,6 +14491,11 @@ components:
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
         expires_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        access_expires_at:
+          description: This direct grant ends at the indicated UTC instant. A lapsed membership remains visible to managers.
           type: string
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -14649,6 +14664,14 @@ components:
                           - approver
                           - accountant
                           - viewer
+                      access_expires_at:
+                        type: string
+                        format: date-time
+                        pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                      previous_access_expires_at:
+                        type: string
+                        format: date-time
+                        pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
                       kind:
                         type: string
                         enum:
@@ -21754,6 +21777,11 @@ components:
     InviteMemberRequest:
       type: object
       properties:
+        access_expires_at:
+          description: Future end of employee, approver, viewer or accountant access. Include a timezone. Omit for no expiry.
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
         email:
           type: string
         role:
@@ -21845,6 +21873,13 @@ components:
               - collections:write
               - communications:read
               - communications:write
+        access_expires_at:
+          description: Preserve by omission, renew with a future timestamp or explicitly remove with null. Changing this field requires a single quoted version in If-Match.
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+            - type: "null"
       required:
         - role
       additionalProperties: false
@@ -22864,7 +22899,7 @@ paths:
       summary: List company members
       tags:
         - Team
-      description: Owners, admins and management keys with members:read see direct members, their effective grants and inherited account roles. Inherited access cannot be removed here. Email is present for members who joined by invitation.
+      description: Owners, admins and management keys with members:read see all direct grants, including expired ones, and independent inherited account roles. A grant is inactive at or after access_expires_at. Inherited access cannot be removed here. Email is present for members who joined by invitation.
       parameters:
         - schema:
             default: 25
@@ -22939,7 +22974,7 @@ paths:
       summary: Change a member’s access
       tags:
         - Team
-      description: Replace the role and grants together. Management keys with members:write must cover both the old and new permissions. Only owners can grant or edit owner and admin roles. Nobody can edit themselves or a person with inherited account access here. Only member accepts scopes. Omitting them gives a member draft access. Send the quoted version in If-Match to reject stale edits.
+      description: Replace the role and grants together. Management keys with members:write must cover both the old and new permissions. Only owners can grant or edit owner and admin roles. Nobody can edit themselves or a person with inherited account access here. Only member accepts scopes. Omitting them gives a member draft access. An omitted access_expires_at preserves the existing deadline. To renew an expired grant supply a new deadline. To remove it pass null. Both require the single current quoted version in If-Match. Owner and admin must have no deadline.
       requestBody:
         required: true
         content:
@@ -23146,7 +23181,7 @@ paths:
       summary: Invite a person by email
       tags:
         - Team
-      description: One pending invitation per address per company for seven days. Management keys need members:invite and may grant only members, viewers and accountants within their delegation ceiling. The daily limit is 20 per company (UTC). Only owners may invite admins. Invite a future co-owner to a lower role and promote them after acceptance. A member without explicit grants can read company, customers and products and write drafts. No signup code is included. Check delivery before notifying the recipient again.
+      description: One pending invitation per address per company until the earlier of seven days or access_expires_at, rounded down to the second. The access deadline applies to both modes and remains in force after joining. Admin access cannot expire. Management keys need members:invite and may grant only members, viewers and accountants within their delegation ceiling. The daily limit is 20 per company (UTC). Only owners may invite admins. Invite a future co-owner to a lower role and promote them after acceptance. A member without explicit grants can read company, customers and products and write drafts. No signup code is included. Check delivery before notifying the recipient again.
       requestBody:
         required: true
         content:

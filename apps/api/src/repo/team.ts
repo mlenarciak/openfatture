@@ -23,14 +23,21 @@ export const invitationAddress = z.string().trim().toLowerCase().pipe(z.email().
 export const invitationSchema = z.strictObject({
   object: z.literal('invitation'), id: joinId, company: z.string().regex(COMPANY_ID),
   email: z.email().max(254), role: z.enum(COMPANY_ROLES).exclude(['owner']), scopes: employeeScopes.optional(),
-  created: z.iso.datetime(), expires_at: z.iso.datetime(), grantor: grantorSchema,
-}).refine(record => (record.role === 'member') === !!record.scopes);
+  created: z.iso.datetime(), expires_at: z.iso.datetime(), access_expires_at: z.iso.datetime().optional(), grantor: grantorSchema,
+}).refine(record => (record.role === 'member') === !!record.scopes)
+  .refine(record => !record.access_expires_at || (record.role !== 'admin' && Date.parse(record.expires_at) <= Date.parse(record.access_expires_at)));
 export type Invitation = z.output<typeof invitationSchema>;
 export const grantFields = { role: z.enum(COMPANY_ROLES), scopes: employeeScopes.optional() };
-type Grant = Pick<CompanyMember, 'role' | 'scopes'>;
+type Grant = Pick<CompanyMember, 'role' | 'scopes' | 'access_expires_at'>;
+/** Invitations have a storage TTL in seconds. Accepted memberships are retained even after expiry. */
+export function invitationLifetime(created: number, accessExpiresAt?: string) {
+  const full = ttlFor('invitation', created);
+  return accessExpiresAt ? { ttl: Math.min(full.ttl, epochSeconds(Date.parse(accessExpiresAt))) } : full;
+}
 export function normalizeGrant<T extends Grant>(grant: T) {
   if (grant.role !== 'member' && grant.scopes) throw new InvalidKeyError('Only a member has custom permissions');
-  return { role: grant.role, ...(grant.role === 'member' ? { scopes: employeeScopes.parse(grant.scopes ?? DRAFT_SCOPES) } : {}) };
+  if (grant.access_expires_at && (grant.role === 'admin' || grant.role === 'owner')) throw new InvalidKeyError('Manager roles cannot be temporary');
+  return { role: grant.role, ...(grant.access_expires_at ? { access_expires_at: grant.access_expires_at } : {}), ...(grant.role === 'member' ? { scopes: employeeScopes.parse(grant.scopes ?? DRAFT_SCOPES) } : {}) };
 }
 
 const mailboxKey = (email: string) => 'INBOX#' + createHash('sha256').update(invitationAddress.parse(email)).digest('hex');
@@ -51,7 +58,7 @@ export const accessEvent = z.object({
     'api_key.created', 'api_key.rolled', 'api_key.revoked']),
   actor: z.union([z.object({ type: z.literal('user'), subject }), z.object({ type: z.literal('api_key'), key: subject })]),
   data: z.object({ object: z.object({ company: z.string().regex(COMPANY_ID), id: subject, role: z.enum(COMPANY_ROLES).optional(),
-    previous_role: z.enum(COMPANY_ROLES).optional(), kind: z.enum(['operational', 'management']).optional(), scopes: employeeScopes.optional() }) }),
+    previous_role: z.enum(COMPANY_ROLES).optional(), access_expires_at: z.iso.datetime().optional(), previous_access_expires_at: z.iso.datetime().optional(), kind: z.enum(['operational', 'management']).optional(), scopes: employeeScopes.optional() }) }),
 });
 export const accessEventList = (scope: TenantScope, page: Pick<ListRequest, 'limit' | 'cursor'>): ListRequest => ({
   binding: { list: 'access_events', scope, filters: {} }, query: { pk: partition(scope), sk: { prefix: 'EVT#' }, order: 'desc' },
@@ -152,22 +159,24 @@ export function teamMutation(scope: TenantScope, actor: Actor, command: TeamComm
     const before = companyMemberSchema.parse(command.member);
     if (actor.type === 'user' && actor.subject === before.subject) invalid('Self-modification is forbidden');
     const grant = command.grant ? normalizeGrant(command.grant) : null;
+    const previous = { previous_role: before.role, ...(before.access_expires_at ? { previous_access_expires_at: before.access_expires_at } : {}) };
     authorize(command.grantor, grant ? [before, grant] : [before], 'members:write');
     add('inherited', { check: keys.accountMember(scope, before.subject), when: when.itemAbsent });
     const onMember = when.and(roleCondition(before.role, before.subject), when.eq('created', before.created),
+      before.access_expires_at ? when.eq('access_expires_at', before.access_expires_at) : when.notExists('access_expires_at'),
       before.version === undefined ? when.notExists('version') : when.eq('version', before.version));
     const onMirror = when.and(when.eq('account', scope.account), when.eq('company', scope.company), when.eq('role', before.role));
     if (!grant) {
       add('member', { delete: keys.companyMember(scope, before.subject), when: onMember });
       add('mirror', { delete: keys.membership(before.subject, scope), when: onMirror });
-      return result('member.removed', before.subject, { previous_role: before.role });
+      return result('member.removed', before.subject, previous);
     }
     const [member, mirror] = membershipItems(scope, before.subject, grant.role, before.created);
     const next = companyMemberSchema.parse({ object: 'company_member', subject: before.subject, created: before.created,
       ...(before.email ? { email: before.email } : {}), ...grant, version: (before.version ?? 1) + 1 });
     add('member', { put: { ...member, ...next }, when: onMember });
     add('mirror', { put: mirror, when: onMirror });
-    return result('member.updated', before.subject, { previous_role: before.role, ...grant });
+    return result('member.updated', before.subject, { ...previous, ...grant });
   }
 
   const invite = invitationSchema.parse(command.invitation);
@@ -175,7 +184,8 @@ export function teamMutation(scope: TenantScope, actor: Actor, command: TeamComm
   const { id, email, role, grantor } = invite;
   // Bind the immutable grant to the ID pointer. Even a stale or altered command cannot accept a
   // different set of permissions under an otherwise valid invitation.
-  const grantHash = createHash('sha256').update(JSON.stringify([id, role, invite.scopes, grantor, invite.expires_at])).digest('hex');
+  const grantHash = createHash('sha256').update(JSON.stringify([id, role, invite.scopes, grantor, invite.expires_at,
+    ...(invite.access_expires_at ? [invite.access_expires_at] : [])])).digest('hex');
   const primary = keys.invitation(scope, email);
   const pointer = companyPointer(scope, id);
   const inbox = inboxPointer(email, id);
@@ -183,12 +193,12 @@ export function teamMutation(scope: TenantScope, actor: Actor, command: TeamComm
   if (command.kind === 'invite') {
     authorize(grantor, [invite], 'members:invite');
     const created = Date.parse(invite.created);
-    const ttl = ttlFor('invitation', created);
+    const ttl = invitationLifetime(created, invite.access_expires_at);
     if (Math.abs(now - created) > 60_000 || ttl.ttl * 1000 !== Date.parse(invite.expires_at)) invalid('Invalid invitation lifetime');
     const day = invite.created.slice(0, 10);
     add('quota', {
       update: { pk: primary.pk, sk: 'INVITES_DAY#' + day },
-      changes: { add: { total: 1 }, set: { tenant, ...ttl } },
+      changes: { add: { total: 1 }, set: { tenant, ...ttlFor('invitation', created) } },
       when: when.or(when.itemAbsent, when.lt('total', 20)),
     });
     add('pending', { put: { ...primary, ...invite, tenant, ...ttl }, when: absentOrExpired(now) });

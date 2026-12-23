@@ -78,9 +78,18 @@ For the dashboard steps, see [Your team and Studio](/docs/en/guides/team-e-studi
 
 The employee can edit drafts. Grant `invoices:issue` separately for numbering, reopening, voiding and releasing the first live XML. Submission needs `invoices:send`. A send-only integration can submit an existing finalized invoice by ID without reading the full invoice.
 
-The person has seven days to sign in, check [their inbox](/docs/en/api/operations/list-my-invitations/) and [accept](/docs/en/api/operations/accept-invitation/) with the invited, verified email. They still need a separate pilot code to register a new login. The 20-invitation daily limit resets at midnight UTC. If notification delivery is unavailable, the invitation is already in the app.
+The person has up to seven days to sign in, check [their inbox](/docs/en/api/operations/list-my-invitations/) and [accept](/docs/en/api/operations/accept-invitation/) with the invited, verified email. They still need a separate pilot code to register a new login. The 20-invitation daily limit resets at midnight UTC. If notification delivery is unavailable, the invitation is already in the app.
 
 Review [members](/docs/en/api/operations/list-members/) and the separate `account_access` list before making a change. Only owners can grant or edit admin and owner roles. To add a co-owner, invite them in a lower role and [promote the existing member](/docs/en/api/operations/update-member/) after acceptance. A removal applies to that company only.
+
+### Temporary company access
+
+For a fixed assignment add `"access_expires_at": "2030-07-01T00:00:00+02:00"` to the invitation. Use a future date with its UTC offset. The API returns UTC. This example ends access at the start of 1 July in Rome. Omission gives ongoing access. You can set a deadline on a `member`, `accountant`, `viewer` or `approver`. Owners and admins require ongoing access.
+
+- `expires_at` is the last boundary for joining. It is the earlier of seven days or the access deadline, rounded down to the second. Accept before that instant. An old invitation cannot be used after replacement.
+- `access_expires_at` is the end of the direct grant in both modes. At that instant it stops authorizing requests and disappears from `GET /v1/me`. A manager can still see the expired row and its version in `GET /v1/companies/{company}/members`. Inherited access, other companies, credentials and queued deliveries have their own rules.
+- Read the current role, complete scopes and version. For version 3, send `If-Match: "3"` and the full role and scopes with `PATCH /v1/companies/{company}/members/{subject}`. Supply a future deadline to renew or `null` to make access ongoing. A wildcard or missing version for either operation yields `412`. Omitting the field preserves the current deadline. An expired grant requires explicit renewal or removal. Remove the old membership before issuing a fresh invitation to the same person.
+- Clear cached company data when the deadline arrives. Reload the company list and drop pending edits if access changed. Acceptance, changes and removal enter the access log. The clock reaching the deadline does not generate another event.
 
 ## Follow a list
 

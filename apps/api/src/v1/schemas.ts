@@ -144,6 +144,7 @@ export const meSchema = z.object({
     companies: z.array(z.object({
       id: z.string().regex(COMPANY_ID).describe('Send it as `OpenFatture-Company`.'), account: z.string().regex(ACCOUNT_ID), display_name: z.string(), sandbox_only: z.boolean(),
       live_status: z.enum(['inactive', 'pending_provider', 'active', 'suspended']), role: z.enum(COMPANY_ROLES), scopes: employeeScopes.optional(),
+      access_expires_at: z.iso.datetime().optional().describe('End of this direct grant, in UTC. Inherited access is independent.'),
     })).describe('Direct memberships and inherited account access, with the effective role in each company. Member scopes narrow that role.'),
   }).nullable().describe('For a session, the user\'s memberships; null for API keys.'),
 }).meta({

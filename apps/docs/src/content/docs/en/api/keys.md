@@ -155,7 +155,7 @@ The same management key can call `POST /v1/api_keys` with an operational body su
 | `keys:rotate` | Rotate only this management key’s own children |
 | `keys:revoke` | Revoke **any operational key of this company**, including a key another service created |
 
-A management grant can cover scoped employees. Viewer and accountant roles require all four read grants. Admins, owners, approvers, legacy unscoped employees and inherited account roles are protected. Invitations expire in seven days and need the recipient’s verified mailbox. A separate pilot signup code may be required. See [people and roles](/docs/en/api/requests/).
+A management grant can cover scoped employees. Viewer and accountant roles require all four read grants. Admins, owners, approvers, legacy unscoped employees and inherited account roles are protected. Invitations last up to seven days and need the recipient’s verified mailbox. The optional `access_expires_at` can shorten this window. Acceptance creates an independent human grant that survives key rotation and revocation. Set its deadline before inviting. A separate pilot signup code may be required. See [people and roles](/docs/en/api/requests/).
 
 ## Rotate or offboard
 

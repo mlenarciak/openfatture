@@ -184,7 +184,15 @@ export class Repository {
     return (await this.companyMember(scope, subject))?.role;
   }
 
+  /** Effective authority always comes from the direct row. Expiry is independent of DynamoDB cleanup. */
   async companyMember(scope: TenantScope, subject: string) {
+    const member = await this.storedCompanyMember(scope, subject);
+    if (member?.access_expires_at && Date.parse(member.access_expires_at) <= (this.#options.clock ?? Date.now)()) return undefined;
+    return member;
+  }
+
+  /** Team administration can still renew or remove a lapsed grant. Never use this for authentication. */
+  async storedCompanyMember(scope: TenantScope, subject: string) {
     const item = await this.read(scope, keys.companyMember(scope, subject));
     const member = item && entityOf(companyMemberSchema, item);
     return member?.subject === subject ? member : undefined;
