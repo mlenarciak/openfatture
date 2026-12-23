@@ -18,10 +18,11 @@ import { checkProductionTls } from '../apps/api/src/sdi/transport.js';
 import { PROTECTED_RESOURCES } from '../infra/src/protected.js';
 import { askTerminal } from './deploy-prod.js';
 import { awsCli, awsReader } from './deploy/aws.js';
-import { custody, production, receiverHealth, recoveryTargets, REGION, workerHealth, type Profile } from './sdi-production/channel.js';
+import { custody, production, receiverHealth, incomingTargets, recoveryTargets, REGION, workerHealth, type Profile } from './sdi-production/channel.js';
 import { checkedIdentity, ensure, initializeEmptySecret, OperatorError, privateText } from './sdi-production/identity.js';
 import { checkTarget, readChecklist, readReference, writeChecklist } from './sdi-production/personal.js';
 import { inspectHeld } from './sdi-production/held.js';
+import { incomingInbox, incomingReview, recoverIncoming } from './sdi-production/incoming.js';
 import { receiptReview, recoverReceipt } from './sdi-production/recovery.js';
 
 const help = [
@@ -30,6 +31,9 @@ const help = [
   'npm run sdi:production -- bootstrap --certificate /path/client.pem --private-key /path/client.key',
   'npm run sdi:production -- verify',
   'npm run sdi:production -- held --day YYYY-MM-DD  (read-only, UTC)',
+  'npm run sdi:production -- incoming --day YYYY-MM-DD  (read-only, UTC)',
+  'npm run sdi:production -- preview-incoming --review /secure/incoming.json',
+  'npm run sdi:production -- recover-incoming --review /secure/incoming.json --confirm <preview-digest>',
   'npm run sdi:production -- preview-receipt --review /secure/receipt.json',
   'npm run sdi:production -- recover-receipt --review /secure/receipt.json --confirm <preview-digest>',
   'npm run sdi:production -- company --account acct_… --company cmp_…',
@@ -39,7 +43,7 @@ const help = [
   'npm run sdi:production -- prepare-personal --reference /secure/reference.json --out /secure/checklist.json',
   'npm run sdi:production -- check-personal --checklist /secure/checklist.json',
   'npm run sdi:production -- binding --review /path/review.json',
-  'AWS writes require recover-receipt, bootstrap, review-vat, expire-reviews or binding. Only binding changes the SdI mandate. See infra/SDI-PRODUCTION.md.',
+  'AWS writes require recover-incoming, recover-receipt, bootstrap, review-vat, expire-reviews or binding. Only binding changes the SdI mandate. See infra/SDI-PRODUCTION.md.',
 ].join('\n');
 
 export const bindingReview = z.strictObject({
@@ -60,6 +64,7 @@ export function argumentsFor(argv: string[]) {
   if (values.help) return { command: 'help' as const, values };
   const command = positionals[0] ?? 'status';
   const required = new Map([
+    ['incoming', ['day']], ['preview-incoming', ['review']], ['recover-incoming', ['review', 'confirm']],
     ['preview-receipt', ['review']], ['recover-receipt', ['review', 'confirm']],
     ['status', []], ['verify', []], ['held', ['day']], ['company', ['account', 'company']], ['binding', ['review']],
     ['list-reviews', ['out']], ['review-vat', ['reference', 'out']], ['expire-reviews', []],
@@ -67,7 +72,7 @@ export function argumentsFor(argv: string[]) {
     ['bootstrap', ['certificate', 'private-key']], ['tls-local', ['certificate', 'private-key']],
   ]).get(command);
   ensure(positionals.length <= 1 && required && required.length === Object.keys(values).length && required.every(key => Object.hasOwn(values, key)), help);
-  if (command === 'recover-receipt') ensure(/^[a-f0-9]{64}$/.test(values.confirm!), 'Expected the exact preview digest');
+  if (command === 'recover-receipt' || command === 'recover-incoming') ensure(/^[a-f0-9]{64}$/.test(values.confirm!), 'Expected the exact preview digest');
   return { command, values };
 }
 
@@ -119,6 +124,8 @@ async function main(args: string[]) {
     ensure(result.deadLetters === 0, 'Inspect pending production dead letters before redrive');
     return;
   }
+  const incoming = command === 'preview-incoming' || command === 'recover-incoming'
+    ? incomingReview.parse(JSON.parse(privateText(values.review!))) : undefined;
   const recovery = command === 'preview-receipt' || command === 'recover-receipt'
     ? receiptReview.parse(JSON.parse(privateText(values.review!))) : undefined;
   const review = command === 'binding' ? bindingReview.parse(JSON.parse(privateText(values.review!))) : undefined;
@@ -126,7 +133,7 @@ async function main(args: string[]) {
   const reference = command === 'prepare-personal' ? readReference(values.reference!) : checklist?.reference;
   const target = reference ?? review ?? recovery ?? values;
   const documentCommand = ['list-reviews', 'review-vat', 'expire-reviews'].includes(command);
-  const scope = documentCommand ? undefined : tenantScope({ account: target.account!, company: target.company!, mode: 'live' });
+  const scope = documentCommand || incoming || command === 'incoming' ? undefined : tenantScope({ account: target.account!, company: target.company!, mode: 'live' });
   const logical = PROTECTED_RESOURCES.find(r => r.id === 'Ledger')!.deployedLogicalId!;
   const table = awsReader(run).physicalId('Openfatture-prod-Data', logical);
   ensure(/^Openfatture-prod-Data-Ledger[A-Za-z0-9_-]+$/.test(table), 'Unexpected Ledger resource');
@@ -134,6 +141,17 @@ async function main(args: string[]) {
   const kv = new DynamoKV({ client, table });
   const repo = new Repository(kv);
   try {
+    if (incoming || command === 'incoming') {
+      ensure(status.receiver && status.receipts, 'Production receipt processing is unavailable');
+      const target = incomingTargets(run, profile, ingress, app, table);
+      const s3 = new S3Client(sdk);
+      const sqs = command === 'recover-incoming' ? new SQSClient(sdk) : undefined;
+      try {
+        const result = incoming ? await recoverIncoming(profile, target, incoming, { s3, kv, repo, ...(sqs ? { sqs } : {}) }, values.confirm)
+          : await incomingInbox(profile, target, values.day!, { s3, kv, repo });
+        return console.log(JSON.stringify(result));
+      } finally { s3.destroy(); sqs?.destroy(); }
+    }
     if (recovery) {
       ensure(status.receiver && status.receipts, 'Production receipt processing is unavailable');
       const target = recoveryTargets(run, profile, ingress, app, table);

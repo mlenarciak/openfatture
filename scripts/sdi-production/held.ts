@@ -36,10 +36,31 @@ export async function readChecked(s3: Reader, common: Inbox, Key: string, limit:
   return data;
 }
 
+/** An operator may select a day and arrival digest, never the object key, tenant or peer. */
+export async function readArrival(s3: Reader, profile: Profile, bucket: string, service: Service, day: string, digest: string, now: Date, kmsKey?: string) {
+  const context = profile.context.sdiProviderContext;
+  ensure(typeof context === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(context) && z.iso.date().safeParse(day).success &&
+    hex.safeParse(digest).success, 'Expected a channel, UTC day and arrival digest');
+  const root = intakePrefix(context, service);
+  const pins = parsePeerPins(splitPeerPinList(String(profile.context.sdiProdPeerSha256)), 'SDI_PROD_PEER_SHA256');
+  const common = { Bucket: bucket, ExpectedBucketOwner: profile.account };
+  const get = (key: string, limit: number) => readChecked(s3, common, key, limit, kmsKey);
+  const record = await get(root + 'arrivals/' + day + '/' + digest + '.json', 384 * 1024);
+  ensure(sha(record) === digest, 'Invalid arrival digest');
+  const a = arrival.parse(JSON.parse(record.toString()));
+  const time = Date.parse(a.receivedAt);
+  ensure(a.service === service && a.providerContext === context && a.receivedAt.startsWith(day + 'T')
+    && time <= now.getTime() + 120000 && pins.some(p => p.sha256 === a.peerSha256 && peerPinActive(p, time)), 'Untrusted arrival');
+  return { arrival: a, body: async () => {
+    const wire = await get(root + 'raw/' + a.wireSha256 + '.bin', a.size);
+    ensure(wire.length === a.size && sha(wire) === a.wireSha256, 'Invalid wire data');
+    return wire;
+  } };
+}
+
 async function* heldRecords(s3: Reader, profile: Profile, bucket: string, day: string, services: Service[], now: Date, kmsKey?: string) {
   const context = profile.context.sdiProviderContext;
   ensure(typeof context === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(context) && z.iso.date().safeParse(day).success, 'Expected a channel and a UTC day');
-  const pins = parsePeerPins(splitPeerPinList(String(profile.context.sdiProdPeerSha256)), 'SDI_PROD_PEER_SHA256');
   const common = { Bucket: bucket, ExpectedBucketOwner: profile.account };
   const get = (key: string, limit: number) => readChecked(s3, common, key, limit, kmsKey);
   for (const service of services) {
@@ -52,17 +73,7 @@ async function* heldRecords(s3: Reader, profile: Profile, bucket: string, day: s
         ensure(Key && Key.startsWith(Prefix) && /^[a-f0-9]{64}\.json$/.test(Key.slice(Prefix.length)), 'Invalid hold key');
         const hold = marker.parse(JSON.parse((await get(Key, 1024)).toString()));
         ensure(Key === Prefix + hold.arrivalSha256 + '.json', 'Invalid hold reference');
-        const record = await get(root + 'arrivals/' + day + '/' + hold.arrivalSha256 + '.json', 384 * 1024);
-        ensure(sha(record) === hold.arrivalSha256, 'Invalid arrival digest');
-        const a = arrival.parse(JSON.parse(record.toString()));
-        const time = Date.parse(a.receivedAt);
-        ensure(a.service === service && a.providerContext === context && a.receivedAt.startsWith(day + 'T')
-          && time <= now.getTime() + 120000 && pins.some(p => p.sha256 === a.peerSha256 && peerPinActive(p, time)), 'Untrusted arrival');
-        yield { hold, arrival: a, body: async () => {
-          const wire = await get(root + 'raw/' + a.wireSha256 + '.bin', a.size);
-          ensure(wire.length === a.size && sha(wire) === a.wireSha256, 'Invalid wire data');
-          return wire;
-        } };
+        yield { hold, ...await readArrival(s3, profile, bucket, service, day, hold.arrivalSha256, now, kmsKey) };
       }
       ensure(!page.IsTruncated || (page.NextContinuationToken && page.NextContinuationToken !== token), 'Incomplete hold list');
       token = page.NextContinuationToken;
