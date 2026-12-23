@@ -47,6 +47,14 @@ Un nuovo movimento restituisce 201 e un identificativo `stm_…`. A parità di c
 - [Elenca il mese](/docs/it/api/operations/list-statement-movements/) con `GET /v1/statement_movements?period=2026-12&account=main&direction=credit&state=unmatched`. Il mese segue la data contabile. L’ordine è decrescente per ID di importazione. Mantieni i filtri e segui tutti i cursori anche dopo una pagina vuota.
 - Una nuova voce parte da `matched: "0.00"` e ha l’intero importo in `remaining`. Confronta il numero di movimenti e i totali con la fonte, separando entrate e uscite. Un’importazione parziale non dimostra la completezza del conto. Se perdi una risposta, ripeti gli stessi movimenti.
 
+## Importa dallo spazio di lavoro
+
+Vai a **Scadenziario → Movimenti bancari**. Inserisci il codice breve, scegli il CSV riservato e confronta azienda, modalità, numero di righe e i due totali con l’estratto. **Controlla impronta e righe** mostra l’impronta del file e l’inizio dell’impronta di ciascun riferimento. Se cambi codice o file la conferma si azzera. In test puoi provare prima il CSV fittizio.
+
+Conferma solo dopo il controllo. Se interrompi o esci dalla pagina, le righe confermate restano registrate. Quella in corso potrebbe già essere arrivata al server. Verifica lo storico, poi ripeti l’importazione con lo stesso file e codice. In caso di conflitto viene indicata la riga da esaminare. Il riepilogo distingue le voci già presenti e quelle con prova da un file precedente.
+
+In **Storico movimenti** filtra per conto, mese contabile, verso e stato dell’abbinamento. Apri **Fonte** per vedere ID, impronte e autore dell’importazione. Il commercialista può consultare lo storico senza comandi di importazione.
+
 ## Controlla un CSV senza connessione
 
 Scarica [il programma di importazione](/docs/examples/statement-import.mts), [il modulo di lettura](/docs/examples/statement-file.mts) e un [CSV fittizio](/docs/examples/statement-example.csv) nella stessa cartella privata. Usa Node 22.24 o una versione con supporto integrato alla rimozione dei tipi TypeScript. Sostituisci prima l’identificativo dell’azienda. L’anteprima funziona senza chiave e senza rete.

@@ -47,6 +47,14 @@ A new entry returns 201 and a `stm_…` identifier. The same account and referen
 - [List the month](/docs/en/api/operations/list-statement-movements/) with `GET /v1/statement_movements?period=2026-12&account=main&direction=credit&state=unmatched`. The month is based on the booking date. Entries are ordered by import ID descending. Keep the same filters and follow every cursor through empty pages.
 - A new row starts with `matched: "0.00"` and its full amount in `remaining`. Compare counts and amounts separately by direction against your source. A partial import cannot prove account completeness. Repeat the same entries if a response was lost.
 
+## Import in the workspace
+
+Go to **Open items → Bank statement entries**. Enter the short alias, choose your private CSV and compare the company, mode, number of rows and both totals with the statement. **Check file digest and rows** shows the file fingerprint and the beginning of each hashed identifier. Editing the alias or selecting a new file clears your confirmation. In test, try the fictional CSV first.
+
+Confirm only after verifying the preview. If you stop the import or navigate away, confirmed rows stay saved. An in-flight row may already have reached the server. Review the history, then select the same file and alias to recover. A conflict names the input line requiring investigation. The import counts distinguish existing entries and those whose original proof came from another file.
+
+Under **Statement history**, filter by account, booking month, direction and matching status. Open **Source** to see the movement ID, both digests and importer. Accountants have the history without the import controls.
+
 ## Review a CSV offline
 
 Download [the importer](/docs/examples/statement-import.mts), [the parser](/docs/examples/statement-file.mts) and a [fictional CSV](/docs/examples/statement-example.csv) together in a private directory. Use Node 22.24 or another version with built-in TypeScript stripping. Replace the company ID first. Preview needs no key or network.
