@@ -5268,6 +5268,2066 @@ components:
           data: []
           has_more: false
           next_cursor: null
+    Payment:
+      type: object
+      properties:
+        object:
+          type: string
+          const: payment
+        id:
+          type: string
+          pattern: ^pay_[0-9A-HJKMNP-TV-Z]{26}$
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        document:
+          type: string
+          pattern: ^(inv|pur)_[0-9A-HJKMNP-TV-Z]{26}$
+        side:
+          type: string
+          enum:
+            - receivable
+            - payable
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        actor:
+          type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - user
+                - api_key
+            id:
+              type: string
+              pattern: ^[A-Za-z0-9_-]{1,128}$
+          required:
+            - type
+            - id
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        action:
+          type: string
+          enum:
+            - record
+            - reverse
+        method:
+          type: string
+          enum:
+            - transfer
+            - card
+            - cash
+            - direct_debit
+            - other
+        amount:
+          type: string
+          description: Positive EUR amount. Subtract reversals from cash.
+        date:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        reference:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$
+          description: Opaque unique reference, also for a reversal. Never use bank details or a secret.
+        reversed_by:
+          description: On a list, the posting that reversed this entry, when present.
+          type: string
+          pattern: ^pay_[0-9A-HJKMNP-TV-Z]{26}$
+        reverses:
+          anyOf:
+            - type: string
+              pattern: ^pay_[0-9A-HJKMNP-TV-Z]{26}$
+            - type: "null"
+        reason:
+          anyOf:
+            - type: string
+              enum:
+                - duplicate
+                - returned
+                - wrong_document
+                - correction
+            - type: "null"
+        balance_after:
+          type: string
+      required:
+        - object
+        - id
+        - company
+        - livemode
+        - document
+        - side
+        - version
+        - actor
+        - created
+        - action
+        - method
+        - amount
+        - date
+        - reference
+        - reverses
+        - reason
+        - balance_after
+      examples:
+        - object: payment
+          id: pay_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          document: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          side: receivable
+          livemode: false
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          version: 1
+          actor:
+            type: user
+            id: owner
+          created: "2026-12-01T10:00:00.000Z"
+          action: record
+          method: transfer
+          amount: "40.00"
+          date: "2026-12-01"
+          reference: deposit-001
+          reverses: null
+          reason: null
+          balance_after: "82.00"
+    CollectionHold:
+      type: object
+      properties:
+        object:
+          type: string
+          const: collection_hold
+        document:
+          type: string
+          pattern: ^(inv|pur)_[0-9A-HJKMNP-TV-Z]{26}$
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        actor:
+          type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - user
+                - api_key
+            id:
+              type: string
+              pattern: ^[A-Za-z0-9_-]{1,128}$
+          required:
+            - type
+            - id
+        reason:
+          anyOf:
+            - type: string
+              enum:
+                - dispute
+                - missing_evidence
+                - agreed_pause
+                - review
+            - type: "null"
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+      required:
+        - object
+        - document
+        - version
+        - created
+        - actor
+        - reason
+        - company
+        - livemode
+      examples:
+        - object: collection_hold
+          document: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          version: 2
+          created: "2026-12-01T10:00:00.000Z"
+          reason: dispute
+          actor:
+            type: user
+            id: owner
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+    OpenItem:
+      type: object
+      properties:
+        object:
+          type: string
+          const: open_item
+        id:
+          type: string
+          pattern: ^(inv|pur)_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        side:
+          type: string
+          enum:
+            - receivable
+            - payable
+        number:
+          type: string
+        counterparty:
+          type: string
+        date:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        due_date:
+          anyOf:
+            - type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            - type: "null"
+        source_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        balance_token:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        delivery:
+          type: string
+          enum:
+            - delivered
+            - not_delivered
+            - received
+        currency:
+          type: string
+          const: EUR
+        payable:
+          type: string
+        credited:
+          type: string
+        paid:
+          type: string
+        remaining:
+          type: string
+        excess:
+          type: string
+        status:
+          type: string
+          enum:
+            - unpaid
+            - partial
+            - settled
+            - excess
+        overdue_days:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        credits:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+              status:
+                type: string
+              date:
+                type: string
+                description: Calendar date YYYY-MM-DD in Europe/Rome.
+                examples:
+                  - "2026-12-01"
+                format: date
+              number:
+                type: string
+              version:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+              amount:
+                type: string
+              applied:
+                type: boolean
+              origin_lines:
+                anyOf:
+                  - type: array
+                    items:
+                      type: integer
+                      exclusiveMinimum: 0
+                      maximum: 9007199254740991
+                  - type: "null"
+            required:
+              - id
+              - status
+              - date
+              - number
+              - version
+              - amount
+              - applied
+              - origin_lines
+        credit_review:
+          type: boolean
+        hold:
+          anyOf:
+            - type: string
+              enum:
+                - dispute
+                - missing_evidence
+                - agreed_pause
+                - review
+            - type: "null"
+        reminder_eligible:
+          type: boolean
+      required:
+        - object
+        - id
+        - livemode
+        - company
+        - side
+        - number
+        - counterparty
+        - date
+        - due_date
+        - source_version
+        - version
+        - balance_token
+        - delivery
+        - currency
+        - payable
+        - credited
+        - paid
+        - remaining
+        - excess
+        - status
+        - overdue_days
+        - credits
+        - credit_review
+        - hold
+        - reminder_eligible
+      examples:
+        - object: open_item
+          id: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          side: receivable
+          number: "1"
+          counterparty: Example
+          date: "2026-12-01"
+          due_date: null
+          source_version: 6
+          version: 1
+          balance_token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          currency: EUR
+          delivery: delivered
+          payable: "122.00"
+          credited: "0.00"
+          paid: "40.00"
+          remaining: "82.00"
+          excess: "0.00"
+          status: partial
+          overdue_days: 0
+          credits: []
+          credit_review: false
+          hold: null
+          reminder_eligible: false
+    OpenItemList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpenItem"
+      required:
+        - object
+        - has_more
+        - next_cursor
+        - data
+      examples:
+        - object: list
+          has_more: false
+          next_cursor: null
+          data: []
+    PaymentList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Payment"
+      required:
+        - object
+        - has_more
+        - next_cursor
+        - data
+      examples:
+        - object: list
+          has_more: false
+          next_cursor: null
+          data: []
+    PeriodExport:
+      type: object
+      properties:
+        object:
+          type: string
+          const: period_export
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        period:
+          type: string
+          pattern: ^2\d{3}-(0[1-9]|1[0-2])$
+        through:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        currency:
+          type: string
+          const: EUR
+        id:
+          type: string
+          pattern: ^pex_[0-9A-HJKMNP-TV-Z]{26}$
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: SHA-256 of report as canonical UTF-8 JSON with recursively sorted keys and no whitespace.
+        bytes:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        totals:
+          type: object
+          properties:
+            invoice:
+              type: object
+              properties:
+                count:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                taxable:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                tax:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                document_total:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                payable:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+              required:
+                - count
+                - taxable
+                - tax
+                - document_total
+                - payable
+            debit_note:
+              type: object
+              properties:
+                count:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                taxable:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                tax:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                document_total:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                payable:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+              required:
+                - count
+                - taxable
+                - tax
+                - document_total
+                - payable
+            credit_note:
+              type: object
+              properties:
+                count:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                taxable:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                tax:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                document_total:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                payable:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+              required:
+                - count
+                - taxable
+                - tax
+                - document_total
+                - payable
+            purchase:
+              type: object
+              properties:
+                count:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                taxable:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                tax:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                document_total:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                payable:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+              required:
+                - count
+                - taxable
+                - tax
+                - document_total
+                - payable
+            receivable:
+              type: object
+              properties:
+                opening_net:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                charges:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                credit_applied:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                posted:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                reversed:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                closing_net:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                remaining:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                excess:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                overdue:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                undated:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                on_hold:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                days_1_30:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                days_31_60:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                days_61_90:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                days_91_plus:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+              required:
+                - opening_net
+                - charges
+                - credit_applied
+                - posted
+                - reversed
+                - closing_net
+                - remaining
+                - excess
+                - overdue
+                - undated
+                - on_hold
+                - days_1_30
+                - days_31_60
+                - days_61_90
+                - days_91_plus
+            payable:
+              type: object
+              properties:
+                opening_net:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                charges:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                credit_applied:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                posted:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                reversed:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                closing_net:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                remaining:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                excess:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                overdue:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                undated:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                on_hold:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                days_1_30:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                days_31_60:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                days_61_90:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                days_91_plus:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+              required:
+                - opening_net
+                - charges
+                - credit_applied
+                - posted
+                - reversed
+                - closing_net
+                - remaining
+                - excess
+                - overdue
+                - undated
+                - on_hold
+                - days_1_30
+                - days_31_60
+                - days_61_90
+                - days_91_plus
+            exceptions:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            unallocated_credit:
+              type: string
+              pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+          required:
+            - invoice
+            - debit_note
+            - credit_note
+            - purchase
+            - receivable
+            - payable
+            - exceptions
+            - unallocated_credit
+      required:
+        - object
+        - company
+        - livemode
+        - period
+        - through
+        - currency
+        - id
+        - created
+        - sha256
+        - bytes
+        - totals
+      examples:
+        - object: period_export
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          period: 2026-12
+          through: "2026-12-03"
+          currency: EUR
+          totals:
+            invoice:
+              count: 0
+              taxable: "0.00"
+              tax: "0.00"
+              document_total: "0.00"
+              payable: "0.00"
+            debit_note:
+              count: 0
+              taxable: "0.00"
+              tax: "0.00"
+              document_total: "0.00"
+              payable: "0.00"
+            credit_note:
+              count: 0
+              taxable: "0.00"
+              tax: "0.00"
+              document_total: "0.00"
+              payable: "0.00"
+            purchase:
+              count: 0
+              taxable: "0.00"
+              tax: "0.00"
+              document_total: "0.00"
+              payable: "0.00"
+            receivable:
+              opening_net: "0.00"
+              charges: "0.00"
+              credit_applied: "0.00"
+              posted: "0.00"
+              reversed: "0.00"
+              closing_net: "0.00"
+              remaining: "0.00"
+              excess: "0.00"
+              overdue: "0.00"
+              undated: "0.00"
+              on_hold: "0.00"
+              days_1_30: "0.00"
+              days_31_60: "0.00"
+              days_61_90: "0.00"
+              days_91_plus: "0.00"
+            payable:
+              opening_net: "0.00"
+              charges: "0.00"
+              credit_applied: "0.00"
+              posted: "0.00"
+              reversed: "0.00"
+              closing_net: "0.00"
+              remaining: "0.00"
+              excess: "0.00"
+              overdue: "0.00"
+              undated: "0.00"
+              on_hold: "0.00"
+              days_1_30: "0.00"
+              days_31_60: "0.00"
+              days_61_90: "0.00"
+              days_91_plus: "0.00"
+            exceptions: 0
+            unallocated_credit: "0.00"
+          id: pex_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          created: "2026-12-03T08:00:00.000Z"
+          bytes: 1424
+          sha256: 82ee1e0d2688743a780bcdf86822ff31ffefb0d283cd53533b18524db9c07992
+    PeriodExportFile:
+      type: object
+      properties:
+        object:
+          type: string
+          const: period_export
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        period:
+          type: string
+          pattern: ^2\d{3}-(0[1-9]|1[0-2])$
+        through:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        currency:
+          type: string
+          const: EUR
+        id:
+          type: string
+          pattern: ^pex_[0-9A-HJKMNP-TV-Z]{26}$
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: SHA-256 of report as canonical UTF-8 JSON with recursively sorted keys and no whitespace.
+        bytes:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        totals:
+          type: object
+          properties:
+            invoice:
+              type: object
+              properties:
+                count:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                taxable:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                tax:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                document_total:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                payable:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+              required:
+                - count
+                - taxable
+                - tax
+                - document_total
+                - payable
+            debit_note:
+              type: object
+              properties:
+                count:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                taxable:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                tax:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                document_total:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                payable:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+              required:
+                - count
+                - taxable
+                - tax
+                - document_total
+                - payable
+            credit_note:
+              type: object
+              properties:
+                count:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                taxable:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                tax:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                document_total:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                payable:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+              required:
+                - count
+                - taxable
+                - tax
+                - document_total
+                - payable
+            purchase:
+              type: object
+              properties:
+                count:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                taxable:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                tax:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                document_total:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                payable:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+              required:
+                - count
+                - taxable
+                - tax
+                - document_total
+                - payable
+            receivable:
+              type: object
+              properties:
+                opening_net:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                charges:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                credit_applied:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                posted:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                reversed:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                closing_net:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                remaining:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                excess:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                overdue:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                undated:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                on_hold:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                days_1_30:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                days_31_60:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                days_61_90:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                days_91_plus:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+              required:
+                - opening_net
+                - charges
+                - credit_applied
+                - posted
+                - reversed
+                - closing_net
+                - remaining
+                - excess
+                - overdue
+                - undated
+                - on_hold
+                - days_1_30
+                - days_31_60
+                - days_61_90
+                - days_91_plus
+            payable:
+              type: object
+              properties:
+                opening_net:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                charges:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                credit_applied:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                posted:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                reversed:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                closing_net:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                remaining:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                excess:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                overdue:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                undated:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                on_hold:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                days_1_30:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                days_31_60:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                days_61_90:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                days_91_plus:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+              required:
+                - opening_net
+                - charges
+                - credit_applied
+                - posted
+                - reversed
+                - closing_net
+                - remaining
+                - excess
+                - overdue
+                - undated
+                - on_hold
+                - days_1_30
+                - days_31_60
+                - days_61_90
+                - days_91_plus
+            exceptions:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            unallocated_credit:
+              type: string
+              pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+          required:
+            - invoice
+            - debit_note
+            - credit_note
+            - purchase
+            - receivable
+            - payable
+            - exceptions
+            - unallocated_credit
+        report:
+          type: object
+          properties:
+            object:
+              type: string
+              const: period_report.v1
+            company:
+              type: string
+              pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+            livemode:
+              type: boolean
+            period:
+              type: string
+              pattern: ^2\d{3}-(0[1-9]|1[0-2])$
+            through:
+              type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            currency:
+              type: string
+              const: EUR
+            basis:
+              type: string
+              const: document_and_cash_dates_at_export
+            totals:
+              type: object
+              properties:
+                invoice:
+                  type: object
+                  properties:
+                    count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    taxable:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    tax:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    document_total:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    payable:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                  required:
+                    - count
+                    - taxable
+                    - tax
+                    - document_total
+                    - payable
+                debit_note:
+                  type: object
+                  properties:
+                    count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    taxable:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    tax:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    document_total:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    payable:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                  required:
+                    - count
+                    - taxable
+                    - tax
+                    - document_total
+                    - payable
+                credit_note:
+                  type: object
+                  properties:
+                    count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    taxable:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    tax:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    document_total:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    payable:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                  required:
+                    - count
+                    - taxable
+                    - tax
+                    - document_total
+                    - payable
+                purchase:
+                  type: object
+                  properties:
+                    count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    taxable:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    tax:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    document_total:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    payable:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                  required:
+                    - count
+                    - taxable
+                    - tax
+                    - document_total
+                    - payable
+                receivable:
+                  type: object
+                  properties:
+                    opening_net:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    charges:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    credit_applied:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    posted:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    reversed:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    closing_net:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    remaining:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    excess:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    overdue:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    undated:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    on_hold:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    days_1_30:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    days_31_60:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    days_61_90:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    days_91_plus:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                  required:
+                    - opening_net
+                    - charges
+                    - credit_applied
+                    - posted
+                    - reversed
+                    - closing_net
+                    - remaining
+                    - excess
+                    - overdue
+                    - undated
+                    - on_hold
+                    - days_1_30
+                    - days_31_60
+                    - days_61_90
+                    - days_91_plus
+                payable:
+                  type: object
+                  properties:
+                    opening_net:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    charges:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    credit_applied:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    posted:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    reversed:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    closing_net:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    remaining:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    excess:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    overdue:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    undated:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    on_hold:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    days_1_30:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    days_31_60:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    days_61_90:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                    days_91_plus:
+                      type: string
+                      pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                  required:
+                    - opening_net
+                    - charges
+                    - credit_applied
+                    - posted
+                    - reversed
+                    - closing_net
+                    - remaining
+                    - excess
+                    - overdue
+                    - undated
+                    - on_hold
+                    - days_1_30
+                    - days_31_60
+                    - days_61_90
+                    - days_91_plus
+                exceptions:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                unallocated_credit:
+                  type: string
+                  pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+              required:
+                - invoice
+                - debit_note
+                - credit_note
+                - purchase
+                - receivable
+                - payable
+                - exceptions
+                - unallocated_credit
+            documents:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    pattern: ^(inv|pur)_[0-9A-HJKMNP-TV-Z]{26}$
+                  side:
+                    type: string
+                    enum:
+                      - receivable
+                      - payable
+                  version:
+                    type: integer
+                    exclusiveMinimum: 0
+                    maximum: 9007199254740991
+                  kind:
+                    type: string
+                    enum:
+                      - invoice
+                      - credit_note
+                      - debit_note
+                      - purchase
+                  document_type:
+                    type: string
+                  tax_regime:
+                    type:
+                      - string
+                      - "null"
+                  counterparty:
+                    type: string
+                  date:
+                    type: string
+                    description: Calendar date YYYY-MM-DD in Europe/Rome.
+                    examples:
+                      - "2026-12-01"
+                    format: date
+                  number:
+                    type: string
+                  series:
+                    type:
+                      - string
+                      - "null"
+                  origin_invoice:
+                    anyOf:
+                      - type: string
+                        pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+                      - type: "null"
+                  origin_lines:
+                    anyOf:
+                      - type: array
+                        items:
+                          type: integer
+                          exclusiveMinimum: 0
+                          maximum: 9007199254740991
+                      - type: "null"
+                  due_date:
+                    anyOf:
+                      - type: string
+                        description: Calendar date YYYY-MM-DD in Europe/Rome.
+                        examples:
+                          - "2026-12-01"
+                        format: date
+                      - type: "null"
+                  document_total:
+                    type: string
+                    pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                  taxable:
+                    type: string
+                    pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                  tax:
+                    type: string
+                    pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                  withholding:
+                    anyOf:
+                      - type: string
+                        pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                      - type: "null"
+                  payable:
+                    type: string
+                    pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                  vat_summary:
+                    anyOf:
+                      - type: array
+                        items:
+                          type: object
+                          properties:
+                            rate:
+                              type: string
+                            nature:
+                              type:
+                                - string
+                                - "null"
+                            esigibilita:
+                              type:
+                                - string
+                                - "null"
+                            taxable:
+                              type: string
+                              pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                            tax:
+                              type: string
+                              pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                          required:
+                            - rate
+                            - nature
+                            - esigibilita
+                            - taxable
+                            - tax
+                      - type: "null"
+                    description: Breakdown for sales. For a purchase consult its original XML.
+                  delivery:
+                    type: string
+                    enum:
+                      - received
+                      - delivered
+                      - not_delivered
+                  sdi_id:
+                    type:
+                      - string
+                      - "null"
+                  sha256:
+                    anyOf:
+                      - type: string
+                        pattern: ^[0-9a-f]{64}$
+                      - type: "null"
+                  metadata_sha256:
+                    anyOf:
+                      - type: string
+                        pattern: ^[0-9a-f]{64}$
+                      - type: "null"
+                  received_invoice:
+                    anyOf:
+                      - type: string
+                        pattern: ^rin_[0-9A-HJKMNP-TV-Z]{26}$
+                      - type: "null"
+                  body_index:
+                    anyOf:
+                      - type: integer
+                        exclusiveMinimum: 0
+                        maximum: 9007199254740991
+                      - type: "null"
+                  review:
+                    type:
+                      - string
+                      - "null"
+                  approved_at:
+                    anyOf:
+                      - type: string
+                        format: date-time
+                        pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                      - type: "null"
+                  applied_to_balance:
+                    type: boolean
+                    description: A historical credit with no verified allocation is recorded separately from cash balances.
+                required:
+                  - id
+                  - side
+                  - version
+                  - kind
+                  - document_type
+                  - tax_regime
+                  - counterparty
+                  - date
+                  - number
+                  - series
+                  - origin_invoice
+                  - origin_lines
+                  - due_date
+                  - document_total
+                  - taxable
+                  - tax
+                  - withholding
+                  - payable
+                  - vat_summary
+                  - delivery
+                  - sdi_id
+                  - sha256
+                  - metadata_sha256
+                  - received_invoice
+                  - body_index
+                  - review
+                  - approved_at
+                  - applied_to_balance
+            balances:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    pattern: ^(inv|pur)_[0-9A-HJKMNP-TV-Z]{26}$
+                  side:
+                    type: string
+                    enum:
+                      - receivable
+                      - payable
+                  version:
+                    type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                  status:
+                    type: string
+                    enum:
+                      - unpaid
+                      - partial
+                      - settled
+                      - excess
+                  paid:
+                    type: string
+                    pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                  credited:
+                    type: string
+                    pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                  remaining:
+                    type: string
+                    pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                  excess:
+                    type: string
+                    pattern: ^-?(0|[1-9]\d*)\.\d{2}$
+                  overdue_days:
+                    type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                  hold:
+                    anyOf:
+                      - type: string
+                        enum:
+                          - dispute
+                          - missing_evidence
+                          - agreed_pause
+                          - review
+                      - type: "null"
+                  credit_review:
+                    type: boolean
+                required:
+                  - id
+                  - side
+                  - version
+                  - status
+                  - paid
+                  - credited
+                  - remaining
+                  - excess
+                  - overdue_days
+                  - hold
+                  - credit_review
+            payments:
+              type: array
+              items:
+                $ref: "#/components/schemas/Payment"
+            holds:
+              type: array
+              items:
+                $ref: "#/components/schemas/CollectionHold"
+            attempts:
+              type: array
+              items:
+                type: object
+                properties:
+                  invoice:
+                    type: string
+                    pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+                  attempt:
+                    type: integer
+                    exclusiveMinimum: 0
+                    maximum: 9007199254740991
+                  version:
+                    type: integer
+                    exclusiveMinimum: 0
+                    maximum: 9007199254740991
+                  state:
+                    type: string
+                  file_name:
+                    type:
+                      - string
+                      - "null"
+                  sdi_id:
+                    type:
+                      - string
+                      - "null"
+                  prepared_sha256:
+                    anyOf:
+                      - type: string
+                        pattern: ^[0-9a-f]{64}$
+                      - type: "null"
+                  created:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  updated:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  notifications:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        type:
+                          type: string
+                        file_name:
+                          type: string
+                        sha256:
+                          type: string
+                          pattern: ^[0-9a-f]{64}$
+                      required:
+                        - type
+                        - file_name
+                        - sha256
+                required:
+                  - invoice
+                  - attempt
+                  - version
+                  - state
+                  - file_name
+                  - sdi_id
+                  - prepared_sha256
+                  - created
+                  - updated
+                  - notifications
+            received:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    pattern: ^rin_[0-9A-HJKMNP-TV-Z]{26}$
+                  sdi_id:
+                    type: string
+                  received_at:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  sha256:
+                    type: string
+                    pattern: ^[0-9a-f]{64}$
+                  metadata_sha256:
+                    anyOf:
+                      - type: string
+                        pattern: ^[0-9a-f]{64}$
+                      - type: "null"
+                  document_count:
+                    anyOf:
+                      - type: integer
+                        minimum: 0
+                        maximum: 9007199254740991
+                      - type: "null"
+                  reviews:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PurchaseReview"
+                required:
+                  - id
+                  - sdi_id
+                  - received_at
+                  - sha256
+                  - metadata_sha256
+                  - document_count
+                  - reviews
+            exceptions:
+              type: array
+              items:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    enum:
+                      - awaiting_send
+                      - awaiting_outcome
+                      - rejected
+                      - uncertain
+                      - not_delivered
+                      - missing_original
+                      - supplier_review
+                      - supplier_hold
+                      - supplier_evidence
+                      - supplier_body_count
+                      - unallocated_credit
+                      - credit_review
+                      - hold
+                      - overpayment
+                      - missing_due_date
+                  id:
+                    type: string
+                    pattern: ^(inv|pur|rin)_[0-9A-HJKMNP-TV-Z]{26}$
+                  version:
+                    type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                  number:
+                    type:
+                      - string
+                      - "null"
+                  date:
+                    type: string
+                    description: Calendar date YYYY-MM-DD in Europe/Rome.
+                    examples:
+                      - "2026-12-01"
+                    format: date
+                  status:
+                    type: string
+                  body_index:
+                    anyOf:
+                      - type: integer
+                        minimum: 0
+                        maximum: 9007199254740991
+                      - type: "null"
+                required:
+                  - code
+                  - id
+                  - version
+                  - number
+                  - date
+                  - status
+                  - body_index
+            history:
+              type: object
+              properties:
+                entries:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                root_sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+              required:
+                - entries
+                - root_sha256
+              description: Independent imported journal. Never included in the operating totals.
+          required:
+            - object
+            - company
+            - livemode
+            - period
+            - through
+            - currency
+            - basis
+            - totals
+            - documents
+            - balances
+            - payments
+            - holds
+            - attempts
+            - received
+            - exceptions
+            - history
+      required:
+        - object
+        - company
+        - livemode
+        - period
+        - through
+        - currency
+        - id
+        - created
+        - sha256
+        - bytes
+        - totals
+        - report
+      examples:
+        - object: period_export
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          period: 2026-12
+          through: "2026-12-03"
+          currency: EUR
+          totals:
+            invoice:
+              count: 0
+              taxable: "0.00"
+              tax: "0.00"
+              document_total: "0.00"
+              payable: "0.00"
+            debit_note:
+              count: 0
+              taxable: "0.00"
+              tax: "0.00"
+              document_total: "0.00"
+              payable: "0.00"
+            credit_note:
+              count: 0
+              taxable: "0.00"
+              tax: "0.00"
+              document_total: "0.00"
+              payable: "0.00"
+            purchase:
+              count: 0
+              taxable: "0.00"
+              tax: "0.00"
+              document_total: "0.00"
+              payable: "0.00"
+            receivable:
+              opening_net: "0.00"
+              charges: "0.00"
+              credit_applied: "0.00"
+              posted: "0.00"
+              reversed: "0.00"
+              closing_net: "0.00"
+              remaining: "0.00"
+              excess: "0.00"
+              overdue: "0.00"
+              undated: "0.00"
+              on_hold: "0.00"
+              days_1_30: "0.00"
+              days_31_60: "0.00"
+              days_61_90: "0.00"
+              days_91_plus: "0.00"
+            payable:
+              opening_net: "0.00"
+              charges: "0.00"
+              credit_applied: "0.00"
+              posted: "0.00"
+              reversed: "0.00"
+              closing_net: "0.00"
+              remaining: "0.00"
+              excess: "0.00"
+              overdue: "0.00"
+              undated: "0.00"
+              on_hold: "0.00"
+              days_1_30: "0.00"
+              days_31_60: "0.00"
+              days_61_90: "0.00"
+              days_91_plus: "0.00"
+            exceptions: 0
+            unallocated_credit: "0.00"
+          id: pex_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          created: "2026-12-03T08:00:00.000Z"
+          bytes: 1424
+          sha256: 82ee1e0d2688743a780bcdf86822ff31ffefb0d283cd53533b18524db9c07992
+          report:
+            object: period_report.v1
+            company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+            livemode: false
+            period: 2026-12
+            through: "2026-12-03"
+            currency: EUR
+            totals:
+              invoice:
+                count: 0
+                taxable: "0.00"
+                tax: "0.00"
+                document_total: "0.00"
+                payable: "0.00"
+              debit_note:
+                count: 0
+                taxable: "0.00"
+                tax: "0.00"
+                document_total: "0.00"
+                payable: "0.00"
+              credit_note:
+                count: 0
+                taxable: "0.00"
+                tax: "0.00"
+                document_total: "0.00"
+                payable: "0.00"
+              purchase:
+                count: 0
+                taxable: "0.00"
+                tax: "0.00"
+                document_total: "0.00"
+                payable: "0.00"
+              receivable:
+                opening_net: "0.00"
+                charges: "0.00"
+                credit_applied: "0.00"
+                posted: "0.00"
+                reversed: "0.00"
+                closing_net: "0.00"
+                remaining: "0.00"
+                excess: "0.00"
+                overdue: "0.00"
+                undated: "0.00"
+                on_hold: "0.00"
+                days_1_30: "0.00"
+                days_31_60: "0.00"
+                days_61_90: "0.00"
+                days_91_plus: "0.00"
+              payable:
+                opening_net: "0.00"
+                charges: "0.00"
+                credit_applied: "0.00"
+                posted: "0.00"
+                reversed: "0.00"
+                closing_net: "0.00"
+                remaining: "0.00"
+                excess: "0.00"
+                overdue: "0.00"
+                undated: "0.00"
+                on_hold: "0.00"
+                days_1_30: "0.00"
+                days_31_60: "0.00"
+                days_61_90: "0.00"
+                days_91_plus: "0.00"
+              exceptions: 0
+              unallocated_credit: "0.00"
+            basis: document_and_cash_dates_at_export
+            documents: []
+            balances: []
+            payments: []
+            holds: []
+            attempts: []
+            received: []
+            exceptions: []
+            history:
+              entries: 0
+              root_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+    PeriodExportList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/PeriodExport"
+      required:
+        - object
+        - has_more
+        - next_cursor
+        - data
+      examples:
+        - object: list
+          has_more: false
+          next_cursor: null
+          data:
+            - object: period_export
+              company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              livemode: false
+              period: 2026-12
+              through: "2026-12-03"
+              currency: EUR
+              totals:
+                invoice:
+                  count: 0
+                  taxable: "0.00"
+                  tax: "0.00"
+                  document_total: "0.00"
+                  payable: "0.00"
+                debit_note:
+                  count: 0
+                  taxable: "0.00"
+                  tax: "0.00"
+                  document_total: "0.00"
+                  payable: "0.00"
+                credit_note:
+                  count: 0
+                  taxable: "0.00"
+                  tax: "0.00"
+                  document_total: "0.00"
+                  payable: "0.00"
+                purchase:
+                  count: 0
+                  taxable: "0.00"
+                  tax: "0.00"
+                  document_total: "0.00"
+                  payable: "0.00"
+                receivable:
+                  opening_net: "0.00"
+                  charges: "0.00"
+                  credit_applied: "0.00"
+                  posted: "0.00"
+                  reversed: "0.00"
+                  closing_net: "0.00"
+                  remaining: "0.00"
+                  excess: "0.00"
+                  overdue: "0.00"
+                  undated: "0.00"
+                  on_hold: "0.00"
+                  days_1_30: "0.00"
+                  days_31_60: "0.00"
+                  days_61_90: "0.00"
+                  days_91_plus: "0.00"
+                payable:
+                  opening_net: "0.00"
+                  charges: "0.00"
+                  credit_applied: "0.00"
+                  posted: "0.00"
+                  reversed: "0.00"
+                  closing_net: "0.00"
+                  remaining: "0.00"
+                  excess: "0.00"
+                  overdue: "0.00"
+                  undated: "0.00"
+                  on_hold: "0.00"
+                  days_1_30: "0.00"
+                  days_31_60: "0.00"
+                  days_61_90: "0.00"
+                  days_91_plus: "0.00"
+                exceptions: 0
+                unallocated_credit: "0.00"
+              id: pex_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              created: "2026-12-03T08:00:00.000Z"
+              bytes: 1424
+              sha256: 82ee1e0d2688743a780bcdf86822ff31ffefb0d283cd53533b18524db9c07992
     NumberingSeries:
       type: object
       properties:
@@ -9400,437 +11460,6 @@ components:
               updated: "2026-12-07T10:00:05.000Z"
           has_more: false
           next_cursor: null
-    Payment:
-      type: object
-      properties:
-        object:
-          type: string
-          const: payment
-        id:
-          type: string
-          pattern: ^pay_[0-9A-HJKMNP-TV-Z]{26}$
-        company:
-          type: string
-          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
-        livemode:
-          type: boolean
-        document:
-          type: string
-          pattern: ^(inv|pur)_[0-9A-HJKMNP-TV-Z]{26}$
-        side:
-          type: string
-          enum:
-            - receivable
-            - payable
-        version:
-          type: integer
-          exclusiveMinimum: 0
-          maximum: 9007199254740991
-        actor:
-          type: object
-          properties:
-            type:
-              type: string
-              enum:
-                - user
-                - api_key
-            id:
-              type: string
-              pattern: ^[A-Za-z0-9_-]{1,128}$
-          required:
-            - type
-            - id
-        created:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-        action:
-          type: string
-          enum:
-            - record
-            - reverse
-        method:
-          type: string
-          enum:
-            - transfer
-            - card
-            - cash
-            - direct_debit
-            - other
-        amount:
-          type: string
-          description: Positive EUR amount. Subtract reversals from cash.
-        date:
-          type: string
-          description: Calendar date YYYY-MM-DD in Europe/Rome.
-          examples:
-            - "2026-12-01"
-          format: date
-        reference:
-          type: string
-          pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$
-          description: Opaque unique reference, also for a reversal. Never use bank details or a secret.
-        reversed_by:
-          description: On a list, the posting that reversed this entry, when present.
-          type: string
-          pattern: ^pay_[0-9A-HJKMNP-TV-Z]{26}$
-        reverses:
-          anyOf:
-            - type: string
-              pattern: ^pay_[0-9A-HJKMNP-TV-Z]{26}$
-            - type: "null"
-        reason:
-          anyOf:
-            - type: string
-              enum:
-                - duplicate
-                - returned
-                - wrong_document
-                - correction
-            - type: "null"
-        balance_after:
-          type: string
-      required:
-        - object
-        - id
-        - company
-        - livemode
-        - document
-        - side
-        - version
-        - actor
-        - created
-        - action
-        - method
-        - amount
-        - date
-        - reference
-        - reverses
-        - reason
-        - balance_after
-      examples:
-        - object: payment
-          id: pay_01JF9B6Z3V8Q4W2N7R5T0YXKCB
-          document: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
-          side: receivable
-          livemode: false
-          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
-          version: 1
-          actor:
-            type: user
-            id: owner
-          created: "2026-12-01T10:00:00.000Z"
-          action: record
-          method: transfer
-          amount: "40.00"
-          date: "2026-12-01"
-          reference: deposit-001
-          reverses: null
-          reason: null
-          balance_after: "82.00"
-    CollectionHold:
-      type: object
-      properties:
-        object:
-          type: string
-          const: collection_hold
-        document:
-          type: string
-          pattern: ^(inv|pur)_[0-9A-HJKMNP-TV-Z]{26}$
-        version:
-          type: integer
-          exclusiveMinimum: 0
-          maximum: 9007199254740991
-        created:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-        actor:
-          type: object
-          properties:
-            type:
-              type: string
-              enum:
-                - user
-                - api_key
-            id:
-              type: string
-              pattern: ^[A-Za-z0-9_-]{1,128}$
-          required:
-            - type
-            - id
-        reason:
-          anyOf:
-            - type: string
-              enum:
-                - dispute
-                - missing_evidence
-                - agreed_pause
-                - review
-            - type: "null"
-        company:
-          type: string
-          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
-        livemode:
-          type: boolean
-      required:
-        - object
-        - document
-        - version
-        - created
-        - actor
-        - reason
-        - company
-        - livemode
-      examples:
-        - object: collection_hold
-          document: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
-          version: 2
-          created: "2026-12-01T10:00:00.000Z"
-          reason: dispute
-          actor:
-            type: user
-            id: owner
-          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
-          livemode: false
-    OpenItem:
-      type: object
-      properties:
-        object:
-          type: string
-          const: open_item
-        id:
-          type: string
-          pattern: ^(inv|pur)_[0-9A-HJKMNP-TV-Z]{26}$
-        livemode:
-          type: boolean
-        company:
-          type: string
-          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
-        side:
-          type: string
-          enum:
-            - receivable
-            - payable
-        number:
-          type: string
-        counterparty:
-          type: string
-        date:
-          type: string
-          description: Calendar date YYYY-MM-DD in Europe/Rome.
-          examples:
-            - "2026-12-01"
-          format: date
-        due_date:
-          anyOf:
-            - type: string
-              description: Calendar date YYYY-MM-DD in Europe/Rome.
-              examples:
-                - "2026-12-01"
-              format: date
-            - type: "null"
-        source_version:
-          type: integer
-          exclusiveMinimum: 0
-          maximum: 9007199254740991
-        version:
-          type: integer
-          minimum: 0
-          maximum: 9007199254740991
-        balance_token:
-          type: string
-          pattern: ^[0-9a-f]{64}$
-        delivery:
-          type: string
-          enum:
-            - delivered
-            - not_delivered
-            - received
-        currency:
-          type: string
-          const: EUR
-        payable:
-          type: string
-        credited:
-          type: string
-        paid:
-          type: string
-        remaining:
-          type: string
-        excess:
-          type: string
-        status:
-          type: string
-          enum:
-            - unpaid
-            - partial
-            - settled
-            - excess
-        overdue_days:
-          type: integer
-          minimum: 0
-          maximum: 9007199254740991
-        credits:
-          type: array
-          items:
-            type: object
-            properties:
-              id:
-                type: string
-                pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
-              status:
-                type: string
-              date:
-                type: string
-                description: Calendar date YYYY-MM-DD in Europe/Rome.
-                examples:
-                  - "2026-12-01"
-                format: date
-              number:
-                type: string
-              version:
-                type: integer
-                exclusiveMinimum: 0
-                maximum: 9007199254740991
-              amount:
-                type: string
-              applied:
-                type: boolean
-              origin_lines:
-                anyOf:
-                  - type: array
-                    items:
-                      type: integer
-                      exclusiveMinimum: 0
-                      maximum: 9007199254740991
-                  - type: "null"
-            required:
-              - id
-              - status
-              - date
-              - number
-              - version
-              - amount
-              - applied
-              - origin_lines
-        credit_review:
-          type: boolean
-        hold:
-          anyOf:
-            - type: string
-              enum:
-                - dispute
-                - missing_evidence
-                - agreed_pause
-                - review
-            - type: "null"
-        reminder_eligible:
-          type: boolean
-      required:
-        - object
-        - id
-        - livemode
-        - company
-        - side
-        - number
-        - counterparty
-        - date
-        - due_date
-        - source_version
-        - version
-        - balance_token
-        - delivery
-        - currency
-        - payable
-        - credited
-        - paid
-        - remaining
-        - excess
-        - status
-        - overdue_days
-        - credits
-        - credit_review
-        - hold
-        - reminder_eligible
-      examples:
-        - object: open_item
-          id: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
-          livemode: false
-          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
-          side: receivable
-          number: "1"
-          counterparty: Example
-          date: "2026-12-01"
-          due_date: null
-          source_version: 6
-          version: 1
-          balance_token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-          currency: EUR
-          delivery: delivered
-          payable: "122.00"
-          credited: "0.00"
-          paid: "40.00"
-          remaining: "82.00"
-          excess: "0.00"
-          status: partial
-          overdue_days: 0
-          credits: []
-          credit_review: false
-          hold: null
-          reminder_eligible: false
-    OpenItemList:
-      type: object
-      properties:
-        object:
-          type: string
-          const: list
-        has_more:
-          type: boolean
-        next_cursor:
-          type:
-            - string
-            - "null"
-        data:
-          type: array
-          items:
-            $ref: "#/components/schemas/OpenItem"
-      required:
-        - object
-        - has_more
-        - next_cursor
-        - data
-      examples:
-        - object: list
-          has_more: false
-          next_cursor: null
-          data: []
-    PaymentList:
-      type: object
-      properties:
-        object:
-          type: string
-          const: list
-        has_more:
-          type: boolean
-        next_cursor:
-          type:
-            - string
-            - "null"
-        data:
-          type: array
-          items:
-            $ref: "#/components/schemas/Payment"
-      required:
-        - object
-        - has_more
-        - next_cursor
-        - data
-      examples:
-        - object: list
-          has_more: false
-          next_cursor: null
-          data: []
     AppInstallation:
       type: object
       properties:
@@ -14203,6 +15832,366 @@ components:
           body_index: 0
           sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
           version: 0
+    PaymentRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+            - record
+            - reverse
+        reference:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$
+          description: Opaque unique reference, also for a reversal. Never use bank details or a secret.
+        date:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        balance_token:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: Token from a fresh read of this open item. Changes with cash, holds, invoice, or credit state.
+        amount:
+          description: Required for record. Exact positive EUR amount with two decimals.
+          type: string
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        method:
+          type: string
+          enum:
+            - transfer
+            - card
+            - cash
+            - direct_debit
+            - other
+        reverses:
+          type: string
+          pattern: ^pay_[0-9A-HJKMNP-TV-Z]{26}$
+        reason:
+          type: string
+          enum:
+            - duplicate
+            - returned
+            - wrong_document
+            - correction
+      required:
+        - action
+        - reference
+        - date
+        - balance_token
+      additionalProperties: false
+      examples:
+        - action: record
+          date: "2026-12-01"
+          amount: "40.00"
+          method: transfer
+          reference: deposit-001
+          balance_token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        - action: reverse
+          date: "2026-12-02"
+          reverses: pay_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          reason: returned
+          reference: return-001
+          balance_token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    CollectionHoldRequest:
+      type: object
+      properties:
+        balance_token:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        reason:
+          anyOf:
+            - type: string
+              enum:
+                - dispute
+                - missing_evidence
+                - agreed_pause
+                - review
+            - type: "null"
+          description: A collection hold reason, or null to release an existing hold.
+      required:
+        - balance_token
+        - reason
+      additionalProperties: false
+      examples:
+        - balance_token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          reason: dispute
+    PeriodExportRequest:
+      type: object
+      properties:
+        period:
+          type: string
+          pattern: ^2\d{3}-(0[1-9]|1[0-2])$
+      required:
+        - period
+      additionalProperties: false
+      examples:
+        - period: 2026-12
+    InvoiceAdjustmentRequest:
+      type: object
+      properties:
+        origin_lines:
+          description: One original line number per supplied adjustment line, in the same order. Only customer-entered lines with matching VAT are eligible.
+          minItems: 1
+          maxItems: 500
+          type: array
+          items:
+            type: integer
+            exclusiveMinimum: 0
+            maximum: 9007199254740991
+        date:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        series:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_-]{0,9}$
+          description: "Numbering series: 1 to 10 letters, digits, `_` or `-`, starting with a letter or digit."
+          examples:
+            - FV
+        client_reference_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        lines:
+          minItems: 1
+          maxItems: 500
+          type: array
+          items:
+            type: object
+            properties:
+              description:
+                type: string
+                description: "FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising."
+              quantity:
+                type: string
+                description: Non-negative decimal string with up to 8 decimals.
+                examples:
+                  - "1.00"
+                pattern: ^\d{1,12}(\.\d{1,8})?$
+              unit:
+                type: string
+                description: "FatturaPA UnitaMisura: at most 10 BasicLatin characters after sanitising."
+              unit_price:
+                type: string
+                description: Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                examples:
+                  - "1500.00"
+                pattern: ^-?\d{1,11}(\.\d{1,8})?$
+              discounts:
+                maxItems: 10
+                type: array
+                items:
+                  type: object
+                  properties:
+                    percent:
+                      type: string
+                      description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                      examples:
+                        - "22.00"
+                      pattern: ^\d{1,3}\.\d{2}$
+                    amount:
+                      type: string
+                      description: Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                      examples:
+                        - "1500.00"
+                      pattern: ^-?\d{1,11}(\.\d{1,8})?$
+                  additionalProperties: false
+                  description: "A discount: `percent` (cascading on the running price) or `amount` per unit. With both, only `amount` counts (Elenco controlli 2.1, 00423)."
+              vat:
+                type: object
+                properties:
+                  rate:
+                    type: string
+                    description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                    examples:
+                      - "22.00"
+                    pattern: ^\d{1,3}\.\d{2}$
+                  nature:
+                    type: string
+                    enum:
+                      - N1
+                      - N2.1
+                      - N2.2
+                      - N3.1
+                      - N3.2
+                      - N3.3
+                      - N3.4
+                      - N3.5
+                      - N3.6
+                      - N4
+                      - N5
+                      - N6.1
+                      - N6.2
+                      - N6.3
+                      - N6.4
+                      - N6.5
+                      - N6.6
+                      - N6.7
+                      - N6.8
+                      - N6.9
+                      - N7
+                  legal_reference:
+                    type: string
+                    description: "FatturaPA RiferimentoNormativo of the VAT summary: at most 100 Latin-1 characters after sanitising. Each distinct norm of a Natura gets its own DatiRiepilogo; a taxable rate has one, with the first norm given (`vat.legal_reference_not_in_summary` names another). A forfettario's N2.1 and N2.2 lines cite the regime, or art. 7-ter for services to a business abroad, instead."
+                required:
+                  - rate
+                additionalProperties: false
+              vat_source:
+                description: "Round-trip marker: a `vat` the engine could have defaulted (RF19: 0% with N2.2, or N2.1 for an EU business; RF01: the profile default) stays defaulted; any other `vat` is explicit. Send `input` to pin a regime VAT."
+                type: string
+                enum:
+                  - input
+                  - default
+                  - regime
+              kind:
+                type: string
+                enum:
+                  - standard
+                  - expense_reimbursement_analytic
+                  - expense_reimbursement_flat
+              traceable_payment:
+                type: boolean
+              period:
+                type: object
+                properties:
+                  from:
+                    type: string
+                    description: Calendar date YYYY-MM-DD in Europe/Rome.
+                    examples:
+                      - "2026-12-01"
+                    format: date
+                  to:
+                    type: string
+                    description: Calendar date YYYY-MM-DD in Europe/Rome.
+                    examples:
+                      - "2026-12-01"
+                    format: date
+                required:
+                  - from
+                  - to
+                additionalProperties: false
+              activity_ateco:
+                type: string
+                pattern: ^\d{2}\.\d{2}\.\d{2}$
+              item_code:
+                type: string
+                description: Article code (CodiceValore), at most 35 characters.
+                examples:
+                  - SKU-1042
+            required:
+              - description
+              - unit_price
+            additionalProperties: false
+            description: "An invoice line as a client writes it (canonical input). Amounts are decimal strings; `unit_price` may be negative. The output-only fields (`number`, `amount`, `counts_as_revenue`, `withholding`, `derived`, `derived_by`) and the derived-only kinds are not part of this schema: when a line of an `Invoice` is sent back, `derive()` removes them before validating it. The withholding base is not editable per line: use `overrides.withholding`."
+        notes:
+          maxItems: 20
+          type: array
+          items:
+            anyOf:
+              - type: string
+              - type: object
+                properties:
+                  text:
+                    type: string
+                required:
+                  - text
+                additionalProperties: false
+        expected_total:
+          type: string
+          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        overrides:
+          type: object
+          properties:
+            stamp_duty:
+              type: object
+              properties:
+                charge_customer:
+                  type: boolean
+                applies:
+                  type: boolean
+                  description: Explicit stamp-duty decision for RF11 containing N3.6 or N2.2. Confirm the treatment with your accountant. A charge to the customer is a separate choice.
+              additionalProperties: false
+            social_security:
+              type: object
+              properties:
+                recharge:
+                  type: boolean
+              additionalProperties: false
+            withholding:
+              maxItems: 4
+              type: array
+              items:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    enum:
+                      - RT01
+                      - RT02
+                      - RT03
+                      - RT04
+                      - RT05
+                      - RT06
+                  rate:
+                    type: string
+                    description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                    examples:
+                      - "22.00"
+                    pattern: ^\d{1,3}\.\d{2}$
+                  causale:
+                    type: string
+                    enum:
+                      - A
+                      - B
+                      - C
+                      - D
+                      - E
+                      - G
+                      - H
+                      - I
+                      - L
+                      - M
+                      - "N"
+                      - O
+                      - P
+                      - Q
+                      - R
+                      - S
+                      - T
+                      - U
+                      - V
+                      - W
+                      - X
+                      - "Y"
+                      - L1
+                      - M1
+                      - M2
+                      - O1
+                      - V1
+                      - ZO
+                required:
+                  - type
+                  - rate
+                  - causale
+                additionalProperties: false
+          additionalProperties: false
+      additionalProperties: false
+      description: Draft a linked adjustment. Omit lines to copy the original customer-entered lines with their original VAT. Supply replacement lines for a partial adjustment. Enter positive amounts. Date defaults to today in Rome and series to the original register. Payment terms, metadata and client reference are never copied. Set your own unique reference for retry recovery.
+      examples:
+        - series: "06"
+          client_reference_id: adjustment-21
+          notes:
+            - Rettifica concordata
     CreateNumberingSeriesRequest:
       type: object
       properties:
@@ -16298,267 +18287,6 @@ components:
       description: "Optional: why a finalized invoice is reopened."
       examples:
         - reason: sdi_rejected
-    InvoiceAdjustmentRequest:
-      type: object
-      properties:
-        origin_lines:
-          description: One original line number per supplied adjustment line, in the same order. Only customer-entered lines with matching VAT are eligible.
-          minItems: 1
-          maxItems: 500
-          type: array
-          items:
-            type: integer
-            exclusiveMinimum: 0
-            maximum: 9007199254740991
-        date:
-          type: string
-          description: Calendar date YYYY-MM-DD in Europe/Rome.
-          examples:
-            - "2026-12-01"
-          format: date
-        series:
-          type: string
-          pattern: ^[A-Za-z0-9][A-Za-z0-9_-]{0,9}$
-          description: "Numbering series: 1 to 10 letters, digits, `_` or `-`, starting with a letter or digit."
-          examples:
-            - FV
-        client_reference_id:
-          type: string
-          minLength: 1
-          maxLength: 128
-        lines:
-          minItems: 1
-          maxItems: 500
-          type: array
-          items:
-            type: object
-            properties:
-              description:
-                type: string
-                description: "FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising."
-              quantity:
-                type: string
-                description: Non-negative decimal string with up to 8 decimals.
-                examples:
-                  - "1.00"
-                pattern: ^\d{1,12}(\.\d{1,8})?$
-              unit:
-                type: string
-                description: "FatturaPA UnitaMisura: at most 10 BasicLatin characters after sanitising."
-              unit_price:
-                type: string
-                description: Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
-                examples:
-                  - "1500.00"
-                pattern: ^-?\d{1,11}(\.\d{1,8})?$
-              discounts:
-                maxItems: 10
-                type: array
-                items:
-                  type: object
-                  properties:
-                    percent:
-                      type: string
-                      description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
-                      examples:
-                        - "22.00"
-                      pattern: ^\d{1,3}\.\d{2}$
-                    amount:
-                      type: string
-                      description: Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
-                      examples:
-                        - "1500.00"
-                      pattern: ^-?\d{1,11}(\.\d{1,8})?$
-                  additionalProperties: false
-                  description: "A discount: `percent` (cascading on the running price) or `amount` per unit. With both, only `amount` counts (Elenco controlli 2.1, 00423)."
-              vat:
-                type: object
-                properties:
-                  rate:
-                    type: string
-                    description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
-                    examples:
-                      - "22.00"
-                    pattern: ^\d{1,3}\.\d{2}$
-                  nature:
-                    type: string
-                    enum:
-                      - N1
-                      - N2.1
-                      - N2.2
-                      - N3.1
-                      - N3.2
-                      - N3.3
-                      - N3.4
-                      - N3.5
-                      - N3.6
-                      - N4
-                      - N5
-                      - N6.1
-                      - N6.2
-                      - N6.3
-                      - N6.4
-                      - N6.5
-                      - N6.6
-                      - N6.7
-                      - N6.8
-                      - N6.9
-                      - N7
-                  legal_reference:
-                    type: string
-                    description: "FatturaPA RiferimentoNormativo of the VAT summary: at most 100 Latin-1 characters after sanitising. Each distinct norm of a Natura gets its own DatiRiepilogo; a taxable rate has one, with the first norm given (`vat.legal_reference_not_in_summary` names another). A forfettario's N2.1 and N2.2 lines cite the regime, or art. 7-ter for services to a business abroad, instead."
-                required:
-                  - rate
-                additionalProperties: false
-              vat_source:
-                description: "Round-trip marker: a `vat` the engine could have defaulted (RF19: 0% with N2.2, or N2.1 for an EU business; RF01: the profile default) stays defaulted; any other `vat` is explicit. Send `input` to pin a regime VAT."
-                type: string
-                enum:
-                  - input
-                  - default
-                  - regime
-              kind:
-                type: string
-                enum:
-                  - standard
-                  - expense_reimbursement_analytic
-                  - expense_reimbursement_flat
-              traceable_payment:
-                type: boolean
-              period:
-                type: object
-                properties:
-                  from:
-                    type: string
-                    description: Calendar date YYYY-MM-DD in Europe/Rome.
-                    examples:
-                      - "2026-12-01"
-                    format: date
-                  to:
-                    type: string
-                    description: Calendar date YYYY-MM-DD in Europe/Rome.
-                    examples:
-                      - "2026-12-01"
-                    format: date
-                required:
-                  - from
-                  - to
-                additionalProperties: false
-              activity_ateco:
-                type: string
-                pattern: ^\d{2}\.\d{2}\.\d{2}$
-              item_code:
-                type: string
-                description: Article code (CodiceValore), at most 35 characters.
-                examples:
-                  - SKU-1042
-            required:
-              - description
-              - unit_price
-            additionalProperties: false
-            description: "An invoice line as a client writes it (canonical input). Amounts are decimal strings; `unit_price` may be negative. The output-only fields (`number`, `amount`, `counts_as_revenue`, `withholding`, `derived`, `derived_by`) and the derived-only kinds are not part of this schema: when a line of an `Invoice` is sent back, `derive()` removes them before validating it. The withholding base is not editable per line: use `overrides.withholding`."
-        notes:
-          maxItems: 20
-          type: array
-          items:
-            anyOf:
-              - type: string
-              - type: object
-                properties:
-                  text:
-                    type: string
-                required:
-                  - text
-                additionalProperties: false
-        expected_total:
-          type: string
-          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
-          examples:
-            - "1500.00"
-          pattern: ^-?\d{1,11}\.\d{2}$
-        overrides:
-          type: object
-          properties:
-            stamp_duty:
-              type: object
-              properties:
-                charge_customer:
-                  type: boolean
-                applies:
-                  type: boolean
-                  description: Explicit stamp-duty decision for RF11 containing N3.6 or N2.2. Confirm the treatment with your accountant. A charge to the customer is a separate choice.
-              additionalProperties: false
-            social_security:
-              type: object
-              properties:
-                recharge:
-                  type: boolean
-              additionalProperties: false
-            withholding:
-              maxItems: 4
-              type: array
-              items:
-                type: object
-                properties:
-                  type:
-                    type: string
-                    enum:
-                      - RT01
-                      - RT02
-                      - RT03
-                      - RT04
-                      - RT05
-                      - RT06
-                  rate:
-                    type: string
-                    description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
-                    examples:
-                      - "22.00"
-                    pattern: ^\d{1,3}\.\d{2}$
-                  causale:
-                    type: string
-                    enum:
-                      - A
-                      - B
-                      - C
-                      - D
-                      - E
-                      - G
-                      - H
-                      - I
-                      - L
-                      - M
-                      - "N"
-                      - O
-                      - P
-                      - Q
-                      - R
-                      - S
-                      - T
-                      - U
-                      - V
-                      - W
-                      - X
-                      - "Y"
-                      - L1
-                      - M1
-                      - M2
-                      - O1
-                      - V1
-                      - ZO
-                required:
-                  - type
-                  - rate
-                  - causale
-                additionalProperties: false
-          additionalProperties: false
-      additionalProperties: false
-      description: Draft a linked adjustment. Omit lines to copy the original customer-entered lines with their original VAT. Supply replacement lines for a partial adjustment. Enter positive amounts. Date defaults to today in Rome and series to the original register. Payment terms, metadata and client reference are never copied. Set your own unique reference for retry recovery.
-      examples:
-        - series: "06"
-          client_reference_id: adjustment-21
-          notes:
-            - Rettifica concordata
     InvoiceSendRequest:
       type: object
       properties:
@@ -16645,94 +18373,6 @@ components:
         - type: NS
           errors:
             - "00404"
-    PaymentRequest:
-      type: object
-      properties:
-        action:
-          type: string
-          enum:
-            - record
-            - reverse
-        reference:
-          type: string
-          pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$
-          description: Opaque unique reference, also for a reversal. Never use bank details or a secret.
-        date:
-          type: string
-          description: Calendar date YYYY-MM-DD in Europe/Rome.
-          examples:
-            - "2026-12-01"
-          format: date
-        balance_token:
-          type: string
-          pattern: ^[0-9a-f]{64}$
-          description: Token from a fresh read of this open item. Changes with cash, holds, invoice, or credit state.
-        amount:
-          description: Required for record. Exact positive EUR amount with two decimals.
-          type: string
-          examples:
-            - "1500.00"
-          pattern: ^-?\d{1,11}\.\d{2}$
-        method:
-          type: string
-          enum:
-            - transfer
-            - card
-            - cash
-            - direct_debit
-            - other
-        reverses:
-          type: string
-          pattern: ^pay_[0-9A-HJKMNP-TV-Z]{26}$
-        reason:
-          type: string
-          enum:
-            - duplicate
-            - returned
-            - wrong_document
-            - correction
-      required:
-        - action
-        - reference
-        - date
-        - balance_token
-      additionalProperties: false
-      examples:
-        - action: record
-          date: "2026-12-01"
-          amount: "40.00"
-          method: transfer
-          reference: deposit-001
-          balance_token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-        - action: reverse
-          date: "2026-12-02"
-          reverses: pay_01JF9B6Z3V8Q4W2N7R5T0YXKCB
-          reason: returned
-          reference: return-001
-          balance_token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-    CollectionHoldRequest:
-      type: object
-      properties:
-        balance_token:
-          type: string
-          pattern: ^[0-9a-f]{64}$
-        reason:
-          anyOf:
-            - type: string
-              enum:
-                - dispute
-                - missing_evidence
-                - agreed_pause
-                - review
-            - type: "null"
-          description: A collection hold reason, or null to release an existing hold.
-      required:
-        - balance_token
-        - reason
-      additionalProperties: false
-      examples:
-        - balance_token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-          reason: dispute
     AppInstallationRequest:
       type: object
       properties:
@@ -23147,6 +24787,199 @@ paths:
               $ref: "#/components/headers/OpenFattureVersion"
             Content-Language:
               $ref: "#/components/headers/ContentLanguage"
+  /v1/period_exports:
+    post:
+      operationId: createPeriodExport
+      summary: Prepare a monthly report
+      tags:
+        - Books
+      description: Freeze issued sales, credits, approved purchases, balances, movements, evidence references and open questions for a Rome month. Repeat for a new view after corrections. No filings or accounting locks. A changing journal returns 409. Limits are 15,000 source rows, 32 MiB of sources and 3 MiB of canonical report. All four company permissions are required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PeriodExportRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Prepara un prospetto mensile
+      x-openfatture-scopes:
+        - exports:read
+        - invoices:read
+        - received_invoices:read
+        - collections:read
+      responses:
+        "200":
+          description: Identical report already recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PeriodExport"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        "201":
+          description: Frozen view.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PeriodExport"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    get:
+      operationId: listPeriodExports
+      summary: List monthly reports
+      tags:
+        - Books
+      description: Filter by period. Keep following next_cursor through empty pages. The original totals and digests remain visible after working files expire. All four company permissions are required.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            pattern: ^2\d{3}-(0[1-9]|1[0-2])$
+          in: query
+          name: period
+          required: false
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca i prospetti mensili
+      x-openfatture-scopes:
+        - exports:read
+        - invoices:read
+        - received_invoices:read
+        - collections:read
+      x-openfatture-default-sort: id desc
+      responses:
+        "200":
+          description: Monthly reports.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PeriodExportList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/period_exports/{id}:
+    get:
+      operationId: retrievePeriodExport
+      summary: Download a monthly report
+      tags:
+        - Books
+      description: Verify the digest of the report object and reconcile the document and movement rows. Retain your own copy. Working bytes expire after 90 days in test and 400 in live. All four company permissions are required.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^pex_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Scarica un prospetto mensile
+      x-openfatture-scopes:
+        - exports:read
+        - invoices:read
+        - received_invoices:read
+        - collections:read
+      responses:
+        "200":
+          description: Verified report and summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PeriodExportFile"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
   /v1/invoices/{id}/credit_note:
     post:
       operationId: createCreditNote
@@ -24422,6 +26255,8 @@ tags:
     description: The credential of a request, and the signed-in user's accounts and companies.
   - name: API keys
     description: Issue, inspect, rotate and revoke scoped credentials. Only the creation and rotation responses include a secret.
+  - name: Books
+    description: Frozen monthly reports of operating balances, evidence and exceptions.
   - name: Collections
     description: Cash entries and reversals for issued sales and approved purchases.
   - name: Apps

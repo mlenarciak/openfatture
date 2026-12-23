@@ -18,7 +18,8 @@ type Action = Request['action'];
 type Reason = NonNullable<Request['reason']>;
 const reasons: Reason[] = ['supplier_query', 'duplicate', 'missing_evidence', 'personal', 'amount', 'unsupported', 'other'];
 
-function Decision({ file, body, busy, record }: {
+function Decision({ file, body, busy, record, readOnly }: {
+  readOnly: boolean;
   file: File; body?: Body; busy: boolean; record: (input: Request) => void;
 }) {
   const { t, locale } = useI18n();
@@ -46,7 +47,7 @@ function Decision({ file, body, busy, record }: {
     </>}
     {latest && <p role="status">{latest.reason && t(`purchases.reason.why_${latest.reason}`) + ' · '}<Time value={latest.created} />
       {latest.purchase && <code>{latest.purchase}</code>}</p>}
-    {reviewPurchases && state !== 'approved' && <fieldset className="grid min-w-0 gap-3" disabled={busy}>
+    {!readOnly && reviewPurchases && state !== 'approved' && <fieldset className="grid min-w-0 gap-3" disabled={busy}>
       {body?.eligible && <>
         <CheckField checked={confirmed} onChange={event => setConfirmed(event.target.checked)}>
           {t('purchases.confirm', { amount: payable })}
@@ -68,7 +69,7 @@ function Decision({ file, body, busy, record }: {
   </div>;
 }
 
-export default function PurchaseReview({ company, id, digest }: { company: string; id: string; digest: string }) {
+export default function PurchaseReview({ company, id, digest, readOnly = false }: { company: string; id: string; digest: string; readOnly?: boolean }) {
   const { api, keys, session, check } = useBilling(company);
   const { t } = useI18n();
   const cache = useQueryClient();
@@ -124,17 +125,18 @@ export default function PurchaseReview({ company, id, digest }: { company: strin
   const file = query.data;
   return <section className="grid min-w-0 gap-3" aria-label={t('purchases.heading')} aria-busy={busy}>
     <h2>{t('purchases.heading')}</h2>
+    {readOnly && <p>{t('periods.source')} · <code>{file.file_name}</code></p>}
     <div>{file.supplier?.name} · {file.supplier?.vat_number}</div>
     <p>{t('purchases.lead')}</p>
     <div className="flex flex-wrap gap-2">
-      {!session && <Button variant="outline" size="sm" disabled={busy} onClick={() => download('original', digest)}>{t('purchases.get')}</Button>}
+      {(!session || readOnly) && <Button variant="outline" size="sm" disabled={busy} onClick={() => download('original', digest)}>{t('purchases.get')}</Button>}
       {file.metadata && <Button variant="outline" size="sm" disabled={busy} onClick={() => download('metadata', file.metadata!.sha256)}>{t('purchases.metadata')}</Button>}
     </div>
     {file.issues.map(issue => <p key={issue}>{t(`purchases.issues.${issue}`)}</p>)}
     {file.issue_codes.length > 0 && <code>{file.issue_codes.join(' · ')}</code>}
     {error !== undefined && <Problem error={error} />}
     {(!file.documents.length || (file.file_review && file.file_review.state !== 'pending')) &&
-      <Decision key={'file' + file.file_review?.version} busy={busy} file={file} record={record} />}
-    {file.documents.map(body => <Decision key={body.index + '-' + body.version} busy={busy} file={file} body={body} record={record} />)}
+      <Decision readOnly={readOnly} key={'file' + file.file_review?.version} busy={busy} file={file} record={record} />}
+    {file.documents.map(body => <Decision readOnly={readOnly} key={body.index + '-' + body.version} busy={busy} file={file} body={body} record={record} />)}
   </section>;
 }

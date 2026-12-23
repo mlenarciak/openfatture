@@ -16,6 +16,7 @@ import { catalogueRoutes } from './customers.js';
 import { lookupRoutes } from './lookups.js';
 import { productRoutes } from './products.js';
 import { purchaseRoutes } from './purchases.js';
+import { periodRoutes } from './period.js';
 import { historyRoutes } from './history.js';
 import { previewSubmissionRoutes } from './invoice-submissions.js';
 import { transmissionExceptionRoutes } from './transmission-exceptions.js';
@@ -410,6 +411,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   // Keep the PDF link schema and the archive reader local to HTTP route registration.
   purchaseRoutes(app, { ...invoices, archive: options.fiscalArchive });
   historyRoutes(app, invoices);
+  periodRoutes(app, invoices);
   const readers = invoiceRoutes(app, invoices);
   invoicePdfRoutes(app, { ...invoices, fiscalArchive: options.fiscalArchive }, readers);
 }

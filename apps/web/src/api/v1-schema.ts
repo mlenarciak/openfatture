@@ -1285,6 +1285,50 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/period_exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List monthly reports
+         * @description Filter by period. Keep following next_cursor through empty pages. The original totals and digests remain visible after working files expire. All four company permissions are required.
+         */
+        get: operations["listPeriodExports"];
+        put?: never;
+        /**
+         * Prepare a monthly report
+         * @description Freeze issued sales, credits, approved purchases, balances, movements, evidence references and open questions for a Rome month. Repeat for a new view after corrections. No filings or accounting locks. A changing journal returns 409. Limits are 15,000 source rows, 32 MiB of sources and 3 MiB of canonical report. All four company permissions are required.
+         */
+        post: operations["createPeriodExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/period_exports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a monthly report
+         * @description Verify the digest of the report object and reconcile the document and movement rows. Retain your own copy. Working bytes expire after 90 days in test and 400 in live. All four company permissions are required.
+         */
+        get: operations["retrievePeriodExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/products": {
         parameters: {
             query?: never;
@@ -9067,6 +9111,722 @@ export type components = {
             reverses?: string;
         };
         /**
+         * @example {
+         *       "object": "period_export",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "period": "2026-12",
+         *       "through": "2026-12-03",
+         *       "currency": "EUR",
+         *       "totals": {
+         *         "invoice": {
+         *           "count": 0,
+         *           "taxable": "0.00",
+         *           "tax": "0.00",
+         *           "document_total": "0.00",
+         *           "payable": "0.00"
+         *         },
+         *         "debit_note": {
+         *           "count": 0,
+         *           "taxable": "0.00",
+         *           "tax": "0.00",
+         *           "document_total": "0.00",
+         *           "payable": "0.00"
+         *         },
+         *         "credit_note": {
+         *           "count": 0,
+         *           "taxable": "0.00",
+         *           "tax": "0.00",
+         *           "document_total": "0.00",
+         *           "payable": "0.00"
+         *         },
+         *         "purchase": {
+         *           "count": 0,
+         *           "taxable": "0.00",
+         *           "tax": "0.00",
+         *           "document_total": "0.00",
+         *           "payable": "0.00"
+         *         },
+         *         "receivable": {
+         *           "opening_net": "0.00",
+         *           "charges": "0.00",
+         *           "credit_applied": "0.00",
+         *           "posted": "0.00",
+         *           "reversed": "0.00",
+         *           "closing_net": "0.00",
+         *           "remaining": "0.00",
+         *           "excess": "0.00",
+         *           "overdue": "0.00",
+         *           "undated": "0.00",
+         *           "on_hold": "0.00",
+         *           "days_1_30": "0.00",
+         *           "days_31_60": "0.00",
+         *           "days_61_90": "0.00",
+         *           "days_91_plus": "0.00"
+         *         },
+         *         "payable": {
+         *           "opening_net": "0.00",
+         *           "charges": "0.00",
+         *           "credit_applied": "0.00",
+         *           "posted": "0.00",
+         *           "reversed": "0.00",
+         *           "closing_net": "0.00",
+         *           "remaining": "0.00",
+         *           "excess": "0.00",
+         *           "overdue": "0.00",
+         *           "undated": "0.00",
+         *           "on_hold": "0.00",
+         *           "days_1_30": "0.00",
+         *           "days_31_60": "0.00",
+         *           "days_61_90": "0.00",
+         *           "days_91_plus": "0.00"
+         *         },
+         *         "exceptions": 0,
+         *         "unallocated_credit": "0.00"
+         *       },
+         *       "id": "pex_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "created": "2026-12-03T08:00:00.000Z",
+         *       "bytes": 1424,
+         *       "sha256": "82ee1e0d2688743a780bcdf86822ff31ffefb0d283cd53533b18524db9c07992"
+         *     }
+         */
+        PeriodExport: {
+            bytes: number;
+            company: string;
+            /** Format: date-time */
+            created: string;
+            /** @constant */
+            currency: "EUR";
+            id: string;
+            livemode: boolean;
+            /** @constant */
+            object: "period_export";
+            period: string;
+            /** @description SHA-256 of report as canonical UTF-8 JSON with recursively sorted keys and no whitespace. */
+            sha256: string;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            through: string;
+            totals: {
+                credit_note: {
+                    count: number;
+                    document_total: string;
+                    payable: string;
+                    tax: string;
+                    taxable: string;
+                };
+                debit_note: {
+                    count: number;
+                    document_total: string;
+                    payable: string;
+                    tax: string;
+                    taxable: string;
+                };
+                exceptions: number;
+                invoice: {
+                    count: number;
+                    document_total: string;
+                    payable: string;
+                    tax: string;
+                    taxable: string;
+                };
+                payable: {
+                    charges: string;
+                    closing_net: string;
+                    credit_applied: string;
+                    days_1_30: string;
+                    days_31_60: string;
+                    days_61_90: string;
+                    days_91_plus: string;
+                    excess: string;
+                    on_hold: string;
+                    opening_net: string;
+                    overdue: string;
+                    posted: string;
+                    remaining: string;
+                    reversed: string;
+                    undated: string;
+                };
+                purchase: {
+                    count: number;
+                    document_total: string;
+                    payable: string;
+                    tax: string;
+                    taxable: string;
+                };
+                receivable: {
+                    charges: string;
+                    closing_net: string;
+                    credit_applied: string;
+                    days_1_30: string;
+                    days_31_60: string;
+                    days_61_90: string;
+                    days_91_plus: string;
+                    excess: string;
+                    on_hold: string;
+                    opening_net: string;
+                    overdue: string;
+                    posted: string;
+                    remaining: string;
+                    reversed: string;
+                    undated: string;
+                };
+                unallocated_credit: string;
+            };
+        };
+        /**
+         * @example {
+         *       "object": "period_export",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "period": "2026-12",
+         *       "through": "2026-12-03",
+         *       "currency": "EUR",
+         *       "totals": {
+         *         "invoice": {
+         *           "count": 0,
+         *           "taxable": "0.00",
+         *           "tax": "0.00",
+         *           "document_total": "0.00",
+         *           "payable": "0.00"
+         *         },
+         *         "debit_note": {
+         *           "count": 0,
+         *           "taxable": "0.00",
+         *           "tax": "0.00",
+         *           "document_total": "0.00",
+         *           "payable": "0.00"
+         *         },
+         *         "credit_note": {
+         *           "count": 0,
+         *           "taxable": "0.00",
+         *           "tax": "0.00",
+         *           "document_total": "0.00",
+         *           "payable": "0.00"
+         *         },
+         *         "purchase": {
+         *           "count": 0,
+         *           "taxable": "0.00",
+         *           "tax": "0.00",
+         *           "document_total": "0.00",
+         *           "payable": "0.00"
+         *         },
+         *         "receivable": {
+         *           "opening_net": "0.00",
+         *           "charges": "0.00",
+         *           "credit_applied": "0.00",
+         *           "posted": "0.00",
+         *           "reversed": "0.00",
+         *           "closing_net": "0.00",
+         *           "remaining": "0.00",
+         *           "excess": "0.00",
+         *           "overdue": "0.00",
+         *           "undated": "0.00",
+         *           "on_hold": "0.00",
+         *           "days_1_30": "0.00",
+         *           "days_31_60": "0.00",
+         *           "days_61_90": "0.00",
+         *           "days_91_plus": "0.00"
+         *         },
+         *         "payable": {
+         *           "opening_net": "0.00",
+         *           "charges": "0.00",
+         *           "credit_applied": "0.00",
+         *           "posted": "0.00",
+         *           "reversed": "0.00",
+         *           "closing_net": "0.00",
+         *           "remaining": "0.00",
+         *           "excess": "0.00",
+         *           "overdue": "0.00",
+         *           "undated": "0.00",
+         *           "on_hold": "0.00",
+         *           "days_1_30": "0.00",
+         *           "days_31_60": "0.00",
+         *           "days_61_90": "0.00",
+         *           "days_91_plus": "0.00"
+         *         },
+         *         "exceptions": 0,
+         *         "unallocated_credit": "0.00"
+         *       },
+         *       "id": "pex_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "created": "2026-12-03T08:00:00.000Z",
+         *       "bytes": 1424,
+         *       "sha256": "82ee1e0d2688743a780bcdf86822ff31ffefb0d283cd53533b18524db9c07992",
+         *       "report": {
+         *         "object": "period_report.v1",
+         *         "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "livemode": false,
+         *         "period": "2026-12",
+         *         "through": "2026-12-03",
+         *         "currency": "EUR",
+         *         "totals": {
+         *           "invoice": {
+         *             "count": 0,
+         *             "taxable": "0.00",
+         *             "tax": "0.00",
+         *             "document_total": "0.00",
+         *             "payable": "0.00"
+         *           },
+         *           "debit_note": {
+         *             "count": 0,
+         *             "taxable": "0.00",
+         *             "tax": "0.00",
+         *             "document_total": "0.00",
+         *             "payable": "0.00"
+         *           },
+         *           "credit_note": {
+         *             "count": 0,
+         *             "taxable": "0.00",
+         *             "tax": "0.00",
+         *             "document_total": "0.00",
+         *             "payable": "0.00"
+         *           },
+         *           "purchase": {
+         *             "count": 0,
+         *             "taxable": "0.00",
+         *             "tax": "0.00",
+         *             "document_total": "0.00",
+         *             "payable": "0.00"
+         *           },
+         *           "receivable": {
+         *             "opening_net": "0.00",
+         *             "charges": "0.00",
+         *             "credit_applied": "0.00",
+         *             "posted": "0.00",
+         *             "reversed": "0.00",
+         *             "closing_net": "0.00",
+         *             "remaining": "0.00",
+         *             "excess": "0.00",
+         *             "overdue": "0.00",
+         *             "undated": "0.00",
+         *             "on_hold": "0.00",
+         *             "days_1_30": "0.00",
+         *             "days_31_60": "0.00",
+         *             "days_61_90": "0.00",
+         *             "days_91_plus": "0.00"
+         *           },
+         *           "payable": {
+         *             "opening_net": "0.00",
+         *             "charges": "0.00",
+         *             "credit_applied": "0.00",
+         *             "posted": "0.00",
+         *             "reversed": "0.00",
+         *             "closing_net": "0.00",
+         *             "remaining": "0.00",
+         *             "excess": "0.00",
+         *             "overdue": "0.00",
+         *             "undated": "0.00",
+         *             "on_hold": "0.00",
+         *             "days_1_30": "0.00",
+         *             "days_31_60": "0.00",
+         *             "days_61_90": "0.00",
+         *             "days_91_plus": "0.00"
+         *           },
+         *           "exceptions": 0,
+         *           "unallocated_credit": "0.00"
+         *         },
+         *         "basis": "document_and_cash_dates_at_export",
+         *         "documents": [],
+         *         "balances": [],
+         *         "payments": [],
+         *         "holds": [],
+         *         "attempts": [],
+         *         "received": [],
+         *         "exceptions": [],
+         *         "history": {
+         *           "entries": 0,
+         *           "root_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+         *         }
+         *       }
+         *     }
+         */
+        PeriodExportFile: {
+            bytes: number;
+            company: string;
+            /** Format: date-time */
+            created: string;
+            /** @constant */
+            currency: "EUR";
+            id: string;
+            livemode: boolean;
+            /** @constant */
+            object: "period_export";
+            period: string;
+            report: {
+                attempts: {
+                    attempt: number;
+                    /** Format: date-time */
+                    created: string;
+                    file_name: string | null;
+                    invoice: string;
+                    notifications: {
+                        file_name: string;
+                        sha256: string;
+                        type: string;
+                    }[];
+                    prepared_sha256: string | null;
+                    sdi_id: string | null;
+                    state: string;
+                    /** Format: date-time */
+                    updated: string;
+                    version: number;
+                }[];
+                balances: {
+                    credit_review: boolean;
+                    credited: string;
+                    excess: string;
+                    hold: ("dispute" | "missing_evidence" | "agreed_pause" | "review") | null;
+                    id: string;
+                    overdue_days: number;
+                    paid: string;
+                    remaining: string;
+                    /** @enum {string} */
+                    side: "receivable" | "payable";
+                    /** @enum {string} */
+                    status: "unpaid" | "partial" | "settled" | "excess";
+                    version: number;
+                }[];
+                /** @constant */
+                basis: "document_and_cash_dates_at_export";
+                company: string;
+                /** @constant */
+                currency: "EUR";
+                documents: {
+                    /** @description A historical credit with no verified allocation is recorded separately from cash balances. */
+                    applied_to_balance: boolean;
+                    approved_at: string | null;
+                    body_index: number | null;
+                    counterparty: string;
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    date: string;
+                    /** @enum {string} */
+                    delivery: "received" | "delivered" | "not_delivered";
+                    document_total: string;
+                    document_type: string;
+                    due_date: string | null;
+                    id: string;
+                    /** @enum {string} */
+                    kind: "invoice" | "credit_note" | "debit_note" | "purchase";
+                    metadata_sha256: string | null;
+                    number: string;
+                    origin_invoice: string | null;
+                    origin_lines: number[] | null;
+                    payable: string;
+                    received_invoice: string | null;
+                    review: string | null;
+                    sdi_id: string | null;
+                    series: string | null;
+                    sha256: string | null;
+                    /** @enum {string} */
+                    side: "receivable" | "payable";
+                    tax: string;
+                    tax_regime: string | null;
+                    taxable: string;
+                    /** @description Breakdown for sales. For a purchase consult its original XML. */
+                    vat_summary: {
+                        esigibilita: string | null;
+                        nature: string | null;
+                        rate: string;
+                        tax: string;
+                        taxable: string;
+                    }[] | null;
+                    version: number;
+                    withholding: string | null;
+                }[];
+                exceptions: {
+                    body_index: number | null;
+                    /** @enum {string} */
+                    code: "awaiting_send" | "awaiting_outcome" | "rejected" | "uncertain" | "not_delivered" | "missing_original" | "supplier_review" | "supplier_hold" | "supplier_evidence" | "supplier_body_count" | "unallocated_credit" | "credit_review" | "hold" | "overpayment" | "missing_due_date";
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    date: string;
+                    id: string;
+                    number: string | null;
+                    status: string;
+                    version: number;
+                }[];
+                /** @description Independent imported journal. Never included in the operating totals. */
+                history: {
+                    entries: number;
+                    root_sha256: string;
+                };
+                holds: components["schemas"]["CollectionHold"][];
+                livemode: boolean;
+                /** @constant */
+                object: "period_report.v1";
+                payments: components["schemas"]["Payment"][];
+                period: string;
+                received: {
+                    document_count: number | null;
+                    id: string;
+                    metadata_sha256: string | null;
+                    /** Format: date-time */
+                    received_at: string;
+                    reviews: components["schemas"]["PurchaseReview"][];
+                    sdi_id: string;
+                    sha256: string;
+                }[];
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                through: string;
+                totals: {
+                    credit_note: {
+                        count: number;
+                        document_total: string;
+                        payable: string;
+                        tax: string;
+                        taxable: string;
+                    };
+                    debit_note: {
+                        count: number;
+                        document_total: string;
+                        payable: string;
+                        tax: string;
+                        taxable: string;
+                    };
+                    exceptions: number;
+                    invoice: {
+                        count: number;
+                        document_total: string;
+                        payable: string;
+                        tax: string;
+                        taxable: string;
+                    };
+                    payable: {
+                        charges: string;
+                        closing_net: string;
+                        credit_applied: string;
+                        days_1_30: string;
+                        days_31_60: string;
+                        days_61_90: string;
+                        days_91_plus: string;
+                        excess: string;
+                        on_hold: string;
+                        opening_net: string;
+                        overdue: string;
+                        posted: string;
+                        remaining: string;
+                        reversed: string;
+                        undated: string;
+                    };
+                    purchase: {
+                        count: number;
+                        document_total: string;
+                        payable: string;
+                        tax: string;
+                        taxable: string;
+                    };
+                    receivable: {
+                        charges: string;
+                        closing_net: string;
+                        credit_applied: string;
+                        days_1_30: string;
+                        days_31_60: string;
+                        days_61_90: string;
+                        days_91_plus: string;
+                        excess: string;
+                        on_hold: string;
+                        opening_net: string;
+                        overdue: string;
+                        posted: string;
+                        remaining: string;
+                        reversed: string;
+                        undated: string;
+                    };
+                    unallocated_credit: string;
+                };
+            };
+            /** @description SHA-256 of report as canonical UTF-8 JSON with recursively sorted keys and no whitespace. */
+            sha256: string;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            through: string;
+            totals: {
+                credit_note: {
+                    count: number;
+                    document_total: string;
+                    payable: string;
+                    tax: string;
+                    taxable: string;
+                };
+                debit_note: {
+                    count: number;
+                    document_total: string;
+                    payable: string;
+                    tax: string;
+                    taxable: string;
+                };
+                exceptions: number;
+                invoice: {
+                    count: number;
+                    document_total: string;
+                    payable: string;
+                    tax: string;
+                    taxable: string;
+                };
+                payable: {
+                    charges: string;
+                    closing_net: string;
+                    credit_applied: string;
+                    days_1_30: string;
+                    days_31_60: string;
+                    days_61_90: string;
+                    days_91_plus: string;
+                    excess: string;
+                    on_hold: string;
+                    opening_net: string;
+                    overdue: string;
+                    posted: string;
+                    remaining: string;
+                    reversed: string;
+                    undated: string;
+                };
+                purchase: {
+                    count: number;
+                    document_total: string;
+                    payable: string;
+                    tax: string;
+                    taxable: string;
+                };
+                receivable: {
+                    charges: string;
+                    closing_net: string;
+                    credit_applied: string;
+                    days_1_30: string;
+                    days_31_60: string;
+                    days_61_90: string;
+                    days_91_plus: string;
+                    excess: string;
+                    on_hold: string;
+                    opening_net: string;
+                    overdue: string;
+                    posted: string;
+                    remaining: string;
+                    reversed: string;
+                    undated: string;
+                };
+                unallocated_credit: string;
+            };
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "has_more": false,
+         *       "next_cursor": null,
+         *       "data": [
+         *         {
+         *           "object": "period_export",
+         *           "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "livemode": false,
+         *           "period": "2026-12",
+         *           "through": "2026-12-03",
+         *           "currency": "EUR",
+         *           "totals": {
+         *             "invoice": {
+         *               "count": 0,
+         *               "taxable": "0.00",
+         *               "tax": "0.00",
+         *               "document_total": "0.00",
+         *               "payable": "0.00"
+         *             },
+         *             "debit_note": {
+         *               "count": 0,
+         *               "taxable": "0.00",
+         *               "tax": "0.00",
+         *               "document_total": "0.00",
+         *               "payable": "0.00"
+         *             },
+         *             "credit_note": {
+         *               "count": 0,
+         *               "taxable": "0.00",
+         *               "tax": "0.00",
+         *               "document_total": "0.00",
+         *               "payable": "0.00"
+         *             },
+         *             "purchase": {
+         *               "count": 0,
+         *               "taxable": "0.00",
+         *               "tax": "0.00",
+         *               "document_total": "0.00",
+         *               "payable": "0.00"
+         *             },
+         *             "receivable": {
+         *               "opening_net": "0.00",
+         *               "charges": "0.00",
+         *               "credit_applied": "0.00",
+         *               "posted": "0.00",
+         *               "reversed": "0.00",
+         *               "closing_net": "0.00",
+         *               "remaining": "0.00",
+         *               "excess": "0.00",
+         *               "overdue": "0.00",
+         *               "undated": "0.00",
+         *               "on_hold": "0.00",
+         *               "days_1_30": "0.00",
+         *               "days_31_60": "0.00",
+         *               "days_61_90": "0.00",
+         *               "days_91_plus": "0.00"
+         *             },
+         *             "payable": {
+         *               "opening_net": "0.00",
+         *               "charges": "0.00",
+         *               "credit_applied": "0.00",
+         *               "posted": "0.00",
+         *               "reversed": "0.00",
+         *               "closing_net": "0.00",
+         *               "remaining": "0.00",
+         *               "excess": "0.00",
+         *               "overdue": "0.00",
+         *               "undated": "0.00",
+         *               "on_hold": "0.00",
+         *               "days_1_30": "0.00",
+         *               "days_31_60": "0.00",
+         *               "days_61_90": "0.00",
+         *               "days_91_plus": "0.00"
+         *             },
+         *             "exceptions": 0,
+         *             "unallocated_credit": "0.00"
+         *           },
+         *           "id": "pex_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "created": "2026-12-03T08:00:00.000Z",
+         *           "bytes": 1424,
+         *           "sha256": "82ee1e0d2688743a780bcdf86822ff31ffefb0d283cd53533b18524db9c07992"
+         *         }
+         *       ]
+         *     }
+         */
+        PeriodExportList: {
+            data: components["schemas"]["PeriodExport"][];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
+         * @example {
+         *       "period": "2026-12"
+         *     }
+         */
+        PeriodExportRequest: {
+            period: string;
+        };
+        /**
          * @description Send descriptors only. Use either a certificate or an exact VAT number, plus two different ID sides.
          * @example {
          *       "profile_version": 1,
@@ -15067,6 +15827,159 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CollectionHold"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listPeriodExports: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+                period?: string;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Monthly reports. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodExportList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createPeriodExport: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeriodExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Identical report already recorded. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodExport"];
+                };
+            };
+            /** @description Frozen view. */
+            201: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodExport"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrievePeriodExport: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Verified report and summary. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodExportFile"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

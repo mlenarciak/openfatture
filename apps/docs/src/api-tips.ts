@@ -174,6 +174,18 @@ const notes: Record<string, [string, string]> = {
     'Registra solo un pagamento già verificato oppure storna una registrazione errata.',
     'Record a verified outgoing payment or reverse an incorrect entry.',
   ],
+  createPeriodExport: [
+    'Scegli un mese a Roma e controlla le eccezioni. Un aggiornamento successivo produce un nuovo prospetto.',
+    'Select a Rome month and inspect exceptions. A later change produces a new report.',
+  ],
+  listPeriodExports: [
+    'Conserva ID e impronta delle versioni che invii al commercialista.',
+    'Keep the ID and digest of each report you share with your accountant.',
+  ],
+  retrievePeriodExport: [
+    'Verifica l’impronta di report e ricalcola i totali con lo strumento offline.',
+    'Verify the report digest and recompute totals with the offline tool.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',
