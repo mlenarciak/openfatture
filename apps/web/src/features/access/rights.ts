@@ -27,7 +27,11 @@ export function rightsFor({ role, scopes }: Grant) {
     : role === 'member' ? scopes ?? OPERATION_SCOPES : role === 'approver' ? EMPLOYEE_SCOPES
       : role === 'accountant' || role === 'viewer' ? READ_SCOPES : [];
   const can = (scope: OperationScope) => grants(permissions, scope);
+  const statementReader = manages || role === 'accountant' || (role === 'member' && !!scopes && can('statements:read') &&
+    can('invoices:read') && can('received_invoices:read') && can('collections:read'));
+  const statementWriter = statementReader && can('statements:write');
   return {
+    statements: statementReader, importStatements: statementWriter, matchStatements: statementWriter && can('collections:write'),
     manages, owner: role === 'owner',
     profile: can('company:read'), editProfile: can('company:write'),
     customers: can('customers:read'), editCustomers: can('customers:write'),

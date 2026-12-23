@@ -1,3 +1,4 @@
+import { StatementPanel } from './statement-panel';
 import { PreservationPanel } from './preservation-panel';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -175,6 +176,7 @@ export default function Balances({ company }: { company: string }) {
       </Button>
     </div>
     <p className="onboarding-lead">{t('cash.lead')} <a href={`/docs/${locale}/api/collections/`}>{t('cash.docs')}</a></p>
+    <StatementPanel key={company + mode} company={company} />
     {history && invoices && received && collections && <details className="period-fold" onToggle={event => setReports(event.currentTarget.open)}>
       <summary>{t('periods.name')}</summary>
       {reports && <Suspense fallback={<Pending />}><Periods company={company} /></Suspense>}
