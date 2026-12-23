@@ -38,10 +38,13 @@ export async function books(kv?: KeyValueStore, parser: FatturapaWorker = handle
   const get = (url: string, headers = as()) => api.call({ url, headers });
   const post = (url: string, payload: object, headers = as()) => api.call({ method: 'POST', url, headers, payload });
   const doc = (id: string) => sales + '/' + id;
+  const drain = async () => {
+    while (queue.length) { ms++; await worker.run(queue.shift()!); }
+  };
   const deliver = async (id: string, options: object = {}) => {
     const sent = await post(doc(id) + '/send', { finalize: true, ...options });
     expect(sent.statusCode, sent.body).toBe(200);
-    while (queue.length) { ms++; await worker.run(queue.shift()!); }
+    await drain();
     return (await get(doc(id))).json();
   };
   const draft = async (input: object = saleInput) => {
@@ -66,5 +69,5 @@ export async function books(kv?: KeyValueStore, parser: FatturapaWorker = handle
     expect(review.statusCode, review.body).toBe(200);
     return (await get(purchasePath + '/' + review.json().purchase)).json();
   };
-  return { ...api, artifacts, queue, company, scope, get, post, as, keyFor, doc, issue, deliver, draft, balance, incoming, advance: (days: number) => { ms += days * 86_400_000; } };
+  return { ...api, artifacts, queue, company, scope, get, post, as, keyFor, doc, issue, deliver, drain, draft, balance, incoming, advance: (days: number) => { ms += days * 86_400_000; } };
 }

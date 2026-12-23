@@ -61,6 +61,22 @@ Implement `inbox.putIfAbsent` as an atomic durable insert keyed by event ID, wit
 - `company`, `livemode`, `api_version`, `type` and `created` identify the context. `data.id` identifies the resource. `data.version` may be null. When available, `data.revision` identifies the invoice revision and `data.attempt` the transmission attempt number. For `sdi_notification.received`, fetch the invoice named by `data.id`. For a test it identifies the endpoint.
 - Delivery can repeat or arrive out of order. Avoid deriving invoice state from the order of callbacks. Response bodies are discarded.
 
+## Rehearse late and repeated callbacks
+
+Download [the exercise](/docs/examples/event-recovery.mjs) and [the synthetic events](/docs/examples/event-recovery.json) into the same directory. With Node.js 22, run `node event-recovery.mjs`. No setup, keys or network are needed. The unsigned fixtures start **after** signature verification. Keep the signature check on real requests.
+
+Each case has the public `events`, the order in which the consumer sees them in `arrivals` and an `expected` result. For each new event, `read` contains the relevant fields from a simulated invoice lookup. It can already reflect a later state. The earlier-attempt example also includes a slow reply. Use the same records to test your own consumer.
+
+| Case | Expected result |
+| --- | --- |
+| `out_of_order` | Delivery arrives first. Four different events survive, even when three share a version and timestamp. |
+| `missing_webhook` | Polling finds MC. The invoice is issued and delivery failed. Check customer follow-up. |
+| `duplicate` | Two unique events and two repetitions leave one rejected invoice. |
+| `earlier_attempt` | Attempt two delivered. Ignore the older read from the failed attempt. |
+| `late_receipt` | A submitted invoice reaches delivered twelve hours later on the simulated clock. |
+
+Use an atomic inbox key of company, mode and event ID for both transport methods. A worker calls `GET /v1/invoices/{id}` using the business and mode authorized for that consumer. Save the invoice only if its version is newer. If a read is behind the event, retry the read. Investigate different values at the same version. Mark work complete with the state update in one transaction. Retry an unfinished row after a crash. The in-memory example resets on exit.
+
 ## Recover a missing update
 
 1. Query `GET /v1/webhook_deliveries?endpoint=we_…` for the latest attempts. A 2xx succeeds. HTTP 410 disables a destination. Other failures retry after approximately 5 seconds, 5 minutes, 30 minutes, 2 hours, 6 hours, 12 hours and then daily. Repeated failures slow down delivery and can disable the endpoint after five days.

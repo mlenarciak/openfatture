@@ -208,6 +208,9 @@ test('OpenAPI and the downloadable walkthroughs match the exact sources used by 
     ['examples/first-sale.mts', 'apps/docs/public/examples/first-sale.mts', 'text/plain'],
     ['examples/first-sale.php.txt', 'apps/docs/public/examples/first-sale.php.txt', 'text/plain'],
     ['examples/first-sale.sh', 'apps/docs/public/examples/first-sale.sh', 'text/plain'],
+    ['examples/event-recovery.json', 'apps/docs/public/examples/event-recovery.json', 'application/json'],
+    ['examples/event-recovery.mjs', 'apps/docs/public/examples/event-recovery.mjs', 'text/javascript'],
+    ['examples/sandbox-failures.json', 'apps/docs/public/examples/sandbox-failures.json', 'application/json'],
     ['examples/period-close.mjs', 'apps/docs/public/examples/period-close.mjs', 'text/javascript'],
     ['examples/history.mjs', 'apps/docs/public/examples/history.mjs', 'text/javascript'],
     ['examples/forfettario.mjs', 'apps/docs/public/examples/forfettario.mjs', 'text/javascript'],
@@ -223,6 +226,9 @@ test('OpenAPI and the downloadable walkthroughs match the exact sources used by 
   const llms = await (await request.get('/docs/llms.txt')).text();
   expect(llms).toContain('https://openfatture.com/docs/examples/team-keys.mjs');
   expect(llms).toContain('https://openfatture.com/docs/api-testing.json');
+  for (const asset of ['event-recovery.json', 'event-recovery.mjs', 'sandbox-failures.json']) {
+    expect(llms).toContain('https://openfatture.com/docs/examples/' + asset);
+  }
   const matrix = await request.get('/docs/api-testing.json');
   expect(matrix.status()).toBe(200);
   expect(matrix.headers()['content-type']).toContain('application/json');

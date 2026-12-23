@@ -1,0 +1,34 @@
+{
+  "object": "sandbox_failures.v1",
+  "livemode": false,
+  "incoming": [
+    {
+      "request": { "sdi_id": "930001", "file_name": "opaque.xml.p7m", "content_base64": "MIIA" },
+      "issue": "signed_envelope"
+    },
+    {
+      "request": { "sdi_id": "930002", "file_name": "opaque.zip", "content_base64": "UEsDBA==" },
+      "issue": "zip"
+    },
+    {
+      "request": { "sdi_id": "930003", "file_name": "missing.xml", "sample": "domestic", "metadata": "missing" },
+      "issue": "missing_metadata"
+    },
+    {
+      "request": { "sdi_id": "930004", "file_name": "mismatch.xml", "sample": "domestic", "metadata": "wrong_hash" },
+      "issue": "metadata_mismatch"
+    }
+  ],
+  "export_problems": [
+    {
+      "method": "POST",
+      "path": "/v1/period_exports",
+      "problem": { "status": 503, "code": "service_unavailable", "retryable": true }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/period_exports/{id}",
+      "problem": { "status": 410, "code": "evidence_unavailable", "retryable": false }
+    }
+  ]
+}
