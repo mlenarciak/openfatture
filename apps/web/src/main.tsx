@@ -11,7 +11,6 @@ import './styles.css';
 /** Shown only when no catalogue can be downloaded (the network is gone), so it carries both languages. */
 const BOOT_FAILURE = 'Openfatture non si è caricato: controlla la connessione e ricarica la pagina. · Openfatture did not load: check your connection and reload the page.';
 
-export const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 20_000, retry: 1, refetchOnWindowFocus: false } } });
 // Public visitors load the entry screens first; the workspace shell and its features load on entry.
 const screens = () => import('./app/workspace-screens');
 const AppShell = lazy(async () => {
@@ -88,24 +87,34 @@ const routes = [
   // Rendered by EntryShell around the router's outlet; registered so that they are not unknown routes.
   ...Object.values(LEGAL_PATHS).map(path => createRoute({ getParentRoute: () => rootRoute, path, component: () => null })),
 ];
-const router = createRouter({ routeTree: rootRoute.addChildren(routes), defaultNotFoundComponent: NotFound });
-declare module '@tanstack/react-router' { interface Register { router: typeof router } interface HistoryState { workspaceCompany?: string; copyInvoice?: string; reviewQueue?: 'purchase_inbox_summary' | 'transmission_exception_summary' } }
+const buildRouter = () => createRouter({ routeTree: rootRoute.addChildren(routes), defaultNotFoundComponent: NotFound });
+declare module '@tanstack/react-router' { interface Register { router: ReturnType<typeof buildRouter> } interface HistoryState { workspaceCompany?: string; copyInvoice?: string; reviewQueue?: 'purchase_inbox_summary' | 'transmission_exception_summary' } }
 
-// The browser demo writes its copy (activity labels, channel descriptions, bulk-request details) when it answers, in
-// the current language: refetch after a switch. Legacy `/api` text needs only the re-render `useI18n()` triggers: the
-// screens write it in the page's language from ids, structured fields and error codes (see apps/web/README.md).
-subscribeLocale(() => void queryClient.invalidateQueries());
-// A session that ends (signed out here or in another tab, or refused on refresh) leaves no data of it on screen.
-subscribeAuth(() => { if (!authenticated()) queryClient.clear(); });
+// Vite can evaluate the entry with different timestamped URLs on a cold start. A module-local flag is
+// insufficient. Claim the actual container before starting the router, subscriptions or asynchronous reads.
+function mount(container: HTMLElement) {
+  if (container.hasAttribute('data-openfatture-mounted')) return;
+  container.setAttribute('data-openfatture-mounted', '');
+  const router = buildRouter();
+  const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 20_000, retry: 1, refetchOnWindowFocus: false } } });
+  // The browser demo writes its copy (activity labels, channel descriptions, bulk-request details) when it answers, in
+  // the current language: refetch after a switch. Legacy `/api` text needs only the re-render `useI18n()` triggers: the
+  // screens write it in the page's language from ids, structured fields and error codes (see apps/web/README.md).
+  subscribeLocale(() => void queryClient.invalidateQueries());
+  // A session that ends (signed out here or in another tab, or refused on refresh) leaves no data of it on screen.
+  subscribeAuth(() => { if (!authenticated()) queryClient.clear(); });
 
-const root = createRoot(document.getElementById('root')!);
-// The catalogue and config.json load in parallel; nothing renders before both settle, so a visitor never sees the
-// page change language after it appears. An error screen re-reads its message in the loaded language.
-const i18nReady = initI18n(true);
-Promise.all([i18nReady, loadConfig()])
-  .then(() => root.render(<StrictMode><QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider></StrictMode>))
-  .catch(async (error: Error) => {
-    try { await i18nReady; }
-    catch { document.getElementById('root')!.textContent = BOOT_FAILURE; return; }
-    root.render(<AuthErrorScreen error={error} />);
-  });
+  const root = createRoot(container);
+  // The catalogue and config.json load in parallel; nothing renders before both settle, so a visitor never sees the
+  // page change language after it appears. An error screen re-reads its message in the loaded language.
+  const i18nReady = initI18n(true);
+  Promise.all([i18nReady, loadConfig()])
+    .then(() => root.render(<StrictMode><QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider></StrictMode>))
+    .catch(async (error: Error) => {
+      try { await i18nReady; }
+      catch { container.textContent = BOOT_FAILURE; return; }
+      root.render(<AuthErrorScreen error={error} />);
+    });
+}
+
+mount(document.getElementById('root')!);
