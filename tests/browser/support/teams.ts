@@ -64,7 +64,8 @@ export async function withLocalApi(name: 'teams' | 'personal' | 'activity', use:
   }
 }
 
-export const test = base.extend<{ team: ReturnType<typeof fixture> }>({
+export type Team = ReturnType<typeof fixture>;
+export const test = base.extend<{ team: Team }>({
   team: async ({ request }, use) => {
     await withLocalApi('teams', (api, company) => use(fixture(request, api, company)));
   },

@@ -81,6 +81,14 @@ Usa un file riservato in UTF-8 con l’intestazione esatta `reference,date,direc
 
 Se converti un estratto della banca, conserva entrambi i file in modo riservato. L’impronta identifica esattamente il CSV che hai verificato. La conversione non dimostra l’autenticità o completezza dell’estratto. Il modulo calcola l’impronta del riferimento in locale e invia solo codice del conto, data, verso, importo, valuta e impronte.
 
+## Verifica un abbinamento nello spazio di lavoro
+
+Da **Scadenziario → Movimenti bancari**, apri **Controlla abbinamenti** su una riga. **Cerca un pagamento** mostra le registrazioni dello stesso verso con importi disponibili. Un rimborso del fornitore può comparire tra le entrate. Filtra per mese del pagamento e tipo. Passa alla pagina seguente anche se i filtri lasciano vuota quella corrente.
+
+Con **Verifica documento** confronta riferimento, controparte, numero, date e importo con la fonte. Inserisci un importo parziale o scegli il massimo disponibile su entrambi i lati. Controlla i due residui e conferma. Per esempio, se abbini 10 € di un’uscita di 40,50 € a una registrazione di 25 €, restano 30,50 € sul movimento e 15 € sul pagamento. Il dovuto in fattura resta invariato.
+
+Lo **Storico abbinamenti** riporta ogni decisione e i riscontri. Per correggere un abbinamento annullalo per intero. Puoi escludere un movimento senza abbinamenti indicando il motivo e riaprirlo in seguito. Se manca la risposta o cambiano i dati, aggiorna e controlla lo storico prima di riprovare. Il commercialista può consultare lo storico senza modificarlo.
+
 ## Abbina incassi e pagamenti già registrati
 
 L’abbinamento spiega una registrazione esistente senza crearne una nuova. Per ogni rettifica servono insieme `statements:write`, `collections:write`, `invoices:read` e `received_invoices:read`. La chiave che può solo importare non può decidere gli abbinamenti.
