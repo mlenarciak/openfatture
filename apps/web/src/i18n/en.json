@@ -2468,6 +2468,27 @@
       "missing_due_date": "Missing due date"
     }
   },
+  "starter": {
+    "shell": "Bash",
+    "title": "Send your first test invoice",
+    "guide": "Read the guide",
+    "preset": "Choose the developer sandbox for a limited company (S.r.l., RF01) to run this example.",
+    "heading": "Try an S.r.l. sale",
+    "safe": "The example simulates a €122 sale. No file goes to SdI or a customer.",
+    "keyName": "First sale · sandbox",
+    "create": "Prepare a test key",
+    "key": "Review the four permissions and save the 30-day key securely. Reuse it for each simulation, then revoke it.",
+    "client": "Example",
+    "outcome": "Simulate",
+    "RC": "RC · delivered",
+    "MC": "MC · non-delivery",
+    "NS": "NS · rejection",
+    "download": "Download",
+    "run": "Check the file, then run the command in Bash from its folder. Paste the key only when prompted.",
+    "command": "test command",
+    "retry": "Save the command for retries. Each outcome or new reference creates a separate test invoice on the next run.",
+    "new": "Use a new reference"
+  },
   "developers": {
     "title": "Developers",
     "keys": "API keys",

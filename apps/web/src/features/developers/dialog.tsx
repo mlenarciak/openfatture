@@ -9,7 +9,7 @@ import { ifMatch } from '../invoices/model';
 import { Problem, Time } from '../access/shared';
 import { Editor } from './editor';
 import { Copy, Grants, ModeLabel } from './examples';
-import { defaults, hasLive, needsConfirmation, prepare, type Change, type Issued, type Policy, type Target } from './policy';
+import { defaults, firstSaleSettings, hasLive, needsConfirmation, prepare, type Change, type Issued, type Policy, type Target } from './policy';
 
 type Props = { target: Target; change: Change; close: () => void; changed: () => void };
 
@@ -21,7 +21,8 @@ export function ChangeDialog({ change, target, close, changed }: Props) {
   const notice = useRef<HTMLDivElement>(null);
   const app = target.installation;
   const [settings, setSettings] = useState<typeof defaults>(() => app ? { ...defaults, name: app.name, permissions: [...app.scopes],
-    mode: app.livemode ? 'live' : 'test', expiry: app.expires_at ? 'grant' : '90' } : defaults);
+    mode: app.livemode ? 'live' : 'test', expiry: app.expires_at ? 'grant' : '90' }
+    : change.action === 'create' && change.starter ? firstSaleSettings(target, t('starter.keyName')) : defaults);
   const [review, setReview] = useState<Policy>();
   const [confirm, setConfirm] = useState(false);
   const [overlap, setOverlap] = useState('0');

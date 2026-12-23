@@ -7,7 +7,7 @@ export type Issued = components['schemas']['ApiKeyIssued'];
 export type Policy = components['schemas']['ApiKeyCreateRequest'];
 export type Owner = 'company' | 'account';
 export type Target = { owner: Owner; company: string; id: string; name: string; sandbox: boolean; management: boolean; installation?: Installation };
-export type Change = { action: 'create' } | { action: 'rotate' | 'revoke'; item: Key };
+export type Change = { action: 'create'; starter?: boolean } | { action: 'rotate' | 'revoke'; item: Key };
 export type Mode = NonNullable<Key['mode']>;
 export type Expiry = 'grant' | '30' | '90' | '365' | 'custom' | 'never';
 export type Settings = {
@@ -20,6 +20,12 @@ export const defaults: Settings = {
   name: '', kind: 'operational', mode: 'test', expiry: '90', custom: '', agent: false,
   permissions: ['invoices:read'], companies: [], actions: [], ceiling: [], modes: ['test'],
 };
+
+export function firstSaleSettings(target: Target, name: string): Settings {
+  if (!target.sandbox || target.owner !== 'company' || target.installation) return defaults;
+  return { ...defaults, name, expiry: '30',
+    permissions: ['company:read', 'invoices:write', 'invoices:issue', 'invoices:send'] };
+}
 
 export const delegatesKeys = (actions: readonly ManagementScope[]) => actions.includes('keys:create') || actions.includes('keys:rotate');
 export const toggle = <T>(list: T[], value: T): T[] => list.includes(value) ? list.filter(item => item !== value) : [...list, value];

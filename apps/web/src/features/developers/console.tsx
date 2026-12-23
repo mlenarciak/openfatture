@@ -13,6 +13,7 @@ import { ChangeDialog } from './dialog';
 import { Copy, Grants, Identity, ModeLabel, Quickstart } from './examples';
 import type { Change, Key, Owner, Target } from './policy';
 
+const Starter = lazy(() => import('./starter'));
 const Apps = lazy(() => import('./apps'));
 const Webhooks = lazy(() => import('./webhooks'));
 
@@ -43,6 +44,7 @@ function Registry({ target, children, onEvents, onApps }: { target: Target; onAp
   const { t, locale } = useI18n();
   const { name, company, owner } = target;
   const [change, setChange] = useState<Change>();
+  const [loadStarter, setLoadStarter] = useState(false);
   const [revoked, setRevoked] = useState(false);
   const cache = useQueryClient();
   const pages = usePages(target.id);
@@ -68,6 +70,13 @@ function Registry({ target, children, onEvents, onApps }: { target: Target; onAp
       </div>
     </Header>
     {children}
+    {owner === 'company' && target.sandbox &&
+      <details className="dev-starter" onToggle={event => { if (event.currentTarget.open) setLoadStarter(true); }}>
+        <summary>{t('starter.title')}</summary>
+        {loadStarter && <Suspense fallback={<Loading />}>
+          <Starter company={company} create={() => start({ action: 'create', starter: true })} />
+        </Suspense>}
+      </details>}
     <div className="dev-layout">
       <section className="dev-registry" aria-labelledby="dev-keys" ref={pages.top} tabIndex={-1}>
         <div className="dev-row">

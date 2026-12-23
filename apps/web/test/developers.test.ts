@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaults, needsConfirmation, prepare, restrictAgent, type Settings, type Target } from '../src/features/developers/policy';
+import { defaults, firstSaleSettings, needsConfirmation, prepare, restrictAgent, type Settings, type Target } from '../src/features/developers/policy';
 import { sample } from '../src/features/developers/samples';
 
 const now = Date.parse('2026-03-26T14:00:00Z');
@@ -9,6 +9,16 @@ const sandbox: Target = { ...company, sandbox: true };
 const issue = (settings: Partial<Settings>, target = company) => prepare({ ...defaults, name: ' CRM ', ...settings }, target, now);
 
 describe('credential review', () => {
+  it('only prefills the first sale for a company sandbox with a short, limited test key', () => {
+    const settings = firstSaleSettings(sandbox, 'Sales');
+    expect(issue(settings, sandbox)).toEqual({ name: 'Sales', kind: 'operational', mode: 'test', agent: false,
+      expires_at: '2026-04-25T14:00:00.000Z', scopes: ['company:read', 'invoices:write', 'invoices:issue', 'invoices:send'] });
+    expect(firstSaleSettings(company, 'Other')).toEqual(defaults);
+    expect(firstSaleSettings({ ...account, sandbox: true }, 'Other')).toEqual(defaults);
+    expect(firstSaleSettings({ ...sandbox, installation: {} as Target['installation'] }, 'Other')).toEqual(defaults);
+    expect(defaults.permissions).toEqual(['invoices:read']);
+  });
+
   it('starts with just test invoice read and a fixed 90-day lifetime, ignoring any hidden fields', () => {
     const expected = { name: 'CRM', kind: 'operational', scopes: ['invoices:read'], mode: 'test', agent: false, expires_at: '2026-06-24T14:00:00.000Z' };
     expect(issue({ actions: ['keys:create'], companies: ['companies:write'], ceiling: ['customers:write'], modes: ['live'] })).toEqual(expected);
