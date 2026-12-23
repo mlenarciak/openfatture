@@ -54,6 +54,18 @@ const notes: Record<string, [string, string]> = {
     'Per un evento perso durante una pausa indica un endpoint attivo che riceve quel tipo di evento.',
     'To recover an event missed during a pause, select an enabled endpoint subscribed to its type.',
   ],
+  listTransmissionExceptions: [
+    'Le soglie di 30 minuti e 5 giorni servono a organizzare i controlli. Consulta anche i casi già presi in carico.',
+    'The 30-minute and five-day thresholds organize follow-up. Include cases already being handled.',
+  ],
+  retrieveTransmissionException: [
+    'Confronta l’esito corrente con il tentativo originale. Una ricevuta tardiva può chiudere l’anomalia.',
+    'Compare the current outcome with the original attempt. A late receipt can clear a case.',
+  ],
+  acknowledgeTransmissionException: [
+    'Indica entrambe le versioni appena lette. Prendere in carico non modifica l’esito fiscale e non invia la fattura.',
+    'Supply both versions just reviewed. Taking ownership does not change fiscal status or send an invoice.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

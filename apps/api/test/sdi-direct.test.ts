@@ -443,3 +443,42 @@ it.runIf(endpoint)('fences the real DynamoDB adapter and reconciles a duplicate 
     expect((await t.ledger.jobs.attempt(t.scope, t.id, 1))!.attempt.notifications).toHaveLength(1);
   } finally { await local.drop(); }
 }, 30000);
+
+/** Exercise the real transport boundary with a synthetic signed receipt and no network. */
+async function reviewLostReply(store?: KeyValueStore) {
+  const t = await setup(true, store);
+  const job = await t.queue();
+  t.submit.mockRejectedValueOnce(new Error('timeout after handoff'));
+  await dispatch(t.ledger, job, t.ports);
+  const path = '/v1/transmission_exceptions';
+  const get = (url: string) => t.call({ method: 'GET', url, headers: t.headers });
+  const result = await get(path);
+  expect(result.statusCode, result.body).toBe(200);
+  const current = result.json().data[0];
+  expect(current).toMatchObject({ invoice: t.id, reason: 'unknown_outcome', operator_alarm: true, livemode: true, state: 'open' });
+  const detail = path + '/' + current.id;
+  const acknowledge = () => t.call({ method: 'POST', url: detail + '/acknowledge', headers: t.headers,
+    payload: { invoice_version: current.invoice_version, attempt_version: current.attempt_version } });
+  const claimed = await acknowledge();
+  expect(claimed.statusCode, claimed.body).toBe(200);
+  expect((await get(detail)).json()).toMatchObject({ state: 'acknowledged', operator_alarm: true, receipt_link_available: false });
+  expect((await t.send()).statusCode).toBe(409);
+  expect(t.submit).toHaveBeenCalledTimes(1);
+  const delivery = receipt('RC', t.files[0]!);
+  expect(await t.consume(delivery)).toBe('applied');
+  expect(await t.consume(delivery)).toBe('duplicate');
+  expect((await get(detail)).json()).toMatchObject({ state: 'clear', invoice_status: 'delivered', receipt_link_available: true,
+    reason: null, operator_alarm: false, acknowledgment: { reason: 'unknown_outcome' } });
+  expect((await get(path)).json().data).toEqual([]);
+  expect((await acknowledge()).statusCode).toBe(409);
+  const events = (await get('/v1/events?type=invoice.delivered')).json().data;
+  expect(events).toHaveLength(1);
+  expect(events[0].data).toMatchObject({ id: t.id, attempt: 1, revision: 1 });
+  expect(t.submit).toHaveBeenCalledTimes(1);
+}
+it('tracks an unknown outcome independently and clears only on matched receipt', () => reviewLostReply());
+it.runIf(endpoint)('fences follow-up against live receipt recovery on DynamoDB Local', async () => {
+  const local = await createLocalLedger(endpoint!);
+  try { await reviewLostReply(new DynamoKV({ table: local.table, client: local.client })); }
+  finally { await local.drop(); }
+}, 30_000);

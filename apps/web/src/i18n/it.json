@@ -2132,6 +2132,32 @@
       "replay": "Invia di nuovo lo stesso evento a questo URL con un nuovo ID di consegna. L’invio allo SdI rimane invariato."
     }
   },
+  "exceptions": {
+    "title": "Da verificare",
+    "heading": "Invii da verificare",
+    "refresh": "Aggiorna anomalie",
+    "lead": "La presa in carico indica chi sta verificando il caso. Non invia di nuovo la fattura, non disattiva gli avvisi e non cambia l’esito.",
+    "permission": "Prendere in carico le anomalie di invio (richiede anche la lettura delle fatture)",
+    "days": "{days} g {hours} h",
+    "hours": "{hours} h {minutes} min",
+    "empty": "Nessun invio da verificare.",
+    "emptyPage": "Nessuna verifica in sospeso in questa pagina.",
+    "acknowledged": "In carico",
+    "open": "Da prendere in carico",
+    "clear": "Risolto",
+    "attempt": "Tentativo {number}",
+    "owner": "In carico a",
+    "previous": "Verifica precedente di",
+    "take": "Prendi in carico",
+    "reasons": {
+      "evidence_conflict": "Controlla i documenti originali con il gestore del canale prima di procedere.",
+      "unknown_outcome": "Il file potrebbe essere arrivato allo SdI. Verifica il tentativo originale prima di un nuovo invio.",
+      "submission_overdue": "Invio in sospeso da almeno 30 minuti. Verifica la coda.",
+      "outcome_overdue": "Esito mancante dopo cinque giorni. Confronta l’identificativo SdI con la ricevuta originale.",
+      "provider_refused": "Il canale ha rifiutato il file. Verifica i dettagli dell’errore.",
+      "rejected": "Lo SdI ha scartato la fattura. Controlla i codici di scarto del tentativo originale."
+    }
+  },
   "developers": {
     "title": "Sviluppatori",
     "keys": "Chiavi API",

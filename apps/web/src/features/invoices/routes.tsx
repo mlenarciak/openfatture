@@ -3,7 +3,7 @@
  * `/fatture` (the list), `/fatture/nuova` and `/fatture/:id` (the editor for a draft, else the invoice with its
  * status timeline), `/clienti`. The real workspace only mounts its explicitly scoped routes.
  */
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from '@tanstack/react-router';
 import { useQuery, type Query } from '@tanstack/react-query';
 import { DirectSession, useBilling } from './billing';
@@ -149,9 +149,12 @@ function InvoiceScreen({ company, id, writable }: { company: string; id?: string
   return <div ref={root}>{id && invoice.data && (!editable || invoice.data.status !== 'draft' || (live && !ordinary(invoice.data))) ? <InvoiceDetail key={invoice.data.id + '/' + String(editing)} company={company} invoice={invoice.data} refresh={refresh} /> : <Editor key={mine} company={company} source={id ? undefined : invoice.data} invoice={id ? invoice.data : undefined} onCreated={created => { if (mine === generation.current) adopted.current = created; }} />}</div>;
 }
 
+const Exceptions = lazy(() => import('./exceptions'));
+
 function InvoiceList({ company, writable }: { company: string; writable: boolean }) {
   const { api, live, keys, check } = useBilling(company);
   const target = live ? '/reale/fatture/$id' : '/fatture/$id';
+  const [exceptions, setExceptions] = useState(false);
   const { t, locale, date } = useI18n();
   const [status, setStatus] = useState<Status | ''>('');
   const [from, setFrom] = useState('');
@@ -199,6 +202,7 @@ function InvoiceList({ company, writable }: { company: string; writable: boolean
   return <div className="invoice-page">
     <div className="page-heading"><PageTitle text={title}>{title}</PageTitle>
       <div className="flex flex-wrap gap-2">
+        <Button variant="outline" aria-expanded={exceptions} onClick={() => setExceptions(!exceptions)}>{t('exceptions.title')}</Button>
         {live && <Button variant="outline" disabled={invalid || list.isFetching} onClick={() => void list.refetch()}>
           <RefreshCw aria-hidden="true" size={16} />{t('received.refresh')}
         </Button>}
@@ -206,6 +210,7 @@ function InvoiceList({ company, writable }: { company: string; writable: boolean
       </div>
     </div>
     <p className="onboarding-lead">{t(live ? 'direct.list' : 'invoices.list.lead')}</p>
+    {exceptions && <Suspense fallback={<Pending />}><Exceptions key={company + live} company={company} /></Suspense>}
     {live ? <details className="invoice-filter-panel">
       <summary>{t(filtered ? 'direct.filtersActive' : 'direct.filters')}</summary>
       {filters}

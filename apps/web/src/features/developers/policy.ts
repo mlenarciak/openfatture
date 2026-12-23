@@ -23,7 +23,7 @@ export const defaults: Settings = {
 export const delegatesKeys = (actions: readonly ManagementScope[]) => actions.includes('keys:create') || actions.includes('keys:rotate');
 export const toggle = <T>(list: T[], value: T): T[] => list.includes(value) ? list.filter(item => item !== value) : [...list, value];
 
-const allowedForAgent = (scope: string) => !scope.startsWith('webhooks:') && !['company:write', 'companies:write', 'invoices:issue', 'invoices:send'].includes(scope);
+const allowedForAgent = (scope: string) => !scope.startsWith('webhooks:') && !['company:write', 'companies:write', 'invoices:issue', 'invoices:send', 'transmissions:write'].includes(scope);
 export function restrictAgent(settings: Settings): Settings {
   return {
     ...settings, agent: true,

@@ -20,7 +20,7 @@ import type { DerivedTransmission, TransmissionAttempt } from '@openfatture/prov
 import type { ProviderEvent } from '@openfatture/providers/contract';
 import type { HeldInvoice, SandboxAnswer, SandboxRegistry } from '@openfatture/providers/sandbox';
 import type { EventType } from '../events/types.js';
-import { invoiceRecordSchema, INVOICE_ID, type InvoiceRecord, type SdiSummary } from './invoices.js';
+import { invoiceRecordSchema, INVOICE_ID, type InvoiceRecord } from './invoices.js';
 import { entityOf, fiscalProfileRecordSchema } from './entities.js';
 import { gsi2, keys, partition, shardOf } from './keys.js';
 import { outboxItem } from './outbox.js';
@@ -88,10 +88,12 @@ export const jobKey = (scope: TenantScope, job: Pick<JobRecord, 'kind' | 'id'>) 
  * The invoice's transmission as its record keeps it (`sdi`, `status`, `fiscal_issuance`): `status_at` moves when the
  * status changes, `sent_at` is the first send's.
  */
-export function transmissionSummary(derived: DerivedTransmission, attempts: readonly TransmissionAttempt[], previous: SdiSummary | undefined, now: Date): Pick<InvoiceRecord, 'status' | 'sdi' | 'fiscal_issuance'> {
+export function transmissionSummary(derived: DerivedTransmission, attempts: readonly TransmissionAttempt[], prior: Pick<InvoiceRecord, 'status' | 'sdi'>, now: Date): Pick<InvoiceRecord, 'status' | 'sdi' | 'fiscal_issuance'> {
   const best = attempts.find(attempt => attempt.number === derived.best_attempt)!;
   const stamp = now.toISOString();
-  const same = previous !== undefined && previous.phase === derived.phase && previous.best_attempt === derived.best_attempt;
+  const previous = prior.sdi;
+  // Submitted and rejected both have no phase. A late NS must still start its own review clock.
+  const same = prior.status === derived.status && previous !== undefined && previous.phase === derived.phase && previous.best_attempt === derived.best_attempt;
   const errors = derived.errors ?? [];
   return {
     status: derived.status, fiscal_issuance: derived.fiscal_issuance,
@@ -299,4 +301,18 @@ export function jobRelease(key: Key, change: { next?: string; events?: readonly 
   return change.next === undefined
     ? { set: { state: 'done', updated: stamp, ...reason }, remove: ['lease_until', 'events', 'gsi2pk', 'gsi2sk'] }
     : { set: { next_attempt_at: change.next, ...gsi2('DUE', shardOf(key), change.next, key), updated: stamp, ...reason, ...(change.events?.length ? { events: JSON.parse(JSON.stringify(change.events)) as Value } : {}) }, remove: ['lease_until', ...(change.events?.length ? [] : ['events'])] };
+}
+
+/** Acknowledgments are company/mode records alongside the original attempts, never operator decisions or jobs. */
+export const transmissionAckKey = (scope: TenantScope, id: string): Key => ({
+  pk: partition(scope), sk: 'TXACK#' + id,
+});
+
+export const exceptionInvoiceQuery = (scope: TenantScope, invoice?: string) => ({
+  pk: partition(scope), sk: { prefix: 'INV#' + (invoice ?? '') }, order: 'desc' as const,
+});
+
+export function isTransmissionInvoice(scope: TenantScope, item: Item) {
+  return typeof item.id === 'string' && INVOICE_ID.test(item.id) && item.object === 'invoice'
+    && item.livemode === (scope.mode === 'live') && item.sk === keys.entity(scope, 'INV', item.id).sk && !!item.sdi;
 }

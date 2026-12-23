@@ -39,12 +39,15 @@ describe('the committed /v1 OpenAPI document', () => {
       '/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/invoices', '/v1/invoices/preview', '/v1/invoices/summary', '/v1/invoices/validate', '/v1/invoices/{id}',
       '/v1/invoices/{id}/credit_note', '/v1/invoices/{id}/debit_note', '/v1/invoices/{id}/finalize', '/v1/invoices/{id}/pdf', '/v1/invoices/{id}/proforma.pdf', '/v1/invoices/{id}/reopen', '/v1/invoices/{id}/send', '/v1/invoices/{id}/transmissions', '/v1/invoices/{id}/transmissions/{attempt}/files/{kind}', '/v1/invoices/{id}/void', '/v1/invoices/{id}/xml', '/v1/lookups/vat', '/v1/me', '/v1/me/consents', '/v1/me/invitations', '/v1/me/invitations/{invitation}/accept', '/v1/me/invitations/{invitation}/decline', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/meta/sandbox', '/v1/numbering_series', '/v1/products', '/v1/products/{id}',
       '/v1/received_invoices', '/v1/received_invoices/{id}/xml', '/v1/session', '/v1/session/logout', '/v1/session/refresh', '/v1/test_helpers/invoices/{id}/sdi_notifications',
+      '/v1/transmission_exceptions', '/v1/transmission_exceptions/{id}', '/v1/transmission_exceptions/{id}/acknowledge',
       '/v1/webhook_deliveries', '/v1/webhook_deliveries/{id}', '/v1/webhook_deliveries/{id}/replay',
       '/v1/webhook_endpoints', '/v1/webhook_endpoints/{id}', '/v1/webhook_endpoints/{id}/roll_secret', '/v1/webhook_endpoints/{id}/test',
     ]);
     // The least scope a key needs, as the authorization matrix checks it (src/v1/authz.ts, where a write scope of
     // customers or products also reads them).
     const scopes: Record<string, string[]> = {
+      'get /v1/transmission_exceptions': ['invoices:read'], 'get /v1/transmission_exceptions/{id}': ['invoices:read'],
+      'post /v1/transmission_exceptions/{id}/acknowledge': ['invoices:read', 'transmissions:write'],
       'get /v1/events': ['events:read'], 'get /v1/events/{id}': ['events:read'], 'post /v1/events/{id}/redeliver': ['webhooks:replay'],
       'get /v1/webhook_deliveries': ['webhooks:write', 'webhooks:replay'], 'get /v1/webhook_deliveries/{id}': ['webhooks:write', 'webhooks:replay'],
       'post /v1/webhook_deliveries/{id}/replay': ['webhooks:replay'],
@@ -119,7 +122,7 @@ describe('the committed /v1 OpenAPI document', () => {
       'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'FiscalProfile', 'FiscalProfilePatchRequest',
       'InvitationCreated', 'InvitationInbox', 'InviteMemberRequest', 'Invoice', 'InvoiceAdjustmentRequest', 'InvoiceCreateRequest', 'InvoiceDefaultApplied', 'InvoiceFinalizeRequest', 'InvoiceLine', 'InvoiceList', 'InvoiceListItem', 'InvoiceParty', 'InvoicePatchRequest', 'InvoicePdfLink', 'InvoicePreview', 'InvoicePreviewRequest', 'InvoiceReopenRequest', 'InvoiceSdi', 'InvoiceSendRequest', 'InvoiceSendResult', 'InvoiceSummary', 'InvoiceValidation', 'InvoiceWarning',
       'Me', 'NumberingSeries', 'NumberingSeriesList', 'PrepareVatReviewRequest', 'Problem', 'Product', 'ProductCreateRequest', 'ProductList',
-      'ProductPatchRequest', 'ReceivedInvoice', 'ReceivedInvoiceList', 'RulePack', 'RulePackList', 'SandboxReference', 'SdiArtifactLink', 'SdiError', 'SdiNotificationRequest', 'SdiNotificationResult', 'Session', 'TeamInvitation', 'TeamInvitationList', 'Transmission', 'TransmissionList', 'UpdateMemberRequest', 'UpdateVatReviewRequest', 'VatLookup', 'VatLookupRequest', 'VatReview', 'VatReviewUpload',
+      'ProductPatchRequest', 'ReceivedInvoice', 'ReceivedInvoiceList', 'RulePack', 'RulePackList', 'SandboxReference', 'SdiArtifactLink', 'SdiError', 'SdiNotificationRequest', 'SdiNotificationResult', 'Session', 'TeamInvitation', 'TeamInvitationList', 'Transmission', 'TransmissionException', 'TransmissionExceptionAcknowledgeRequest', 'TransmissionExceptionList', 'TransmissionList', 'UpdateMemberRequest', 'UpdateVatReviewRequest', 'VatLookup', 'VatLookupRequest', 'VatReview', 'VatReviewUpload',
       'WebhookDelivery', 'WebhookDeliveryList', 'WebhookEndpoint', 'WebhookEndpointCreateRequest', 'WebhookEndpointList',
       'WebhookEndpointPatchRequest', 'WebhookSigningKey',
     ]);

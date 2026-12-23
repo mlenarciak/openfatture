@@ -63,6 +63,17 @@ The same business opens with **SdI sending enabled** when you sign back in. Prac
 
 If the profile changes, return to verification. If the response is lost, reopen the same invoice and check the outcome before retrying. Avoid a duplicate send or a manual upload of the same XML.
 
+## Review a stalled or uncertain transmission
+
+In **Invoices → Follow-up** inspect the file, SdI ID, current attempt and elapsed time. The queue includes rejections, provider refusals, evidence conflicts and unknown outcomes. Pending submission enters the queue after 30 minutes from the scheduled time or current phase. A submitted attempt enters it after five days pending an outcome. These are operational reminders. An overdue record alone does not establish a failure.
+
+1. With invoice read permission, list `GET /v1/transmission_exceptions`. Filter by `invoice=inv_…` or `reason=unknown_outcome`. Follow `next_cursor` even if a page is empty. The query also covers invoices issued before the queue existed.
+2. Open `GET /v1/transmission_exceptions/{id}` and compare `attempt_state` with `invoice_status` and `fiscal_issuance`. Inspect the invoice’s transmission history for earlier attempts or conflicting evidence. A direct attempt with `receipt_link_available: true` has an authenticated receipt route under `/v1/invoices/{invoice}/transmissions/{attempt}/files/receipt`.
+3. Choose **Take responsibility** or send `POST /v1/transmission_exceptions/{id}/acknowledge` with both versions from that read, for example `{"invoice_version":4,"attempt_version":2}`. An integration needs `transmissions:write` and invoice read access. The same caller can safely repeat the request for unchanged evidence. On `409` retrieve the current record before acting.
+4. An acknowledged case stays in the queue. An acknowledgment leaves the attempt, alarms and fiscal status untouched. A later receipt can clear it or introduce new evidence requiring review. An old link still reports the attempt and its last acknowledgment. Subscribe to `transmission_exception.acknowledged` for ownership changes and `invoice.*` outcomes individually in [Webhooks](/docs/en/api/webhooks/).
+
+For an ambiguous handoff, check the original identifier and receipt before taking any further action. Neither acknowledgment nor webhook replay resends an invoice.
+
 ## Before the first send
 
 Have the operator verify the company, VAT number, tax code and mandate. Confirm the selected `cmp_…` and the live profile. The channel operator is the transmitter. Your company remains the supplier. Use the **customer’s** delivery details on outgoing invoices. The company’s own [receiving address](/docs/en/guides/self-hosting-and-sdi/) is separate.

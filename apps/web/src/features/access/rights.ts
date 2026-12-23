@@ -32,6 +32,7 @@ export function rightsFor({ role, scopes }: Grant) {
     profile: can('company:read'), editProfile: can('company:write'),
     customers: can('customers:read'), editCustomers: can('customers:write'),
     products: can('products:read'), editProducts: can('products:write'),
+    acknowledge: can('transmissions:write') && can('invoices:read'),
     invoices: can('invoices:read'), draft: can('invoices:write'), issue: can('invoices:issue'), send: can('invoices:send'),
   };
 }

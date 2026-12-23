@@ -3,7 +3,7 @@
  */
 export const EMPLOYEE_SCOPES = [
   'company:read', 'customers:read', 'customers:write', 'products:read', 'products:write',
-  'invoices:read', 'invoices:write', 'invoices:issue', 'invoices:send', 'received_invoices:read', 'events:read',
+  'invoices:read', 'invoices:write', 'invoices:issue', 'invoices:send', 'received_invoices:read', 'events:read', 'transmissions:write',
 ] as const;
 export type EmployeeScope = typeof EMPLOYEE_SCOPES[number];
 export const OPERATION_SCOPES = [...EMPLOYEE_SCOPES, 'company:write', 'webhooks:write', 'webhooks:replay'] as const;
@@ -40,6 +40,7 @@ export const WEBHOOK_TOPICS = [
   'invoice.created', 'invoice.updated', 'invoice.deleted', 'invoice.finalized', 'invoice.reopened', 'invoice.voided',
   'invoice.queued', 'invoice.submitting', 'invoice.submitted', 'invoice.delivered', 'invoice.not_delivered',
   'invoice.rejected', 'invoice.transmission_failed', 'invoice.reconciling', 'sdi_notification.received',
+  'transmission_exception.acknowledged',
   'received_invoice.created', 'numbering_series.created',
   'customer.created', 'customer.updated', 'customer.deleted', 'product.created', 'product.updated', 'product.deleted',
 ] as const;

@@ -19,7 +19,7 @@ async function downloadPdf(page: Page, label: RegExp, name: RegExp) {
 async function connect(page: Page, api: string) {
   const writes: { method: string; path: string; mode: string }[] = [];
   await hostedOwner(page);
-  await page.route(/\/v1\/(?:company|me|invoices|customers|products)(?:[/?]|$)/, async route => {
+  await page.route(/\/v1\/(?:company|me|invoices|customers|products|transmission_exceptions)(?:[/?]|$)/, async route => {
     const current = route.request();
     const { pathname, search } = new URL(current.url());
     if (pathname === '/v1/me/consents') return route.fallback();
@@ -194,4 +194,37 @@ test('production navigation, profile edits, catalogue and studio use the live le
     ]);
     await page.unrouteAll({ behavior: 'wait' });
   }, '--active');
+});
+
+test('live follow-up takes responsibility without changing any invoice or transmission', async ({ request, page }) => {
+  await withLocalApi('personal', async (api, company) => {
+    const headers = { authorization, 'openfatture-company': company, 'openfatture-mode': 'live' };
+    const created = await request.post(api + '/v1/invoices', { headers, data: {
+      customer: { type: 'it_business', name: 'Cliente Esempio', vat_number: '01234567897',
+        address: { street: 'Via Esempio', street_number: '3', postal_code: '20100', city: 'Milano', province: 'MI' },
+        delivery: { recipient_code: 'ABC1234' } },
+      lines: [{ description: 'Consulenza', unit_price: '1000.00' }],
+    } });
+    expect(created.status()).toBe(201);
+    const id = (await created.json()).id;
+    const invoice = api + '/v1/invoices/' + id;
+    expect((await request.post(invoice + '/finalize', { headers })).status()).toBe(200);
+    expect((await request.post(invoice + '/send', { headers, data: {} })).status()).toBe(200);
+    const before = await (await request.get(invoice, { headers })).json();
+    const writes = await connect(page, api);
+    await page.goto('/');
+    await page.locator('.workspace-nav a[href="/reale/fatture"]').click();
+    await page.getByRole('button', { name: 'Da verificare', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Invii da verificare' });
+    await expect(panel).toContainText('Invio in sospeso da almeno 30 minuti');
+    await page.setViewportSize({ width: 390, height: 800 });
+    await fits(page);
+    await panel.getByRole('button', { name: 'Prendi in carico' }).click();
+    await expect(panel).toContainText('In carico a');
+    await expect(panel.getByRole('button', { name: 'Prendi in carico' })).toHaveCount(0);
+    expect(writes).toEqual([{ method: 'POST', mode: 'live', path: expect.stringMatching(/^\/v1\/transmission_exceptions\/tex_.*\/acknowledge$/) }]);
+    expect(await (await request.get(invoice, { headers })).json()).toEqual(before);
+    await panel.getByRole('link').click();
+    await expect(page).toHaveURL(new RegExp('/reale/fatture/' + id));
+  }, '--active', '--age-queue');
 });

@@ -233,7 +233,7 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
         const attempt = newAttempt({ invoice_id: current.id, number, adapter: bound ? 'sdi-direct' : SEND_ATTEMPT_ADAPTER, now: stamp, ...(test_scenario ? { test_scenario } : {}) });
         const before = deriveTransmission(attempts);
         const after = deriveTransmission([...attempts, attempt])!;
-        const updated = invoiceRecordSchema.parse({ ...current, ...transmissionSummary(after, [...attempts, attempt], current.sdi, stamp), version: current.version + 1, updated: stamp.toISOString() });
+        const updated = invoiceRecordSchema.parse({ ...current, ...transmissionSummary(after, [...attempts, attempt], current, stamp), version: current.version + 1, updated: stamp.toISOString() });
         const queued: JobRecord = { object: 'job', id: `job_${ulid(stamp.getTime())}`, kind: 'send', invoice: current.id, attempt: number, state: 'queued', fence: 0, next_attempt_at: stamp.toISOString(), created: stamp.toISOString(), updated: stamp.toISOString() };
         const unit = repository.unitOfWork(access.scope, access.actor, access.company.sandbox_only ? { sandbox: true } : {});
         // Direct binding fences its own profile. Use the same version condition in the sandbox.
