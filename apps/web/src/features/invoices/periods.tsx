@@ -7,6 +7,7 @@ import type { components } from '@/api/v1-schema';
 import { TextField } from '@/components/form-fields';
 import { Button } from '@/components/ui/button';
 import { LocalizedError, useI18n } from '@/i18n';
+import { canonical } from '@/lib/checksum';
 import { saveBlob } from '@/lib/download';
 import { Loading, Problem, Time } from '../access/shared';
 import { assertCurrent, useBilling } from './billing';
@@ -17,9 +18,6 @@ type Header = components['schemas']['PeriodExport'];
 type File = components['schemas']['PeriodExportFile'];
 const PurchaseReview = lazy(() => import('./purchase-review'));
 const mismatch = () => new LocalizedError('periods.damaged');
-const canonical = (x: unknown): string => Array.isArray(x) ? '[' + x.map(canonical).join(',') + ']'
-  : x && typeof x === 'object' ? '{' + Object.keys(x).sort().map(key =>
-    JSON.stringify(key) + ':' + canonical((x as Record<string, unknown>)[key])).join(',') + '}' : JSON.stringify(x);
 
 async function verify(file: File, header: Header) {
   const { report, ...item } = file;

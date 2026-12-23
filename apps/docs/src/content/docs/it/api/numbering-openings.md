@@ -28,6 +28,12 @@ Per `1/01` il codice è la stringa `01`. Per includere numeri semplici come `1` 
 
 Il file contiene ID attività, modalità, impronta dell’emittente, conteggi, sezionali e impronte del registro normalizzato e dei dati del rapporto. Conservalo in modo riservato insieme alle prove. L’impronta rileva modifiche accidentali. L’approvazione del titolare registra una decisione autenticata nell’applicazione. Nessuna delle due equivale a firma digitale indipendente o conservazione a norma.
 
+## Controlla il passaggio dal profilo
+
+Dal profilo fiscale apri **Passaggio di un sezionale da Aruba**. Controlla azienda, partita IVA e modalità. Seleziona il JSON privato del controllo locale (fino a 64 KiB). Il browser verifica il riepilogo sul dispositivo. Solo il comando di sospensione invia il rapporto. Scegli il sezionale, confronta l’ultima data e il primo numero e imposta la prima data consentita. Se è disponibile un altro titolare, puoi richiedere un’approvazione indipendente. Il vincolo resta anche se sostituisci la proposta.
+
+Dopo il blocco, il titolare che approva seleziona di nuovo il rapporto, verifica le impronte dell’inventario e della proposta e scrive il numero completo, per esempio `213/01`. Conferma la riconciliazione, l’arresto del sistema precedente e l’assegnazione esclusiva dei numeri da parte di OpenFatture. Una decisione di prova riguarda solo i dati di prova. Consulta lo storico e scarica il JSON della decisione separatamente dai file originali. Se perdi la risposta, ricarica le decisioni. Se hai scelto il file sbagliato, rimuovi la selezione locale. Per correggere una proposta in attesa, sostituiscila esplicitamente mantenendo il blocco.
+
 ## Sospendi un sezionale
 
 Le quattro operazioni richiedono la sessione di un titolare o amministratore diretto dell’attività e le intestazioni esplicite `OpenFatture-Company` e `OpenFatture-Mode`. Solo il titolare approva. Non affidare la sessione dell’utente a un’integrazione. Una chiave API non può decidere il passaggio.

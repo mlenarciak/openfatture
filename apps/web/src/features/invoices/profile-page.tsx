@@ -11,12 +11,14 @@ import { fieldOf, paymentErrors, healthCassa, identityErrors, IDENTITY_FIELDS, i
 import { IdentityFields, InvoicingFields, ProfileDetails, useScreenErrors } from '../onboarding/onboarding';
 import { bankLocked, profileAnswers, profilePatch } from '../onboarding/profile-model';
 import { assertCurrent, entryKey, useBilling } from './billing';
+import { useRights } from '../access/rights';
 import { personalStatus } from '../access/personal-status';
 import { ifMatch, type Profile } from './model';
 import { Failure, PageTitle, Pending } from './routes';
 
 const CompanyFields = lazy(() => import('../onboarding/company').then(module => ({ default: module.CompanyFields })));
 const CompanyDetails = lazy(() => import('../onboarding/company').then(module => ({ default: module.CompanyDetails })));
+const Handover = lazy(() => import('./handover'));
 const SeriesManager = lazy(() => import('./series').then(module => ({ default: module.SeriesManager })));
 
 /** Use the verified entry snapshot in production, including its ETag and company. */
@@ -24,6 +26,8 @@ export function ProfilePage({ company, writable, invoices }: { company: string; 
   const { t, locale } = useI18n();
   const cache = useQueryClient();
   const { api, keys, live, session, mode, check } = useBilling(company);
+  const { manages } = useRights();
+  const [opening, setOpening] = useState(false);
   const [editing, setEditing] = useState<Profile>();
   const [saved, setSaved] = useState(false);
   const edit = useRef<HTMLButtonElement>(null);
@@ -64,6 +68,10 @@ export function ProfilePage({ company, writable, invoices }: { company: string; 
               <CompanyDetails answers={companyAnswers(current.profile)} />
               {invoices && <SeriesManager company={company} writable={writable} />}
             </Suspense> : <ProfileDetails answers={profileAnswers(current.profile)} />}
+            {manages && <details className="summary-section min-w-0" open={opening} onToggle={event => setOpening(event.currentTarget.open)}>
+              <summary className="cursor-pointer font-semibold">{t('handover.title')}</summary>
+              {opening && <Suspense fallback={<Pending />}><Handover key={[company, mode, current.version].join('.')} profile={current} /></Suspense>}
+            </details>}
           </>}
   </div>;
 }

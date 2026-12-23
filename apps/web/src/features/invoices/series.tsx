@@ -71,7 +71,7 @@ export function SeriesManager({ company, writable }: { company: string; writable
     <p className="field-hint">{t('srl.series.info')}</p>
     {series.isPending ? <Pending /> : series.error ? <Failure error={series.error} retry={() => void series.refetch()} />
       : <dl>{series.data.map(row => <div key={row.id} className="contents">
-        <dt>{row.code}</dt><dd>{row.next_number ? t('srl.series.next', { number: row.next_number }) : t('srl.series.none')}
+        <dt>{row.code}</dt><dd>{row.opening_state === 'pending' ? t('handover.pending') : row.next_number ? t('srl.series.next', { number: row.next_number }) : t('srl.series.none')}
           {row.last_date && <p className="field-hint">{t('srl.series.last')} · {date(row.last_date, 'numeric')}</p>}
           {row.not_before && <p className="field-hint">{t('srl.series.start')} · {date(row.not_before, 'numeric')}</p>}
         </dd>

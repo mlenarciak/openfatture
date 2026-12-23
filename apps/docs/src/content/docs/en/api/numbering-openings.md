@@ -28,6 +28,12 @@ For `1/01` the code is the string `01`. To include a plain sequence like `1` in 
 
 The file contains the company ID, mode, issuer digest, counts, candidate registers and hashes of the normalized manifest and report payload. Keep it private alongside the source evidence. A checksum detects accidental changes. The owner's approval is an authenticated application decision. Neither provides an independent digital signature or statutory preservation.
 
+## Review in the workspace
+
+Open **Transfer a register from Aruba** under the fiscal profile. Confirm the company, VAT number and mode. Choose the private JSON from the offline check (up to 64 KiB). Selection checks the summary locally. Only the explicit hold action submits the report. Choose a register, compare the last date and first number and set the earliest permitted document date. If another owner is available, you can require independent approval. This requirement survives a replacement.
+
+After the hold, the approving owner selects the report again, checks the inventory and review digests and types the complete number, for example `213/01`. Confirm reconciliation, shutdown of the previous writer and exclusive numbering by OpenFatture. A test decision affects test data only. Review the saved decisions and download the JSON separately from the original files. Reload the decision list after a lost response. If the wrong file was chosen, clear the local selection. Correct a pending proposal with an explicit replacement, retaining the hold.
+
 ## Hold one book
 
 All four operations require a signed-in direct company owner or administrator with explicit `OpenFatture-Company` and `OpenFatture-Mode` headers. Only an owner can approve. Do not give an integration the user's session. An API key cannot decide a handover.
