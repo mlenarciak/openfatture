@@ -3,7 +3,8 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { when } from '@openfatture/storage';
 import {
-  entityOf, INVOICE_ID, INVOICE_STATUSES, invoiceRecordSchema, keys, listQuerySchema, partition, stampOf, transmissionOf,
+  entityOf, INVOICE_ID, INVOICE_STATUSES, invoiceRecordSchema, keys, listQuerySchema, stampOf, transmissionOf,
+  exceptionInvoiceQuery, isTransmissionInvoice, transmissionAckKey as keyOf,
   UnitOfWorkConflict, type InvoiceRecord, type Storage, type TenantScope,
 } from '../repo/index.js';
 import { companyAccess } from './auth.js';
@@ -36,7 +37,6 @@ export function reasonFor(invoice: InvoiceRecord, now: number): Reason | undefin
 const code = /^tex_([0-9A-HJKMNP-TV-Z]{26})_([1-9]\d{0,3})$/;
 const identifier = z.string().regex(code);
 const idOf = (invoice: string, attempt: number) => 'tex_' + invoice.slice(4) + '_' + attempt;
-const keyOf = (scope: TenantScope, id: string) => ({ pk: partition(scope), sk: 'TXACK#' + id });
 const reference = z.object({ id: identifier });
 const natural = z.int().positive();
 const snapshot = z.strictObject({ invoice_version: natural, attempt_version: natural });
@@ -142,10 +142,10 @@ export function transmissionExceptionRoutes(app: FastifyInstance, storage: Stora
     // Query only this company's mode partition. No cross-tenant access to the scheduler's OPEN index.
     const result = await repo.list(await storage.cursors(), {
       binding: { list: 'transmission_exceptions', scope, filters },
-      query: { pk: partition(scope), sk: { prefix: 'INV#' + (filters.invoice ?? '') }, order: 'desc' },
+      query: exceptionInvoiceQuery(scope, filters.invoice),
       consistent: true, limit, ...(cursor ? { cursor } : {}),
       keep: item => {
-        if (!item.sdi || item.sk !== 'INV#' + item.id) return false;
+        if (!isTransmissionInvoice(scope, item)) return false;
         const why = reasonFor(entityOf(invoiceRecordSchema, item), now);
         return !!why && (!filters.reason || why === filters.reason);
       },

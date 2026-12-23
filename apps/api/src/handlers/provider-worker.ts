@@ -383,7 +383,7 @@ export async function commitTransmission(
   const others = attempts.filter(entry => entry.attempt.number !== stored.attempt.number).map(entry => entry.attempt);
   const stateOf = (attempt: TransmissionAttempt) => { const derived = deriveTransmission([...others, attempt])!; return { status: derived.status, phase: derived.phase }; };
   const final = steps.at(-1)!.attempt;
-  const record = invoiceRecordSchema.parse({ ...invoice, ...transmissionSummary(deriveTransmission([...others, final])!, [...others, final], invoice.sdi, now), version: invoice.version + 1, updated: now.toISOString() });
+  const record = invoiceRecordSchema.parse({ ...invoice, ...transmissionSummary(deriveTransmission([...others, final])!, [...others, final], invoice, now), version: invoice.version + 1, updated: now.toISOString() });
   const object = eventObject(record);
   const events: EventInput[] = [];
   let previous = stateOf(stored.attempt);

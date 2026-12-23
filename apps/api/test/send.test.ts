@@ -544,6 +544,26 @@ describe('transmission follow-up queue', () => {
     expect((await t.transmissions(id)).data).toHaveLength(1);
   });
 
+  it('starts a new review clock for a late rejection, even when both statuses have no phase', async () => {
+    const t = await setup();
+    const id = await t.finalized('SL00000');
+    await t.send(id);
+    await t.drain();
+    t.advance(6 * 86_400_000);
+    const get = async () => (await t.call({ method: 'GET', url: path, headers: t.headers() })).json().data[0];
+    const before = await get();
+    expect(before.age_seconds).toBe(6 * 86_400);
+    const taken = await t.call({ method: 'POST', url: path + '/' + before.id + '/acknowledge', headers: t.headers(),
+      payload: { invoice_version: before.invoice_version, attempt_version: before.attempt_version } });
+    expect(taken.statusCode).toBe(200);
+    const fired = await t.call({ method: 'POST', url: '/v1/test_helpers/invoices/' + id + '/sdi_notifications', headers: t.headers(),
+      payload: { type: 'NS', errors: ['00423'] } });
+    expect(fired.statusCode, fired.body).toBe(202);
+    await t.drain();
+    expect(await get()).toMatchObject({ id: before.id, state: 'open', reason: 'rejected', age_seconds: 0,
+      acknowledgment: { reason: 'outcome_overdue' } });
+  });
+
   it('separates rejected and refused sends, paginates by tenant, and enforces both independent permissions', async () => {
     const t = await setup();
     const id = await t.finalized();
