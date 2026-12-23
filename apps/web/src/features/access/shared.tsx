@@ -4,6 +4,7 @@ import { ArrowRight, LoaderCircle } from 'lucide-react';
 import { errorMessage, getI18n, INTL_LOCALE, ROME_TIME_ZONE, useI18n } from '@/i18n';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useDeadline } from './access-clock';
 import type { Grant } from './rights';
 
 export function Time({ value }: { value: string }) {
@@ -11,6 +12,17 @@ export function Time({ value }: { value: string }) {
   return <time dateTime={value} title={value}>{new Intl.DateTimeFormat(INTL_LOCALE[locale], {
     dateStyle: 'medium', timeStyle: 'short', timeZone: ROME_TIME_ZONE,
   }).format(new Date(value))}</time>;
+}
+
+export function TermStamp({ value, kind: label }: { value: string; kind?: 'previous' | 'join' }) {
+  const { t, locale } = useI18n();
+  const expired = Date.parse(value) <= useDeadline([value]);
+  const key = label ?? (expired ? 'ended' : 'ends');
+  return <span className={expired && !label ? 'field-warning' : 'field-hint'} data-term={key}>
+    {t(`teamTerm.${key}`)} <time dateTime={value} title={value}>{new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+      dateStyle: 'medium', timeStyle: 'long', timeZone: ROME_TIME_ZONE,
+    }).format(new Date(value))}</time> · {t('teamTerm.zone')}
+  </span>;
 }
 
 export function Header({ title, description, children }: { title: string; description: ReactNode; children?: ReactNode }) {
@@ -49,6 +61,7 @@ export function GrantLabel({ grant }: { grant: Grant }) {
       return <span key={scope} title={scope}>{action === 'issue' || action === 'send' ? t(`access.permissions.${action}`)
         : `${t(`access.resources.${resource}`)} · ${t(resource === 'invoices' && action === 'write' ? 'access.permissions.draft' : `access.permissions.${action}`)}`}</span>;
     })}
+    {grant.access_expires_at && <TermStamp value={grant.access_expires_at} />}
   </div>;
 }
 

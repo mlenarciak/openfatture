@@ -42,6 +42,14 @@ Standard company roles can consult both outgoing invoices and incoming files. Fo
 
 The hosted API can send real invoices only for verified, enabled companies. A developer sandbox has test data only. Give a service a [scoped API key](/docs/en/api/keys/) when you want access to one environment.
 
+### Temporary staff and accountants
+
+Use **Access duration → Set an end date** to give someone a fixed assignment. Enter the date and time in Rome even when your browser is in another time zone. Review the displayed instant before saving. Choose another time if the clock skips or repeats an hour. To include a whole working day, choose midnight at the start of the following day.
+
+The pending list and the recipient’s inbox show the deadline for acceptance and, for a temporary assignment, the end of access. The accepted grant appears in Studio. The deadline covers both environments of that business. When it arrives the workspace closes. Save unfinished work in advance. Access to other clients and independent account administration continue.
+
+Use **People → Edit access** to keep an existing term or set a new date. An expired membership remains listed so you can renew it. To remove an existing deadline, explicitly confirm **No end date**. Owners and admins require ongoing access. Review keys, apps and account roles separately before considering an assignment closed. [API request examples](/docs/en/api/requests/) cover versioned updates.
+
 ## A three-person billing desk
 
 | Person | Grant these employee permissions | Check the result |

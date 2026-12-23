@@ -39,7 +39,8 @@ function fixture(request: APIRequestContext, api: string, company: string) {
       await route.fulfill({ response });
     });
     await page.goto(origin);
-    await expect(page.locator('.company-heading, .onboarding')).toBeVisible();
+    // A cold Vite graph, session and consent reads can outlast the interaction timeout under concurrent builds.
+    await expect(page.locator('.company-heading, .onboarding')).toBeVisible({ timeout: 15_000 });
     return log;
   }
   return { post, sandbox, join, browser, api, company };

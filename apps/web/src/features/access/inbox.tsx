@@ -6,7 +6,8 @@ import { useI18n } from '@/i18n';
 import { boundV1, unwrap } from '@/api/v1-client';
 import type { components } from '@/api/v1-schema';
 import { Button } from '@/components/ui/button';
-import { GrantLabel, Problem } from './shared';
+import { useDeadline } from './access-clock';
+import { GrantLabel, Problem, TermStamp } from './shared';
 import './workspace.css';
 
 type Entry = components['schemas']['InvitationInbox']['data'][number];
@@ -14,7 +15,7 @@ const queryKey = ['v1', 'inbox'] as const;
 
 /** Use a verified session before a person has a company. Invitation IDs never travel in sign-in links. */
 export function Inbox({ showEmpty = false }: { showEmpty?: boolean }) {
-  const { t, date } = useI18n();
+  const { t } = useI18n();
   const cache = useQueryClient();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
@@ -24,6 +25,8 @@ export function Inbox({ showEmpty = false }: { showEmpty?: boolean }) {
     queryKey, queryFn: () => unwrap(boundV1().GET('/v1/me/invitations')),
     refetchOnWindowFocus: true, retry: false, refetchOnMount: 'always',
   });
+  const cutoff = useDeadline(inbox.data?.data.map(entry => entry.invitation.expires_at) ?? []);
+  const invitations = inbox.data?.data.filter(entry => Date.parse(entry.invitation.expires_at) > cutoff);
   async function respond({ invitation, display_name }: Entry, accept: boolean) {
     if (busy || (!accept && !window.confirm(t('access.declineConfirm', { name: display_name })))) return;
     setBusy(true); setFailure(undefined); setNotice('');
@@ -46,7 +49,7 @@ export function Inbox({ showEmpty = false }: { showEmpty?: boolean }) {
       void inbox.refetch();
     } finally { setBusy(false); }
   }
-  if (!showEmpty && !inbox.data?.data.length && !notice && !failure && !inbox.error) return null;
+  if (!showEmpty && !invitations?.length && !notice && !failure && !inbox.error) return null;
   return <section className="invite-inbox" aria-labelledby="invite-title">
     <div className="page-heading">
       <h2 id="invite-title"><Mail size={18} aria-hidden="true" />{t('access.inbox')}</h2>
@@ -57,11 +60,11 @@ export function Inbox({ showEmpty = false }: { showEmpty?: boolean }) {
     {notice && <p role="status">{notice}</p>}
     {failure && <Problem error={failure} />}
     {inbox.error ? <p className="field-hint">{t('access.inboxError')}</p>
-      : showEmpty && inbox.isSuccess && !inbox.data.data.length && <p className="field-hint">{t('access.empty')}</p>}
-    {inbox.data?.data.map(entry => <div key={entry.invitation.id} className="access-row">
+      : showEmpty && inbox.isSuccess && !invitations?.length && <p className="field-hint">{t('access.empty')}</p>}
+    {invitations?.map(entry => <div key={entry.invitation.id} className="access-row">
       <div>
         <strong>{entry.display_name}</strong>{entry.sandbox_only && <span> · {t('home.sandbox')}</span>}
-        <p className="field-hint">{entry.invitation.email} · {t('access.expires', { date: date(entry.invitation.expires_at, 'long') })}</p>
+        <p className="field-hint">{entry.invitation.email} · <TermStamp value={entry.invitation.expires_at} kind="join" /></p>
         <GrantLabel grant={entry.invitation} />
         <p className="field-hint">{t(`access.help.${entry.invitation.role}`)} {!entry.sandbox_only && t('access.both')}</p>
       </div>
