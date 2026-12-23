@@ -261,7 +261,7 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
           (invoice.status === 'delivered' || invoice.status === 'not_delivered') &&
           <Suspense fallback={null}><DocumentBalance key={invoice.id} company={company} id={invoice.id} inline /></Suspense>}
         {!alarm && invoice.sdi && invoice.fiscal_issuance === 'issued' && (invoice.status === 'delivered' || invoice.status === 'not_delivered') &&
-          <PreservationPanel key={invoice.id} company={company} source={invoice.id} />}
+          <PreservationPanel key={'preservation-' + invoice.id} company={company} source={invoice.id} />}
         {issue && !live && !alarm && invoice.status === 'draft' && (stale ? <section className="next-step">
           <p role="alert">{t('srl.recheck.stale')}</p>
           <Button variant="outline" onClick={() => {
