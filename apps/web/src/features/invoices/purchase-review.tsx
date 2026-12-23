@@ -1,5 +1,5 @@
 import { PreservationPanel } from './preservation-panel';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@/api/v1-schema';
 import { unwrap } from '@/api/v1-client';
@@ -17,6 +17,7 @@ type Body = File['documents'][number];
 type Request = components['schemas']['PurchaseReviewRequest'];
 type Action = Request['action'];
 type Reason = NonNullable<Request['reason']>;
+const Classification = lazy(() => import('./purchase-work-cost'));
 const reasons: Reason[] = ['supplier_query', 'duplicate', 'missing_evidence', 'personal', 'amount', 'unsupported', 'other'];
 
 function Decision({ file, body, busy, record, readOnly }: {
@@ -48,6 +49,10 @@ function Decision({ file, body, busy, record, readOnly }: {
     </>}
     {latest && <p role="status">{latest.reason && t(`purchases.reason.why_${latest.reason}`) + ' · '}<Time value={latest.created} />
       {latest.purchase && <code>{latest.purchase}</code>}</p>}
+    {!readOnly && body && latest?.purchase && state === 'approved' && <Suspense fallback={<Loading />}>
+      <Classification origin={{ company: file.company, livemode: file.livemode, purchase: latest.purchase, received_invoice: file.id,
+        body_index: body.index, review: latest.id, source_sha256: file.sha256 }} />
+    </Suspense>}
     {!readOnly && reviewPurchases && state !== 'approved' && <fieldset className="grid min-w-0 gap-3" disabled={busy}>
       {body?.eligible && <>
         <CheckField checked={confirmed} onChange={event => setConfirmed(event.target.checked)}>
@@ -98,7 +103,7 @@ export default function PurchaseReview({ company, id, digest, readOnly = false }
       await action(signal);
     } catch (issue) { if (!signal.aborted) setError(issue); }
     finally {
-      if (refresh) await cache.invalidateQueries({ queryKey: key });
+      if (refresh) await Promise.all([key, [...keys.received(company), 'work']].map(queryKey => cache.invalidateQueries({ queryKey })));
       request.current = null;
       if (!signal.aborted) setBusy(false);
     }

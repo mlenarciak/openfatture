@@ -44,6 +44,7 @@ export function AttemptEvidence({ company, attempt }: { company: string; attempt
   </div>;
 }
 
+const PurchaseWork = lazy(() => import('./purchase-work'));
 const ReceivingRoute = lazy(() => import('./receiving-route'));
 const PurchaseReview = lazy(() => import('./purchase-review'));
 
@@ -51,6 +52,7 @@ export function ReceivedFiles({ company }: { company: string }) {
   const { api, keys, session, mode, check } = useBilling(company);
   const { reviewPurchases, profile } = useRights();
   const [route, setRoute] = useState(false);
+  const [search, setSearch] = useState(false);
   const [opened, setOpened] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -60,7 +62,7 @@ export function ReceivedFiles({ company }: { company: string }) {
   const pages = usePages(company + mode);
   const query = { limit: 25, cursor: pages.cursor };
   const list = useQuery({
-    queryKey: [...keys.received(company), query],
+    queryKey: [...keys.received(company), query], enabled: !search,
     retry: false, gcTime: 0,
     queryFn: async ({ signal }) => {
       if (!session) {
@@ -95,10 +97,13 @@ export function ReceivedFiles({ company }: { company: string }) {
     <div className="page-heading">
       <PageTitle text={title}>{title}</PageTitle>
       <div className="flex flex-wrap gap-2">
-      {!session && reviewPurchases && <Button disabled={busy} onClick={() => void simulate()}>{t('purchases.sample')}</Button>}
-      <Button variant="outline" type="button" onClick={() => { if (pages.index === 1) void list.refetch(); else pages.reset(); }} disabled={list.isFetching}>
+      <Button variant="outline" type="button" aria-pressed={search} disabled={busy} onClick={() => {
+        setSearch(!search); setOpened(undefined); setError(undefined);
+      }}>{t(search ? 'purchaseWork.back' : 'purchaseWork.open')}</Button>
+      {!search && !session && reviewPurchases && <Button disabled={busy} onClick={() => void simulate()}>{t('purchases.sample')}</Button>}
+      {!search && <Button variant="outline" type="button" onClick={() => { if (pages.index === 1) void list.refetch(); else pages.reset(); }} disabled={list.isFetching}>
         <RefreshCw aria-hidden="true" data-icon="inline-start" />{t('received.refresh')}
-      </Button>
+      </Button>}
       </div>
     </div>
     <p className="onboarding-lead">{t(session ? 'received.lead' : 'purchases.sandbox')}</p>
@@ -107,6 +112,7 @@ export function ReceivedFiles({ company }: { company: string }) {
       {route && <Suspense fallback={<Pending />}><ReceivingRoute key={company + mode} company={company} /></Suspense>}
     </details>}
     {error !== undefined && <Problem error={error} />}
+    {search ? <Suspense fallback={<Pending />}><PurchaseWork key={company + mode} company={company} /></Suspense> :
     <div ref={pages.top} tabIndex={-1} aria-busy={list.isFetching} className="list-results">
       {list.isPending ? <Pending /> : list.error ? <Failure error={list.error} retry={() => void list.refetch()} />
         : list.data.data.length ? <ul className="invoice-list">{list.data.data.map(row => <li key={row.id}>
@@ -126,6 +132,6 @@ export function ReceivedFiles({ company }: { company: string }) {
           </div>}
         </li>)}</ul> : <div className="next-step"><h2>{t('received.empty')}</h2>{session && <p>{t('received.help')}</p>}</div>}
       {!list.error && <Pager pages={pages} next={next} />}
-    </div>
+    </div>}
   </div>;
 }

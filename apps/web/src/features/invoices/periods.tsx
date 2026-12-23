@@ -11,6 +11,7 @@ import { canonical } from '@/lib/checksum';
 import { saveBlob } from '@/lib/download';
 import { Loading, Problem, Time } from '../access/shared';
 import { assertCurrent, useBilling } from './billing';
+import { categoryLabel, inspectReport } from './purchase-work-model';
 import { euro } from './money';
 import { Pager, usePages } from './pagination';
 
@@ -29,12 +30,14 @@ async function verify(file: File, header: Header) {
   if (bytes.length !== header.bytes) throw mismatch();
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   if (Array.from(digest, n => n.toString(16).padStart(2, '0')).join('') !== header.sha256) throw mismatch();
+  await inspectReport(file.report);
   return file;
 }
 
 function Statement({ file }: { file: File }) {
   const { t, date, locale } = useI18n();
   const { totals, report, company, livemode } = file;
+  const costs = new Map(report.classifications?.map(row => [row.purchase, row]));
   const [selected, setSelected] = useState<string>();
   const [visible, setVisible] = useState(10);
   const [docs, setDocs] = useState(10);
@@ -86,7 +89,9 @@ function Statement({ file }: { file: File }) {
     <details>
       <summary>{t('periods.list', { date: date(file.through, 'long') })}</summary>
       {report.documents.slice(0, docs).map(row => <div key={row.id} className="cash-entry">
-        <div><strong>{row.counterparty}</strong><p>{row.document_type} · {row.number} · {date(row.date, 'long')}</p></div>
+        <div><strong>{row.counterparty}</strong><p>{row.document_type} · {row.number} · {date(row.date, 'long')}</p>
+          {row.kind === 'purchase' && <p>{t('purchaseWork.snapshot')} · {t(categoryLabel(costs.get(row.id)?.category ??
+            (costs.has(row.id) ? 'reopened' : 'unclassified')))}</p>}</div>
         <strong>{value(row.document_total)}</strong>{linked(row.id, row.received_invoice)}
       </div>)}
       {report.documents.length > docs && <Button variant="outline" onClick={() => setDocs(x => x + 20)}>{t('periods.more')}</Button>}

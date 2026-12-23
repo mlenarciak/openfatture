@@ -66,6 +66,8 @@ Compare issued and received originals with the [preservation evidence journal](/
 
 ## Check a category change
 
+In the document list, **Category at export** shows the decision saved with that report. After a correction, prepare another report for the same month to compare both versions. Open [Supplier invoices](/docs/en/api/purchases/) for the current category history.
+
 When an approved purchase has a cost category history, `report.classifications` contains the full sequence observed at export for the included purchases. An older or unclassified purchase can have no entry. A reopened category appears under `supplier_classification`. The original, supplier approval, payable and earlier snapshots stay intact.
 
 The offline check verifies the source links, category sequence, record digests and open questions. Its `purchase_costs` groups purchases dated in the selected month, including `unclassified` and `review`. When comparing two reports, `change.purchase_gross` shows the document-total difference by category. A reallocation can move gross cost between categories without changing cash. See [purchase review](/docs/en/api/purchases/).
