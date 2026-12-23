@@ -610,6 +610,27 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Confronta i totali giornalieri con tutte le pagine dei consumi. Le unità di test e gli addebiti restano a zero.',
     },
   },
+  {
+    ids: ['listQuotes', 'retrieveQuote'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Read a synthetic offer before and after acceptance. Follow filtered pages through the final cursor.',
+      it: 'Apri un preventivo di prova prima e dopo l’accettazione. Scorri le pagine filtrate fino all’ultimo cursore.',
+    },
+  },
+  {
+    ids: ['createQuote'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Preview a test sale for today and save its review hash with a unique reference. Retry without changing the offer.',
+      it: 'Prepara una vendita di prova per oggi e salva il suo hash con un riferimento univoco. Riprova senza modificare l’offerta.',
+    },
+  },
+  {
+    ids: ['recordQuoteDecision', 'convertQuote'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Record synthetic acceptance evidence. Convert the accepted total twice and check that both responses link to one unnumbered draft.',
+      it: 'Registra una prova fittizia di accettazione. Converti due volte lo stesso importo e verifica che le risposte rimandino a un’unica bozza senza numero.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

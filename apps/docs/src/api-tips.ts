@@ -354,6 +354,26 @@ const notes: Record<string, [string, string]> = {
     'Leggi tutte le pagine dei consumi e confronta l’impronta delle voci del mese. Una chiave di un’app vede solo la propria installazione.',
     'Read all usage pages and compare the digest of the month’s records. An app key sees only its own installation.',
   ],
+  listQuotes: [
+    'Segui next_cursor anche dopo una pagina senza risultati.',
+    'Follow next_cursor even after a page without matches.',
+  ],
+  retrieveQuote: [
+    'Verifica lo stato attuale della fattura tramite conversion.invoice.',
+    'Use conversion.invoice to check the current invoice separately.',
+  ],
+  createQuote: [
+    'Copia review_hash dall’anteprima di oggi e conserva il riferimento per i tentativi successivi.',
+    'Use today’s invoice preview hash and keep the reference stable on retry.',
+  ],
+  recordQuoteDecision: [
+    'Conserva la prova in privato e registra solo il suo SHA-256 entro la scadenza.',
+    'Keep the evidence private and record its SHA-256 before expiry.',
+  ],
+  convertQuote: [
+    'Confronta decision_sha256 e il totale. La bozza resta senza numero.',
+    'Check decision_sha256 and the total. The draft stays unnumbered.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

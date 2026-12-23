@@ -3344,6 +3344,13 @@
     "pending_provider": "Activation is pending. Check the latest status before preparing a production invoice.",
     "suspended": "Production sending is suspended. Check the status of this business before continuing."
   },
+  "quoteAccess": {
+    "label": "Quotes",
+    "read": "Read quotes",
+    "write": "Prepare quotes",
+    "implied": "Read through decisions",
+    "decide": "Read quotes and record acceptance, refusal or withdrawal"
+  },
   "developers": {
     "title": "Developers",
     "keys": "API keys",

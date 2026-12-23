@@ -24,6 +24,13 @@ describe('the committed /v1 OpenAPI document', () => {
   it('matches what the route schemas generate (npm run openapi:gen)', async () => {
     expect(readFileSync(OPENAPI_FILE, 'utf8'), 'run `npm run openapi:gen` and commit openapi/openapi.v1.yaml').toBe(await generateOpenApi());
   }, 15_000); // Generate and serialize the entire contract. Leave headroom for concurrent worker builds in CI.
+  it('resolves every schema link, including the invoice input embedded in a quote', () => {
+    const document = parse(readFileSync(OPENAPI_FILE, 'utf8'));
+    const schemas = document.components.schemas;
+    expect(schemas.QuoteCreateRequest.properties.offer.$ref).toBe('#/components/schemas/InvoiceCreateRequest');
+    const names = new Set([...JSON.stringify(document).matchAll(/"#\/components\/schemas\/([^"]+)"/g)].map(entry => entry[1]));
+    expect([...names].filter(name => !Object.hasOwn(schemas, name!))).toEqual([]);
+  });
   it('keeps company and mode mandatory on every register handover operation', () => {
     const { paths } = parse(readFileSync(OPENAPI_FILE, 'utf8'));
     for (const [path, methods] of Object.entries(paths)) {
@@ -86,7 +93,9 @@ describe('the committed /v1 OpenAPI document', () => {
       '/v1/open_items', '/v1/open_items/{id}', '/v1/open_items/{id}/holds', '/v1/payment_reconciliations', '/v1/payments/{id}/reconciliation', '/v1/period_exports', '/v1/period_exports/{id}',
       '/v1/preservation', '/v1/preservation/items/{id}', '/v1/preservation/items/{id}/observations', '/v1/preservation/policies', '/v1/preservation/records',
       '/v1/products', '/v1/products/{id}',
-      '/v1/purchase_inbox/search', '/v1/purchase_inbox/summary', '/v1/purchases', '/v1/purchases/{id}', '/v1/purchases/{id}/classifications', '/v1/purchases/{id}/payments', '/v1/received_invoices', '/v1/received_invoices/{id}', '/v1/received_invoices/{id}/files/{kind}', '/v1/received_invoices/{id}/reviews', '/v1/received_invoices/{id}/xml',
+      '/v1/purchase_inbox/search', '/v1/purchase_inbox/summary', '/v1/purchases', '/v1/purchases/{id}', '/v1/purchases/{id}/classifications', '/v1/purchases/{id}/payments',
+      '/v1/quotes', '/v1/quotes/{id}', '/v1/quotes/{id}/decisions', '/v1/quotes/{id}/draft',
+      '/v1/received_invoices', '/v1/received_invoices/{id}', '/v1/received_invoices/{id}/files/{kind}', '/v1/received_invoices/{id}/reviews', '/v1/received_invoices/{id}/xml',
       '/v1/receiving_route', '/v1/receiving_route/registrations', '/v1/session', '/v1/session/logout', '/v1/session/refresh',
       '/v1/statement_exports', '/v1/statement_exports/{id}', '/v1/statement_movements', '/v1/statement_movements/{id}', '/v1/statement_movements/{id}/adjustments', '/v1/test_helpers/invoices/{id}/sdi_notifications', '/v1/test_helpers/received_invoices', '/v1/test_mail',
       '/v1/transmission_exceptions', '/v1/transmission_exceptions/summary', '/v1/transmission_exceptions/{id}', '/v1/transmission_exceptions/{id}/acknowledge', '/v1/usage', '/v1/usage/summary',
@@ -129,6 +138,11 @@ describe('the committed /v1 OpenAPI document', () => {
       'post /v1/invoices/{id}/communications/{message}/observations': ['invoices:read', 'communications:write'],
       'get /v1/invoices/{id}/communications/{message}/draft': ['invoices:read', 'communications:write'],
       'get /v1/test_mail': ['invoices:read', 'communications:read'],
+      'get /v1/quotes': ['quotes:read'],
+      'post /v1/quotes': ['quotes:write', 'invoices:read'],
+      'get /v1/quotes/{id}': ['quotes:read'],
+      'post /v1/quotes/{id}/decisions': ['quotes:decide'],
+      'post /v1/quotes/{id}/draft': ['quotes:write', 'invoices:write'],
       'get /v1/payment_reconciliations': ['statements:read', 'collections:read', 'invoices:read', 'received_invoices:read'],
       'get /v1/payments/{id}/reconciliation': ['statements:read', 'collections:read', 'invoices:read', 'received_invoices:read'],
       'get /v1/statement_exports': ['exports:read', 'statements:read', 'collections:read', 'invoices:read', 'received_invoices:read'],
@@ -228,6 +242,7 @@ describe('the committed /v1 OpenAPI document', () => {
       'Preservation', 'PreservationItem', 'PreservationObservationRequest', 'PreservationPolicyRequest', 'PreservationRecord', 'PreservationRecordList',
       'Problem', 'Product', 'ProductCreateRequest', 'ProductList',
       'ProductPatchRequest', 'Purchase', 'PurchaseClassification', 'PurchaseClassificationList', 'PurchaseClassificationRequest', 'PurchaseInboxPage', 'PurchaseInboxSummary', 'PurchaseList', 'PurchaseReview', 'PurchaseReviewList', 'PurchaseReviewRequest',
+      'Quote', 'QuoteCreateRequest', 'QuoteDecisionRequest', 'QuoteDraftRequest', 'QuoteList',
       'ReceivedFile', 'ReceivedInvoice', 'ReceivedInvoiceDetail', 'ReceivedInvoiceList', 'ReceivedSimulation', 'ReceivedSimulationList', 'ReceivedSimulationRequest',
       'ReceivingRegistration', 'ReceivingRegistrationList', 'ReceivingRegistrationRequest', 'ReceivingRoute', 'RulePack', 'RulePackList', 'SandboxReference', 'SdiArtifactLink', 'SdiError', 'SdiNotificationRequest', 'SdiNotificationResult', 'SearchPurchaseInboxRequest', 'Session', 'StatementAdjustment', 'StatementAdjustmentList', 'StatementAdjustmentRequest', 'StatementExport', 'StatementExportFile', 'StatementExportList', 'StatementExportRequest', 'StatementMovement', 'StatementMovementList', 'StatementMovementRequest', 'TeamInvitation', 'TeamInvitationList', 'Transmission', 'TransmissionException', 'TransmissionExceptionAcknowledgeRequest', 'TransmissionExceptionList', 'TransmissionExceptionSummary', 'TransmissionList', 'UpdateMemberRequest', 'UpdateVatReviewRequest', 'UsageList', 'UsageSummary', 'VatLookup', 'VatLookupRequest', 'VatReview', 'VatReviewUpload',
       'WebhookDelivery', 'WebhookDeliveryList', 'WebhookEndpoint', 'WebhookEndpointCreateRequest', 'WebhookEndpointList',

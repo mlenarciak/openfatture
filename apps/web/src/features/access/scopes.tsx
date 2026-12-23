@@ -4,6 +4,9 @@ import { useI18n } from '@/i18n';
 import { CheckField } from '@/components/form-fields';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
+const quoteRead = 'quotes:read' as const;
+const quoteWrite = 'quotes:write' as const;
+const quoteDecide = 'quotes:decide' as const;
 const messageRead = 'communications:read' as const;
 const messageWrite = 'communications:write' as const;
 const statementRead = 'statements:read' as const;
@@ -110,6 +113,22 @@ export function ScopeEditor({ value, onChange, profileWrite = false, webhookAcce
         <NativeSelectOption value={moneyWrite}>{t('cash.write')}{codes && ' · ' + moneyWrite}</NativeSelectOption>
       </NativeSelect>
     </div>}
+    {(!codes || webhookAccess) && !agent && <>
+      <div className="scope-row">
+        <label htmlFor={id + 'quotes'}>{t('quoteAccess.label')}</label>
+        <NativeSelect id={id + 'quotes'} disabled={full && !value.includes(quoteRead) && !value.includes(quoteWrite)}
+          value={value.includes(quoteWrite) ? quoteWrite : value.includes(quoteRead) ? quoteRead : ''}
+          onChange={event => update([quoteRead, quoteWrite], event.target.value as OperationScope || undefined)}>
+          <NativeSelectOption value="">{value.includes(quoteDecide) ? t('quoteAccess.implied') : t('access.permissions.none')}</NativeSelectOption>
+          <NativeSelectOption value={quoteRead}>{t('quoteAccess.read')}{codes && ' · ' + quoteRead}</NativeSelectOption>
+          <NativeSelectOption value={quoteWrite}>{t('quoteAccess.write')}{codes && ' · ' + quoteWrite}</NativeSelectOption>
+        </NativeSelect>
+      </div>
+      <CheckField disabled={full && !value.includes(quoteDecide)} checked={value.includes(quoteDecide)}
+        onChange={event => update([quoteDecide], event.target.checked ? quoteDecide : undefined)}>
+        {t('quoteAccess.decide')}{codes && <code>{quoteDecide}</code>}
+      </CheckField>
+    </>}
     {(!codes || webhookAccess) && !agent && <div className="scope-row">
       <label htmlFor={id + 'statements'}>{t('statementAccess.label')}</label>
       <NativeSelect id={id + 'statements'} disabled={full && !value.includes(statementRead) && !value.includes(statementWrite)}
