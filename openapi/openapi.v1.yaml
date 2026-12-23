@@ -14812,7 +14812,7 @@ components:
           remaining: "40.00"
           version: 0
           previous_sha256: null
-          review_sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+          review_sha256: a7f0dfc8329e503f2718aa6b5d872409b2b5bf865efe138a8d17e3d06a4727b0
     StatementMovementList:
       type: object
       properties:
@@ -14859,7 +14859,326 @@ components:
               remaining: "40.00"
               version: 0
               previous_sha256: null
-              review_sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+              review_sha256: a7f0dfc8329e503f2718aa6b5d872409b2b5bf865efe138a8d17e3d06a4727b0
+    StatementAdjustment:
+      type: object
+      properties:
+        object:
+          type: string
+          const: statement_adjustment
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        movement:
+          type: string
+          pattern: ^stm_[0-9A-HJKMNP-TV-Z]{26}$
+        request:
+          type: object
+          properties:
+            action:
+              type: string
+              enum:
+                - allocate
+                - release
+                - exclude
+                - reopen
+            version:
+              type: integer
+              minimum: 0
+              maximum: 999999999998
+            review_sha256:
+              type: string
+              pattern: ^[0-9a-f]{64}$
+            payment:
+              type: string
+              pattern: ^pay_[0-9A-HJKMNP-TV-Z]{26}$
+            payment_review_sha256:
+              type: string
+              pattern: ^[0-9a-f]{64}$
+            amount:
+              type: string
+              description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+              examples:
+                - "1500.00"
+              pattern: ^-?\d{1,11}\.\d{2}$
+            releases:
+              description: Version of the allocation on this movement to release in full.
+              type: integer
+              exclusiveMinimum: 0
+              maximum: 999999999999
+            reason:
+              type: string
+              enum:
+                - wrong_payment
+                - duplicate
+                - correction
+                - outside_books
+                - bad_import
+                - review
+          required:
+            - action
+            - version
+            - review_sha256
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 999999999999
+        previous_sha256:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: "null"
+        payment_version:
+          anyOf:
+            - type: integer
+              exclusiveMinimum: 0
+              maximum: 999999999999
+            - type: "null"
+        payment_previous_sha256:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: "null"
+        document:
+          anyOf:
+            - type: string
+              pattern: ^(inv|pur)_[0-9A-HJKMNP-TV-Z]{26}$
+            - type: "null"
+        amount:
+          anyOf:
+            - type: string
+              description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+              examples:
+                - "1500.00"
+              pattern: ^-?\d{1,11}\.\d{2}$
+            - type: "null"
+        matched_after:
+          type: string
+          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        payment_matched_after:
+          anyOf:
+            - type: string
+              description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+              examples:
+                - "1500.00"
+              pattern: ^-?\d{1,11}\.\d{2}$
+            - type: "null"
+        actor:
+          type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - user
+                - api_key
+            id:
+              type: string
+              pattern: ^[A-Za-z0-9_-]{1,128}$
+          required:
+            - type
+            - id
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        record_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+        - object
+        - company
+        - livemode
+        - movement
+        - request
+        - version
+        - previous_sha256
+        - payment_version
+        - payment_previous_sha256
+        - document
+        - amount
+        - matched_after
+        - payment_matched_after
+        - actor
+        - created
+        - record_sha256
+      examples:
+        - object: statement_adjustment
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          movement: stm_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          request:
+            version: 0
+            review_sha256: a7f0dfc8329e503f2718aa6b5d872409b2b5bf865efe138a8d17e3d06a4727b0
+            action: allocate
+            payment: pay_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+            payment_review_sha256: 87fcafe0071ec1f6127ed6b456b05c37d7a49a39c8ac056ef3375376907945f4
+            amount: "40.00"
+          version: 1
+          previous_sha256: null
+          payment_version: 1
+          payment_previous_sha256: null
+          document: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          amount: "40.00"
+          matched_after: "40.00"
+          payment_matched_after: "40.00"
+          actor:
+            type: user
+            id: owner
+          created: "2026-12-01T10:00:00.000Z"
+          record_sha256: bd8b762b605ea6689af6dba1e6d15b0e1e4160f81068df8981fbf80ac5adeefb
+    StatementAdjustmentList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: statement_adjustment_list
+        movement:
+          $ref: "#/components/schemas/StatementMovement"
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatementAdjustment"
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - movement
+        - data
+        - has_more
+        - next_cursor
+      examples:
+        - object: statement_adjustment_list
+          movement:
+            object: statement_movement
+            account: main
+            reference_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            evidence_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            date: "2026-12-01"
+            direction: credit
+            amount: "40.00"
+            currency: EUR
+            id: stm_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+            company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+            livemode: false
+            actor:
+              type: user
+              id: owner
+            created: "2026-12-01T10:00:00.000Z"
+            state: unmatched
+            matched: "0.00"
+            remaining: "40.00"
+            version: 0
+            previous_sha256: null
+            review_sha256: a7f0dfc8329e503f2718aa6b5d872409b2b5bf865efe138a8d17e3d06a4727b0
+          data: []
+          has_more: false
+          next_cursor: null
+    PaymentReconciliation:
+      type: object
+      properties:
+        object:
+          type: string
+          const: payment_reconciliation
+        payment:
+          $ref: "#/components/schemas/Payment"
+        direction:
+          type: string
+          enum:
+            - credit
+            - debit
+          description: Credit adds funds to the account. Debit removes funds.
+        eligible:
+          type: boolean
+          description: False on clerical corrections and the payments they cancel. A returned payment and its return have opposite directions.
+        matched:
+          type: string
+          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        remaining:
+          type: string
+          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        version:
+          type: integer
+          minimum: 0
+          maximum: 999999999999
+        previous_sha256:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: "null"
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: SHA-256 of canonical JSON for the payment header, omitting object, review_sha256, data, has_more and next_cursor.
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatementAdjustment"
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - payment
+        - direction
+        - eligible
+        - matched
+        - remaining
+        - version
+        - previous_sha256
+        - review_sha256
+        - data
+        - has_more
+        - next_cursor
+      examples:
+        - object: payment_reconciliation
+          payment:
+            object: payment
+            id: pay_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+            document: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+            side: receivable
+            livemode: false
+            company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+            version: 1
+            actor:
+              type: user
+              id: owner
+            created: "2026-12-01T10:00:00.000Z"
+            action: record
+            method: transfer
+            amount: "40.00"
+            date: "2026-12-01"
+            reference: deposit-001
+            reverses: null
+            reason: null
+            balance_after: "82.00"
+          direction: credit
+          eligible: true
+          matched: "0.00"
+          remaining: "40.00"
+          version: 0
+          previous_sha256: null
+          review_sha256: 87fcafe0071ec1f6127ed6b456b05c37d7a49a39c8ac056ef3375376907945f4
+          data: []
+          has_more: false
+          next_cursor: null
     AppInstallation:
       type: object
       properties:
@@ -23683,6 +24002,61 @@ components:
           direction: credit
           amount: "40.00"
           currency: EUR
+    StatementAdjustmentRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+            - allocate
+            - release
+            - exclude
+            - reopen
+        version:
+          type: integer
+          minimum: 0
+          maximum: 999999999998
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        payment:
+          type: string
+          pattern: ^pay_[0-9A-HJKMNP-TV-Z]{26}$
+        payment_review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        amount:
+          type: string
+          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        releases:
+          description: Version of the allocation on this movement to release in full.
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 999999999999
+        reason:
+          type: string
+          enum:
+            - wrong_payment
+            - duplicate
+            - correction
+            - outside_books
+            - bad_import
+            - review
+      required:
+        - action
+        - version
+        - review_sha256
+      additionalProperties: false
+      examples:
+        - version: 0
+          review_sha256: a7f0dfc8329e503f2718aa6b5d872409b2b5bf865efe138a8d17e3d06a4727b0
+          action: allocate
+          payment: pay_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          payment_review_sha256: 87fcafe0071ec1f6127ed6b456b05c37d7a49a39c8ac056ef3375376907945f4
+          amount: "40.00"
     AppInstallationRequest:
       type: object
       properties:
@@ -25847,6 +26221,241 @@ paths:
         exercise:
           en: Live personal RF19 owner session. Exercise private upload and review with synthetic local storage and identity fixtures.
           it: Sessione del titolare RF19 in produzione. Prova caricamento e verifica in locale con identità e archivio simulati.
+  /v1/payments/{id}/reconciliation:
+    get:
+      operationId: retrievePaymentReconciliation
+      summary: Review a payment against statements
+      tags:
+        - Collections
+      description: Check the original payment or reversal and its remaining amount before allocating. A clerical correction cancels both entries for matching. A real return has the opposite direction. Newest payment version first, up to 20 entries per page. All four company permissions are required. No bank connection or money transfer.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            pattern: ^pay_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Verifica un pagamento rispetto agli estratti conto
+      x-openfatture-scopes:
+        - statements:read
+        - collections:read
+        - invoices:read
+        - received_invoices:read
+      x-openfatture-default-sort: payment_version desc
+      responses:
+        "200":
+          description: Payment and statement links.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentReconciliation"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Inspect the matching history on both the payment and the statement. Check the reverse order of each journal.
+          it: Controlla lo storico sia sul pagamento sia sul movimento. Verifica l’ordine decrescente di entrambe le versioni.
+  /v1/statement_movements/{id}/adjustments:
+    get:
+      operationId: listStatementAdjustments
+      summary: Review statement matches
+      tags:
+        - Collections
+      description: Read the statement entry and a page of its allocations, releases, exclusions and reopenings, newest movement version first. Up to 20 entries per page. Restart if the head changes. All four company permissions are required. No bank connection or money transfer.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            pattern: ^stm_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Controlla gli abbinamenti del movimento
+      x-openfatture-scopes:
+        - statements:read
+        - collections:read
+        - invoices:read
+        - received_invoices:read
+      x-openfatture-default-sort: version desc
+      responses:
+        "200":
+          description: Statement entry and latest adjustments.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementAdjustmentList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Inspect the matching history on both the payment and the statement. Check the reverse order of each journal.
+          it: Controlla lo storico sia sul pagamento sia sul movimento. Verifica l’ordine decrescente di entrambe le versioni.
+    post:
+      operationId: adjustStatementMovement
+      summary: Match a statement entry or correct a decision
+      tags:
+        - Collections
+      description: Use the current version and review digests. Allocate a positive portion of an eligible payment or release a whole allocation by movement version. Exclude an unmatched entry or reopen an excluded one. This never changes the payment or invoice. Repeat the identical request as the same actor for recovery. All four company permissions are required. No bank connection or money transfer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StatementAdjustmentRequest"
+      parameters:
+        - schema:
+            type: string
+            pattern: ^stm_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Abbina un movimento o rettifica una decisione
+      x-openfatture-scopes:
+        - statements:write
+        - collections:write
+        - invoices:read
+        - received_invoices:read
+      responses:
+        "200":
+          description: Original adjustment on replay.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementAdjustment"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        "201":
+          description: Adjustment recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementAdjustment"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: isolated
+        exercise:
+          en: Allocate part of a fictional transfer, release it and verify that the original payment remains unchanged.
+          it: Abbina una parte di un bonifico fittizio, annulla l’abbinamento e controlla che il pagamento resti invariato.
   /v1/statement_movements:
     post:
       operationId: importStatementMovement

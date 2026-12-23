@@ -1102,7 +1102,7 @@ All sources (Aruba push, Aruba poll, sandbox, manual import, PEC) produce `Provi
   - `customer.{created, updated, deleted}`;
   - `product.{created, updated, deleted}` (amended in PR-28: the catalogue's writes, like every business write, commit with an event);
   - `purchase.{created, classified}` (classification version and body reference for internal cost review),
-  - `statement.imported` (internal, no statement references or balances),
+  - `statement.{imported, adjusted}` (internal, no statement references or balances),
   - `collection.{created, deleted, held, released}`, `payment.{created, deleted, reversed}`,
   - `communication.{prepared, observed}` (internal only, no recipient or message content);
   - `company.{created, updated, readiness_changed, live_activated, vat_verification_changed}`;

@@ -81,6 +81,9 @@ export async function postPayment(storage: Storage, access: CompanyAccess, id: s
   unit.put({ ...keys.paymentByVersion(scope, id, version), tenant, ...row }, { when: when.itemAbsent });
   unit.put({ ...reference, tenant, id: row.id, request_sha256: request }, { when: when.itemAbsent, label: 'reference' });
   if (prior) {
+    // A real return is another cash movement. A clerical correction must not strand a matched statement.
+    if (input.reason !== 'returned') unit.check(keys.statementCash(scope, prior.id),
+      when.or(when.itemAbsent, when.eq('matched', '0.00')), 'statement');
     unit.check(keys.entity(scope, 'PAY', prior.id), when.and(when.eq('version', prior.version), when.eq('document', id)), 'payment');
     unit.put({ ...keys.paymentReversal(scope, prior.id), tenant, id: row.id, document: id }, { when: when.itemAbsent, label: 'reversal' });
   }

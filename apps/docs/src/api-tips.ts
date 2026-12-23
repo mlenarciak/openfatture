@@ -322,6 +322,18 @@ const notes: Record<string, [string, string]> = {
     'Mantieni lo stesso codice conto e la stessa impronta del riferimento anche negli estratti sovrapposti. Conserva il file originale.',
     'Keep the same account alias and reference digest across overlapping exports. Keep the original file privately.',
   ],
+  listStatementAdjustments: [
+    'Controlla il residuo della voce. Riparti dalla prima pagina se lo storico è cambiato.',
+    'Check the remaining amount. Start over at the first page if the history changed.',
+  ],
+  retrievePaymentReconciliation: [
+    'Controlla il verso e il residuo del pagamento prima di abbinarlo. Usa un movimento opposto per un rimborso effettivo.',
+    'Check direction and remaining payment amount before matching. Use an opposite movement for a real return.',
+  ],
+  adjustStatementMovement: [
+    'Rileggi le due impronte. Per correggere una quota annulla l’intero abbinamento e inserisci la quota corretta.',
+    'Check both review digests. To correct a portion, release the full allocation and enter the corrected amount.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

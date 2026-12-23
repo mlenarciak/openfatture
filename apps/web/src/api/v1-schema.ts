@@ -1561,6 +1561,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/payments/{id}/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review a payment against statements
+         * @description Check the original payment or reversal and its remaining amount before allocating. A clerical correction cancels both entries for matching. A real return has the opposite direction. Newest payment version first, up to 20 entries per page. All four company permissions are required. No bank connection or money transfer.
+         */
+        get: operations["retrievePaymentReconciliation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/period_exports": {
         parameters: {
             query?: never;
@@ -2131,6 +2151,30 @@ export type paths = {
         get: operations["retrieveStatementMovement"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/statement_movements/{id}/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review statement matches
+         * @description Read the statement entry and a page of its allocations, releases, exclusions and reopenings, newest movement version first. Up to 20 entries per page. Restart if the head changes. All four company permissions are required. No bank connection or money transfer.
+         */
+        get: operations["listStatementAdjustments"];
+        put?: never;
+        /**
+         * Match a statement entry or correct a decision
+         * @description Use the current version and review digests. Allocate a positive portion of an eligible payment or release a whole allocation by movement version. Exclude an unmatched entry or reopen an excluded one. This never changes the payment or invoice. Repeat the identical request as the same actor for recovery. All four company permissions are required. No bank connection or money transfer.
+         */
+        post: operations["adjustStatementMovement"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11059,6 +11103,72 @@ export type components = {
         };
         /**
          * @example {
+         *       "object": "payment_reconciliation",
+         *       "payment": {
+         *         "object": "payment",
+         *         "id": "pay_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "document": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "side": "receivable",
+         *         "livemode": false,
+         *         "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "version": 1,
+         *         "actor": {
+         *           "type": "user",
+         *           "id": "owner"
+         *         },
+         *         "created": "2026-12-01T10:00:00.000Z",
+         *         "action": "record",
+         *         "method": "transfer",
+         *         "amount": "40.00",
+         *         "date": "2026-12-01",
+         *         "reference": "deposit-001",
+         *         "reverses": null,
+         *         "reason": null,
+         *         "balance_after": "82.00"
+         *       },
+         *       "direction": "credit",
+         *       "eligible": true,
+         *       "matched": "0.00",
+         *       "remaining": "40.00",
+         *       "version": 0,
+         *       "previous_sha256": null,
+         *       "review_sha256": "87fcafe0071ec1f6127ed6b456b05c37d7a49a39c8ac056ef3375376907945f4",
+         *       "data": [],
+         *       "has_more": false,
+         *       "next_cursor": null
+         *     }
+         */
+        PaymentReconciliation: {
+            data: components["schemas"]["StatementAdjustment"][];
+            /**
+             * @description Credit adds funds to the account. Debit removes funds.
+             * @enum {string}
+             */
+            direction: "credit" | "debit";
+            /** @description False on clerical corrections and the payments they cancel. A returned payment and its return have opposite directions. */
+            eligible: boolean;
+            has_more: boolean;
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            matched: string;
+            next_cursor: string | null;
+            /** @constant */
+            object: "payment_reconciliation";
+            payment: components["schemas"]["Payment"];
+            previous_sha256: string | null;
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            remaining: string;
+            /** @description SHA-256 of canonical JSON for the payment header, omitting object, review_sha256, data, has_more and next_cursor. */
+            review_sha256: string;
+            version: number;
+        };
+        /**
+         * @example {
          *       "action": "record",
          *       "date": "2026-12-01",
          *       "amount": "40.00",
@@ -13812,6 +13922,147 @@ export type components = {
         };
         /**
          * @example {
+         *       "object": "statement_adjustment",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "movement": "stm_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "request": {
+         *         "version": 0,
+         *         "review_sha256": "a7f0dfc8329e503f2718aa6b5d872409b2b5bf865efe138a8d17e3d06a4727b0",
+         *         "action": "allocate",
+         *         "payment": "pay_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "payment_review_sha256": "87fcafe0071ec1f6127ed6b456b05c37d7a49a39c8ac056ef3375376907945f4",
+         *         "amount": "40.00"
+         *       },
+         *       "version": 1,
+         *       "previous_sha256": null,
+         *       "payment_version": 1,
+         *       "payment_previous_sha256": null,
+         *       "document": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "amount": "40.00",
+         *       "matched_after": "40.00",
+         *       "payment_matched_after": "40.00",
+         *       "actor": {
+         *         "type": "user",
+         *         "id": "owner"
+         *       },
+         *       "created": "2026-12-01T10:00:00.000Z",
+         *       "record_sha256": "bd8b762b605ea6689af6dba1e6d15b0e1e4160f81068df8981fbf80ac5adeefb"
+         *     }
+         */
+        StatementAdjustment: {
+            actor: {
+                id: string;
+                /** @enum {string} */
+                type: "user" | "api_key";
+            };
+            amount: string | null;
+            company: string;
+            /** Format: date-time */
+            created: string;
+            document: string | null;
+            livemode: boolean;
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            matched_after: string;
+            movement: string;
+            /** @constant */
+            object: "statement_adjustment";
+            payment_matched_after: string | null;
+            payment_previous_sha256: string | null;
+            payment_version: number | null;
+            previous_sha256: string | null;
+            record_sha256: string;
+            request: {
+                /** @enum {string} */
+                action: "allocate" | "release" | "exclude" | "reopen";
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                amount?: string;
+                payment?: string;
+                payment_review_sha256?: string;
+                /** @enum {string} */
+                reason?: "wrong_payment" | "duplicate" | "correction" | "outside_books" | "bad_import" | "review";
+                /** @description Version of the allocation on this movement to release in full. */
+                releases?: number;
+                review_sha256: string;
+                version: number;
+            };
+            version: number;
+        };
+        /**
+         * @example {
+         *       "object": "statement_adjustment_list",
+         *       "movement": {
+         *         "object": "statement_movement",
+         *         "account": "main",
+         *         "reference_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *         "evidence_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *         "date": "2026-12-01",
+         *         "direction": "credit",
+         *         "amount": "40.00",
+         *         "currency": "EUR",
+         *         "id": "stm_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "livemode": false,
+         *         "actor": {
+         *           "type": "user",
+         *           "id": "owner"
+         *         },
+         *         "created": "2026-12-01T10:00:00.000Z",
+         *         "state": "unmatched",
+         *         "matched": "0.00",
+         *         "remaining": "40.00",
+         *         "version": 0,
+         *         "previous_sha256": null,
+         *         "review_sha256": "a7f0dfc8329e503f2718aa6b5d872409b2b5bf865efe138a8d17e3d06a4727b0"
+         *       },
+         *       "data": [],
+         *       "has_more": false,
+         *       "next_cursor": null
+         *     }
+         */
+        StatementAdjustmentList: {
+            data: components["schemas"]["StatementAdjustment"][];
+            has_more: boolean;
+            movement: components["schemas"]["StatementMovement"];
+            next_cursor: string | null;
+            /** @constant */
+            object: "statement_adjustment_list";
+        };
+        /**
+         * @example {
+         *       "version": 0,
+         *       "review_sha256": "a7f0dfc8329e503f2718aa6b5d872409b2b5bf865efe138a8d17e3d06a4727b0",
+         *       "action": "allocate",
+         *       "payment": "pay_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "payment_review_sha256": "87fcafe0071ec1f6127ed6b456b05c37d7a49a39c8ac056ef3375376907945f4",
+         *       "amount": "40.00"
+         *     }
+         */
+        StatementAdjustmentRequest: {
+            /** @enum {string} */
+            action: "allocate" | "release" | "exclude" | "reopen";
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            amount?: string;
+            payment?: string;
+            payment_review_sha256?: string;
+            /** @enum {string} */
+            reason?: "wrong_payment" | "duplicate" | "correction" | "outside_books" | "bad_import" | "review";
+            /** @description Version of the allocation on this movement to release in full. */
+            releases?: number;
+            review_sha256: string;
+            version: number;
+        };
+        /**
+         * @example {
          *       "object": "statement_movement",
          *       "account": "main",
          *       "reference_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -13833,7 +14084,7 @@ export type components = {
          *       "remaining": "40.00",
          *       "version": 0,
          *       "previous_sha256": null,
-         *       "review_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+         *       "review_sha256": "a7f0dfc8329e503f2718aa6b5d872409b2b5bf865efe138a8d17e3d06a4727b0"
          *     }
          */
         StatementMovement: {
@@ -13918,7 +14169,7 @@ export type components = {
          *           "remaining": "40.00",
          *           "version": 0,
          *           "previous_sha256": null,
-         *           "review_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+         *           "review_sha256": "a7f0dfc8329e503f2718aa6b5d872409b2b5bf865efe138a8d17e3d06a4727b0"
          *         }
          *       ]
          *     }
@@ -19684,6 +19935,57 @@ export interface operations {
             };
         };
     };
+    retrievePaymentReconciliation: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Payment and statement links. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentReconciliation"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listPeriodExports: {
         parameters: {
             query?: {
@@ -21472,6 +21774,117 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatementMovement"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listStatementAdjustments: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Statement entry and latest adjustments. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementAdjustmentList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    adjustStatementMovement: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatementAdjustmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Original adjustment on replay. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementAdjustment"];
+                };
+            };
+            /** @description Adjustment recorded. */
+            201: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementAdjustment"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
