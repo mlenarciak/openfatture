@@ -19,8 +19,8 @@ export const date = '2026-12-07';
 export const product = (description = 'Quaderno A4', quantity = '10', unit_price = '1.50', vat_rate = '22.00') =>
   ({ description, quantity, unit_price, unit: 'PZ', vat_rate });
 
-export async function deliveries(kv?: KeyValueStore) {
-  const t = await books(kv);
+export async function deliveries(kv?: KeyValueStore, parser?: Parameters<typeof books>[1]) {
+  const t = await books(kv, parser);
   const added = await t.post('/v1/customers', EXAMPLE_INPUT.customer);
   expect(added.statusCode, added.body).toBe(201);
   const buyer: string = added.json().id;

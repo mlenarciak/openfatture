@@ -85,7 +85,7 @@ describe('the committed /v1 OpenAPI document', () => {
       '/v1/api_keys', '/v1/api_keys/{key}', '/v1/api_keys/{key}/roll', '/v1/app_installations', '/v1/app_installations/{id}',
       '/v1/companies', '/v1/companies/{company}/access_events', '/v1/companies/{company}/access_report', '/v1/companies/{company}/invitations', '/v1/companies/{company}/invitations/{invitation}', '/v1/companies/{company}/members', '/v1/companies/{company}/members/{subject}', '/v1/companies/{id}', '/v1/company', '/v1/company/profile', '/v1/company/profile/test/reset_from_live', '/v1/company/vat_review', '/v1/company/vat_review/uploads', '/v1/customers', '/v1/customers/{id}',
       '/v1/delivery_billings', '/v1/delivery_billings/preview', '/v1/delivery_billings/{id}',
-      '/v1/delivery_notes', '/v1/delivery_notes/{id}', '/v1/delivery_notes/{id}/billings', '/v1/delivery_notes/{id}/cancel', '/v1/delivery_notes/{id}/dispatch', '/v1/delivery_notes/{id}/issue', '/v1/delivery_notes/{id}/revisions',
+      '/v1/delivery_notes', '/v1/delivery_notes/{id}', '/v1/delivery_notes/{id}/billings', '/v1/delivery_notes/{id}/cancel', '/v1/delivery_notes/{id}/dispatch', '/v1/delivery_notes/{id}/issue', '/v1/delivery_notes/{id}/pdf', '/v1/delivery_notes/{id}/revisions',
       '/v1/events', '/v1/events/{id}', '/v1/events/{id}/redeliver',
       '/v1/exports', '/v1/exports/{id}',
       '/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/invoice_imports', '/v1/invoice_imports/{id}', '/v1/invoice_imports/{id}/credit_basis', '/v1/invoice_imports/{id}/credit_note', '/v1/invoice_imports/{id}/credit_reviews', '/v1/invoice_imports/{id}/files/{index}', '/v1/invoice_submissions/preview', '/v1/invoices', '/v1/invoices/preview', '/v1/invoices/summary', '/v1/invoices/validate', '/v1/invoices/{id}',
@@ -146,6 +146,7 @@ describe('the committed /v1 OpenAPI document', () => {
       'get /v1/delivery_notes/{id}/billings': ['delivery_notes:read', 'invoices:read'],
       'get /v1/delivery_notes': ['delivery_notes:read'],
       'post /v1/delivery_notes': ['delivery_notes:write', 'customers:read'],
+      'get /v1/delivery_notes/{id}/pdf': ['delivery_notes:read'],
       'get /v1/delivery_notes/{id}': ['delivery_notes:read'],
       'post /v1/delivery_notes/{id}/revisions': ['delivery_notes:write', 'customers:read'],
       'post /v1/delivery_notes/{id}/cancel': ['delivery_notes:write'],
@@ -247,7 +248,7 @@ describe('the committed /v1 OpenAPI document', () => {
       'AccessEventList', 'AccessReport', 'ApiKey', 'ApiKeyCreateRequest', 'ApiKeyIssued', 'ApiKeyList', 'ApiKeyRollRequest', 'AppInstallation', 'AppInstallationList', 'AppInstallationRequest', 'ArtifactLink', 'CodeList', 'CollectionHold', 'CollectionHoldRequest',
       'Communication', 'CommunicationDraft', 'CommunicationList', 'CommunicationObservationRequest', 'CommunicationPrepareRequest', 'CommunicationPreview', 'CommunicationPreviewRequest', 'Company', 'CompanyCreateRequest', 'CompanyList', 'CompanyMember', 'CompanyMemberList', 'CompanyPatchRequest', 'ConsentRequest', 'ConsentStatus', 'CreateNumberingSeriesRequest', 'Customer', 'CustomerCreateRequest', 'CustomerList', 'CustomerNotice', 'CustomerNoticeList', 'CustomerNoticeRequest', 'CustomerPatchRequest', 'DeletedObject',
       'DeliveryBilling', 'DeliveryBillingList', 'DeliveryBillingPreview', 'DeliveryBillingPreviewRequest', 'DeliveryBillingRequest',
-      'DeliveryNote', 'DeliveryNoteCancellationRequest', 'DeliveryNoteCreateRequest', 'DeliveryNoteDispatchRequest', 'DeliveryNoteIssueRequest', 'DeliveryNoteList', 'DeliveryNoteRevisionRequest',
+      'DeliveryNote', 'DeliveryNoteCancellationRequest', 'DeliveryNoteCreateRequest', 'DeliveryNoteDispatchRequest', 'DeliveryNoteIssueRequest', 'DeliveryNoteList', 'DeliveryNotePdfLink', 'DeliveryNoteRevisionRequest',
       'Event', 'EventList',
       'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'FiscalProfile', 'FiscalProfilePatchRequest',
       'HistoricalCreditBasis', 'HistoricalCreditRequest', 'HistoricalCreditReview', 'HistoricalCreditReviewList', 'HistoricalCreditReviewRequest',
@@ -277,7 +278,11 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(Object.keys(xml['200'].content).sort()).toEqual(['application/json', 'application/xml']);
     expect(xml['200'].content['application/json'].schema).toEqual({ $ref: '#/components/schemas/ArtifactLink' });
     expect(document.paths['/v1/invoices/{id}/xml'].get.parameters).toContainEqual(expect.objectContaining({ in: 'query', name: 'redirect', schema: expect.objectContaining({ enum: ['true', 'false'] }) }));
-    expect(document.components.headers.OpenFattureArtifact.schema.enum).toEqual(['canonical', 'prepared', 'fiscal_original', 'pdf', 'proforma', 'quote']);
+    expect(document.components.headers.OpenFattureArtifact.schema.enum).toEqual(['canonical', 'prepared', 'fiscal_original', 'pdf', 'proforma', 'quote', 'delivery_note']);
+    const delivery = document.paths['/v1/delivery_notes/{id}/pdf'].get;
+    expect(delivery.responses['200'].content['application/json'].schema).toEqual({ $ref: '#/components/schemas/DeliveryNotePdfLink' });
+    expect(delivery.responses['200'].content['application/pdf'].schema.format).toBe('binary');
+    expect(delivery.responses['302'].headers.Location).toEqual({ $ref: '#/components/headers/Location' });
     const offer = document.paths['/v1/quotes/{id}/pdf'].get;
     expect(offer.responses['200'].content['application/json'].schema).toEqual({ $ref: '#/components/schemas/QuotePdfLink' });
     expect(offer.responses['200'].content['application/pdf'].schema.format).toBe('binary');

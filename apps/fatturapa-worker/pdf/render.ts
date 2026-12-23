@@ -1,24 +1,13 @@
 /** A printable courtesy copy. The only resources available to the renderer are its bundled fonts.
  * Input values only become text. In particular no customer field becomes a link, image or PDF command. */
-import pdfMake from 'pdfmake/build/pdfmake.js';
-import fonts from 'pdfmake/build/vfs_fonts.js';
-import type { Content, ContentText, CustomTableLayout, TDocumentDefinitions, TableCell } from 'pdfmake/interfaces';
+import { INK, GRAY, ACCENT, RULE, LIGHT, WARN, layout, decimal, date, wrap, eyebrow, numeric, printDocument } from './document.js';
+import type { Content, TDocumentDefinitions, TableCell } from 'pdfmake/interfaces';
 import { condizioniPagamentoList, modalitaPagamentoList } from '@openfatture/domain/codes';
 import type { PdfRequest } from '../src/contract.js';
 import { parties, type PartyCard } from './parties.js';
 
-// Use the self-contained build in the offline worker. No network, local file resolution or runtime font path.
-pdfMake.addVirtualFileSystem(fonts);
-pdfMake.setUrlAccessPolicy(() => false);
-
-const INK = '#1c1834', GRAY = '#524f65', ACCENT = '#5025b6', RULE = '#dfddea', LIGHT = '#f2effc';
-const WARN = '#882e14';
 const TEST = 'TEST – documento non valido ai fini fiscali';
 const PRO_FORMA = 'Pro forma – documento non valido ai fini fiscali';
-const layout: CustomTableLayout = {
-  hLineWidth: i => i === 0 ? 0 : 0.6, hLineColor: () => RULE, vLineWidth: () => 0,
-  paddingLeft: () => 7, paddingRight: () => 7, paddingTop: () => 7, paddingBottom: () => 7,
-};
 const labels = {
   draft: ['Bozza senza numero', 'Unnumbered draft'],
   finalized: ['Finalizzata', 'Finalized'],
@@ -30,24 +19,7 @@ const labels = {
   transmission_failed: ['Invio non riuscito', 'Transmission failed'],
 } as const;
 
-// Work directly on decimal strings. The source amounts already include every rounding and derived line.
-function decimal(value: string, english: boolean, min = 0) {
-  if (!/^-?\d+(?:\.\d+)?$/.test(value)) throw new Error('Invalid invoice decimal');
-  const [whole, cents = ''] = value.split('.');
-  const fraction = cents.replace(/0+$/, '').padEnd(min, '0');
-  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, english ? ',' : '.') + (fraction ? (english ? '.' : ',') + fraction : '');
-}
-function date(value: string, english: boolean) {
-  const [year, month, day] = value.split('-');
-  return english ? day + ' ' + 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[Number(month) - 1] + ' ' + year : day + '/' + month + '/' + year;
-}
-const wrap = (value: string, size = 27) => value.replace(new RegExp('\\S{' + size + '}(?=\\S)', 'gu'), '$&\u200b');
 const note = (text: string): Content => ({ text: wrap(text, 60), fontSize: 8.5, lineHeight: 1.24, color: GRAY, margin: [0, 3, 0, 0] });
-const eyebrow = (text: string): Content => ({ text: text.toUpperCase(), fontSize: 8, characterSpacing: 0.8, color: ACCENT, bold: true, margin: [0, 0, 0, 5] });
-const numeric = (text: string, width: number, bold = false): ContentText => ({
-  text, alignment: 'right', bold, noWrap: true, fontSize: Math.min(9.5, width / (text.length * 0.57)),
-});
-
 export async function definition(input: PdfRequest): Promise<TDocumentDefinitions> {
   const { invoice, status, mode, locale } = input;
   const en = locale === 'en', test = mode === 'test', draft = status === 'draft';
@@ -231,6 +203,5 @@ export async function definition(input: PdfRequest): Promise<TDocumentDefinition
 }
 
 export async function renderPdf(request: PdfRequest): Promise<Buffer> {
-  const spec = await definition(request);
-  return Buffer.from(await pdfMake.createPdf(spec, { unbreakableOverflow: 'allowBreak' }).getBuffer());
+  return printDocument(await definition(request));
 }

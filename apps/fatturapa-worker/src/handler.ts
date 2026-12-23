@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { civilDateSchema } from '@openfatture/domain';
 import { MAX_INVOICE_FILE_BYTES, renderInvoice, ruleSourceOn, validateInvoiceXml, type RenderIssue, type ValidateOptions, type ValidationReport } from '@openfatture/fatturapa';
 import { referenceSource, schemaIds } from '@openfatture/fatturapa/references';
+import { deliveryPaper } from './delivery-paper.js';
 import { inspectReceipt } from './receipt.js';
 import { inspectDocument } from './inspection.js';
 import { MAX_PDF_BYTES, PDF_STATES, type PdfRequest, MAX_REPORTED_ISSUES, WORKER_OPERATIONS, type RenderCheckRequest, type WorkerReport, type WorkerResponse } from './contract.js';
@@ -36,6 +37,7 @@ const requestSchema = z.discriminatedUnion('op', [
     return request.status === 'draft'
       ? !!request.issuer && !request.xml && !request.number : !!request.xml && !!request.number && !request.issuer;
   }),
+  deliveryPaper,
   z.strictObject({ op: z.literal('inspect_receipt'), xml_base64: z.base64().min(4).max(4 * Math.ceil(262144 / 3)) }),
   z.object({ op: z.literal('unwrap') }),
 ]);
@@ -88,11 +90,12 @@ export async function handle(event: unknown): Promise<WorkerResponse> {
     }
     case 'inspect_receipt': return { ok: true, op: request.op, receipt: await inspectReceipt(Buffer.from(request.xml_base64, 'base64')) };
     case 'render_check': return renderCheck(request as unknown as RenderCheckRequest);
+    case 'delivery_pdf':
     case 'pdf': {
-      const { renderPdf } = await import('../pdf/render.js');
-      const bytes = await renderPdf(request as unknown as PdfRequest);
-      if (bytes.length > MAX_PDF_BYTES) return { ok: false, op: 'pdf', error: 'pdf_too_large' };
-      return { ok: true, op: 'pdf', base64: bytes.toString('base64') };
+      const bytes = request.op === 'delivery_pdf' ? await (await import('../pdf/delivery.js')).renderDelivery(request)
+        : await (await import('../pdf/render.js')).renderPdf(request as unknown as PdfRequest);
+      if (bytes.length > MAX_PDF_BYTES) return { ok: false, op: request.op, error: 'pdf_too_large' };
+      return { ok: true, op: request.op, base64: bytes.toString('base64') };
     }
     default: return { ok: false, op: request.op, error: 'not_implemented' };
   }

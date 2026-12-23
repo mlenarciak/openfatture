@@ -422,6 +422,10 @@ const notes: Record<string, [string, string]> = {
     'Segui i cursori fino alla fine per ricostruire gli utilizzi del DDT.',
     'Follow all cursors to trace each use of the delivery note.',
   ],
+  retrieveDeliveryNotePdf: [
+    'Indica la versione appena controllata. Se ricevi 412, rileggi il DDT prima di stamparlo. Ogni pagina delle prove e dei DDT annullati o in bozza riporta un avviso.',
+    'Send the revision you just reviewed. On 412 read the note again before printing. Every test, cancelled or draft page carries a warning.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

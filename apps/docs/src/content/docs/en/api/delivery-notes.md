@@ -78,6 +78,12 @@ On the scheduled day, refresh the draft. Check that the business reserves the an
 
 The number is final. No PDF, customer message or carrier booking runs automatically. Give the recipient the appropriate documentation. Once handed over, [record dispatch](/docs/en/api/operations/record-delivery-dispatch/) using the latest `version` and `state_sha256`, `action: "dispatched"`, `evidence_checked: true` and `evidence_sha256` of the evidence you retain. A scheduled start must have passed. If an issued document was never used, report `cancel_unused` instead, with evidence. A reported dispatch is final. The service records your declaration and does not authenticate a signature.
 
+## Print a DDT for the carrier
+
+[GET /v1/delivery_notes/{id}/pdf](/docs/en/api/operations/retrieve-delivery-note-pdf/) requires `delivery_notes:read`. Read the DDT, check its state and request that revision, for example `?version=2&redirect=false`. On `412`, refresh and check the new version before printing. The company details, buyer, delivery address, carrier, quantities and terms digest come from the saved shipment. The printout omits prices, invoice amounts, contact channels and reconciliation evidence. Test documents, drafts and cancelled DDTs carry a warning on every page.
+
+With hosted storage, fetch the five-minute URL without forwarding credentials and compare the file SHA-256 with `sha256`. The terms fingerprint printed in the footer identifies the saved terms independently of language and layout. A local installation can stream the PDF directly. A download never records dispatch. A previously printed or downloaded file cannot update itself. Verify the current version and status before handover. Replace superseded copies and never share the original download link.
+
 ## Recover and reconcile
 
 - Repeat the exact request with the same actor after a lost response. You receive the current record even if it has advanced. A conflicting request returns `409 delivery_note_conflict`. Re-read before any new action.

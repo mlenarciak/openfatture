@@ -15560,6 +15560,499 @@ components:
               release: null
           has_more: false
           next_cursor: null
+    InvoiceSendResult:
+      type: object
+      properties:
+        object:
+          type: string
+          const: invoice_send
+        invoice:
+          type: string
+          description: The invoice's ID.
+        livemode:
+          type: boolean
+        status:
+          type: string
+          enum:
+            - draft
+            - finalized
+            - voided
+            - submitting
+            - submitted
+            - delivered
+            - not_delivered
+            - rejected
+            - transmission_failed
+          description: "The invoice's status now: `submitting` (an issued invoice rehearsing a resubmission in test mode keeps its status). Read the invoice, with a role or key that reads invoices, for the rest."
+        transmission:
+          type: object
+          properties:
+            number:
+              type: integer
+              minimum: 1
+              maximum: 9007199254740991
+              description: "The attempt's identifier within the invoice, from 1: `number` in `GET /v1/invoices/{id}/transmissions`."
+            state:
+              type: string
+              enum:
+                - queued
+                - in_flight
+                - reconciling
+                - submitted
+                - delivered
+                - not_delivered
+                - rejected
+                - failed
+              description: The attempt's state now (`queued` right after a send).
+          required:
+            - number
+            - state
+          description: The new transmission attempt.
+      required:
+        - object
+        - invoice
+        - livemode
+        - status
+        - transmission
+      description: "The send, queued: the invoice and its new transmission attempt (no invoice content)."
+      examples:
+        - object: invoice_send
+          invoice: inv_01JZ8X2Q4M7N3P5R6S7T8V9W0X
+          livemode: false
+          status: submitting
+          transmission:
+            number: 1
+            state: queued
+    SdiNotificationResult:
+      type: object
+      properties:
+        object:
+          type: string
+          const: sdi_notification_request
+        invoice:
+          type: string
+          description: The invoice's ID.
+        livemode:
+          type: boolean
+        status:
+          type: string
+          enum:
+            - draft
+            - finalized
+            - voided
+            - submitting
+            - submitted
+            - delivered
+            - not_delivered
+            - rejected
+            - transmission_failed
+          description: "The invoice's status before the notification is applied: `submitted` (or `submitting` while in flight). Read the invoice, with a role or key that reads invoices, for the rest."
+        transmission:
+          type: object
+          properties:
+            number:
+              type: integer
+              minimum: 1
+              maximum: 9007199254740991
+              description: "The attempt's identifier within the invoice, from 1: `number` in `GET /v1/invoices/{id}/transmissions`."
+            state:
+              type: string
+              enum:
+                - queued
+                - in_flight
+                - reconciling
+                - submitted
+                - delivered
+                - not_delivered
+                - rejected
+                - failed
+              description: The attempt's state now (`queued` right after a send).
+          required:
+            - number
+            - state
+          description: The attempt the notification answers, before it is applied.
+      required:
+        - object
+        - invoice
+        - livemode
+        - status
+        - transmission
+      description: The notification, queued for the attempt awaiting the simulated SdI (no invoice content).
+      examples:
+        - object: sdi_notification_request
+          invoice: inv_01JZ8X2Q4M7N3P5R6S7T8V9W0X
+          livemode: false
+          status: submitted
+          transmission:
+            number: 1
+            state: submitted
+    Transmission:
+      type: object
+      properties:
+        evidence:
+          description: Observed milestones and the exact archive pair. Absent on older API versions. Unknown times are null.
+          type: object
+          properties:
+            dispatch_started_at:
+              anyOf:
+                - type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+                - type: "null"
+              description: Direct handoff started. This does not claim that SdI accepted a submission.
+            provider_accepted_at:
+              anyOf:
+                - type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+                - type: "null"
+              description: Provider accepted the file, if observed.
+            sdi_acknowledged_at:
+              anyOf:
+                - type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+                - type: "null"
+              description: Submission acknowledgment observed by the channel, if recorded. Never inferred from a later receipt.
+            outcome_observed_at:
+              anyOf:
+                - type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+                - type: "null"
+              description: When the channel observed the matching RC, MC or NS. Delivery and availability dates are separate.
+            files:
+              anyOf:
+                - type: object
+                  properties:
+                    invoice:
+                      type: object
+                      properties:
+                        artifact:
+                          type: string
+                          enum:
+                            - fiscal_original
+                            - rejected
+                            - receipt
+                        file_name:
+                          type: string
+                        bytes:
+                          type: integer
+                          exclusiveMinimum: 0
+                          maximum: 9007199254740991
+                        sha256:
+                          type: string
+                          pattern: ^[a-f0-9]{64}$
+                      required:
+                        - artifact
+                        - file_name
+                        - bytes
+                        - sha256
+                    receipt:
+                      type: object
+                      properties:
+                        artifact:
+                          type: string
+                          enum:
+                            - fiscal_original
+                            - rejected
+                            - receipt
+                        file_name:
+                          type: string
+                        bytes:
+                          type: integer
+                          exclusiveMinimum: 0
+                          maximum: 9007199254740991
+                        sha256:
+                          type: string
+                          pattern: ^[a-f0-9]{64}$
+                      required:
+                        - artifact
+                        - file_name
+                        - bytes
+                        - sha256
+                  required:
+                    - invoice
+                    - receipt
+                - type: "null"
+              description: Eligible direct archive files. Fetch a fresh download link for each kind and verify its name, size and digest. Storage availability is checked on download.
+          required:
+            - dispatch_started_at
+            - provider_accepted_at
+            - sdi_acknowledged_at
+            - outcome_observed_at
+            - files
+        object:
+          type: string
+          const: transmission
+        invoice:
+          type: string
+        number:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: The attempt's number, from 1.
+        livemode:
+          type: boolean
+        adapter:
+          type: string
+        state:
+          type: string
+          enum:
+            - queued
+            - in_flight
+            - reconciling
+            - submitted
+            - delivered
+            - not_delivered
+            - rejected
+            - failed
+        file_name:
+          type:
+            - string
+            - "null"
+        sdi_id:
+          type:
+            - string
+            - "null"
+        provider_state:
+          type:
+            - string
+            - "null"
+        prepared:
+          anyOf:
+            - type: object
+              properties:
+                sha256:
+                  type: string
+                bytes:
+                  type: integer
+                  minimum: -9007199254740991
+                  maximum: 9007199254740991
+              required:
+                - sha256
+                - bytes
+            - type: "null"
+          description: The file as handed to the provider.
+        test_scenario:
+          anyOf:
+            - type: object
+              properties:
+                outcome:
+                  type: string
+                errors:
+                  type: array
+                  items:
+                    type: string
+                delay:
+                  type: string
+              required:
+                - outcome
+            - type: "null"
+          description: The `test_scenario` the attempt was sent with.
+        retry_at:
+          type:
+            - string
+            - "null"
+        defer_reason:
+          type:
+            - string
+            - "null"
+        delivered_at:
+          type:
+            - string
+            - "null"
+        available_at:
+          type:
+            - string
+            - "null"
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+                description: The SdI error code (`00404`, `00423`, …).
+              description:
+                type: string
+                description: SdI's own description, in Italian, as in the rejection receipt.
+              summary:
+                type: string
+                description: What the code means, in the language of `Accept-Language`.
+              hint:
+                type: string
+                description: What to do, in the language of `Accept-Language`.
+              fatturapa_path:
+                type: string
+              source_url:
+                type: string
+                format: uri
+              origin:
+                type: string
+                enum:
+                  - validator
+                  - registry
+                  - test_scenario
+                  - recipient_code
+                description: "`validator` and `registry`: SdI's checks; `test_scenario` and `recipient_code`: an outcome the sandbox was asked for, so the file itself may be valid."
+              detail:
+                description: What exactly failed, when the validator knows (never a value of the file).
+                type: string
+            required:
+              - code
+              - description
+              - summary
+              - hint
+              - source_url
+              - origin
+          description: "NS: every error of the rejection receipt."
+        issues:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - message
+          description: "`failed`: why the file never reached SdI."
+        notifications:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+              file_name:
+                type: string
+            required:
+              - type
+              - file_name
+          description: The SdI receipts of this attempt, in order.
+        operator_alarm:
+          type: boolean
+        hash_mismatch:
+          type: boolean
+        created:
+          type: string
+        updated:
+          type: string
+      required:
+        - object
+        - invoice
+        - number
+        - livemode
+        - adapter
+        - state
+        - file_name
+        - sdi_id
+        - provider_state
+        - prepared
+        - test_scenario
+        - retry_at
+        - defer_reason
+        - delivered_at
+        - available_at
+        - errors
+        - issues
+        - notifications
+        - operator_alarm
+        - hash_mismatch
+        - created
+        - updated
+      description: "One transmission attempt of an invoice (§3.8): its file, the provider's handle and SdI's answer."
+    TransmissionList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Transmission"
+        has_more:
+          type: boolean
+          const: false
+        next_cursor:
+          type: "null"
+      required:
+        - object
+        - data
+        - has_more
+        - next_cursor
+      description: The attempts of an invoice, in order.
+      examples:
+        - object: list
+          data:
+            - object: transmission
+              invoice: inv_01JZ8X2Q4M7N3P5R6S7T8V9W0X
+              number: 1
+              livemode: false
+              adapter: sandbox
+              state: delivered
+              file_name: IT01234567890_a1B2c.xml
+              sdi_id: "123456789"
+              provider_state: received
+              prepared:
+                sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                bytes: 2048
+              test_scenario: null
+              retry_at: null
+              defer_reason: null
+              delivered_at: "2026-12-07T10:00:05.000Z"
+              available_at: null
+              errors: []
+              issues: []
+              notifications:
+                - type: RC
+                  file_name: IT01234567890_a1B2c_RC_001.xml
+              operator_alarm: false
+              hash_mismatch: false
+              created: "2026-12-07T10:00:00.000Z"
+              updated: "2026-12-07T10:00:05.000Z"
+          has_more: false
+          next_cursor: null
+    DeliveryNotePdfLink:
+      type: object
+      properties:
+        object:
+          type: string
+          const: artifact_link
+        artifact:
+          type: string
+          const: delivery_note
+        file_name:
+          type: string
+        url:
+          type: string
+          format: uri
+        expires_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+        - object
+        - artifact
+        - file_name
+        - url
+        - expires_at
+        - sha256
+      description: Private link to a DDT. Fetch it without credentials. Never log the URL.
+      examples:
+        - object: artifact_link
+          artifact: delivery_note
+          file_name: TEST-OF-DDT-2026-000001-v2.pdf
+          sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          url: https://storage.example.invalid/delivery.pdf
+          expires_at: "2026-12-11T09:23:00.000Z"
     Quote:
       type: object
       properties:
@@ -16509,463 +17002,6 @@ components:
               document_total: "1042.00"
               quote_sha256: dc005c554d073663419accb5a0a38b362a24946c0bda367dc6087704e2af51ab
               invoice: null
-    InvoiceSendResult:
-      type: object
-      properties:
-        object:
-          type: string
-          const: invoice_send
-        invoice:
-          type: string
-          description: The invoice's ID.
-        livemode:
-          type: boolean
-        status:
-          type: string
-          enum:
-            - draft
-            - finalized
-            - voided
-            - submitting
-            - submitted
-            - delivered
-            - not_delivered
-            - rejected
-            - transmission_failed
-          description: "The invoice's status now: `submitting` (an issued invoice rehearsing a resubmission in test mode keeps its status). Read the invoice, with a role or key that reads invoices, for the rest."
-        transmission:
-          type: object
-          properties:
-            number:
-              type: integer
-              minimum: 1
-              maximum: 9007199254740991
-              description: "The attempt's identifier within the invoice, from 1: `number` in `GET /v1/invoices/{id}/transmissions`."
-            state:
-              type: string
-              enum:
-                - queued
-                - in_flight
-                - reconciling
-                - submitted
-                - delivered
-                - not_delivered
-                - rejected
-                - failed
-              description: The attempt's state now (`queued` right after a send).
-          required:
-            - number
-            - state
-          description: The new transmission attempt.
-      required:
-        - object
-        - invoice
-        - livemode
-        - status
-        - transmission
-      description: "The send, queued: the invoice and its new transmission attempt (no invoice content)."
-      examples:
-        - object: invoice_send
-          invoice: inv_01JZ8X2Q4M7N3P5R6S7T8V9W0X
-          livemode: false
-          status: submitting
-          transmission:
-            number: 1
-            state: queued
-    SdiNotificationResult:
-      type: object
-      properties:
-        object:
-          type: string
-          const: sdi_notification_request
-        invoice:
-          type: string
-          description: The invoice's ID.
-        livemode:
-          type: boolean
-        status:
-          type: string
-          enum:
-            - draft
-            - finalized
-            - voided
-            - submitting
-            - submitted
-            - delivered
-            - not_delivered
-            - rejected
-            - transmission_failed
-          description: "The invoice's status before the notification is applied: `submitted` (or `submitting` while in flight). Read the invoice, with a role or key that reads invoices, for the rest."
-        transmission:
-          type: object
-          properties:
-            number:
-              type: integer
-              minimum: 1
-              maximum: 9007199254740991
-              description: "The attempt's identifier within the invoice, from 1: `number` in `GET /v1/invoices/{id}/transmissions`."
-            state:
-              type: string
-              enum:
-                - queued
-                - in_flight
-                - reconciling
-                - submitted
-                - delivered
-                - not_delivered
-                - rejected
-                - failed
-              description: The attempt's state now (`queued` right after a send).
-          required:
-            - number
-            - state
-          description: The attempt the notification answers, before it is applied.
-      required:
-        - object
-        - invoice
-        - livemode
-        - status
-        - transmission
-      description: The notification, queued for the attempt awaiting the simulated SdI (no invoice content).
-      examples:
-        - object: sdi_notification_request
-          invoice: inv_01JZ8X2Q4M7N3P5R6S7T8V9W0X
-          livemode: false
-          status: submitted
-          transmission:
-            number: 1
-            state: submitted
-    Transmission:
-      type: object
-      properties:
-        evidence:
-          description: Observed milestones and the exact archive pair. Absent on older API versions. Unknown times are null.
-          type: object
-          properties:
-            dispatch_started_at:
-              anyOf:
-                - type: string
-                  format: date-time
-                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
-                - type: "null"
-              description: Direct handoff started. This does not claim that SdI accepted a submission.
-            provider_accepted_at:
-              anyOf:
-                - type: string
-                  format: date-time
-                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
-                - type: "null"
-              description: Provider accepted the file, if observed.
-            sdi_acknowledged_at:
-              anyOf:
-                - type: string
-                  format: date-time
-                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
-                - type: "null"
-              description: Submission acknowledgment observed by the channel, if recorded. Never inferred from a later receipt.
-            outcome_observed_at:
-              anyOf:
-                - type: string
-                  format: date-time
-                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
-                - type: "null"
-              description: When the channel observed the matching RC, MC or NS. Delivery and availability dates are separate.
-            files:
-              anyOf:
-                - type: object
-                  properties:
-                    invoice:
-                      type: object
-                      properties:
-                        artifact:
-                          type: string
-                          enum:
-                            - fiscal_original
-                            - rejected
-                            - receipt
-                        file_name:
-                          type: string
-                        bytes:
-                          type: integer
-                          exclusiveMinimum: 0
-                          maximum: 9007199254740991
-                        sha256:
-                          type: string
-                          pattern: ^[a-f0-9]{64}$
-                      required:
-                        - artifact
-                        - file_name
-                        - bytes
-                        - sha256
-                    receipt:
-                      type: object
-                      properties:
-                        artifact:
-                          type: string
-                          enum:
-                            - fiscal_original
-                            - rejected
-                            - receipt
-                        file_name:
-                          type: string
-                        bytes:
-                          type: integer
-                          exclusiveMinimum: 0
-                          maximum: 9007199254740991
-                        sha256:
-                          type: string
-                          pattern: ^[a-f0-9]{64}$
-                      required:
-                        - artifact
-                        - file_name
-                        - bytes
-                        - sha256
-                  required:
-                    - invoice
-                    - receipt
-                - type: "null"
-              description: Eligible direct archive files. Fetch a fresh download link for each kind and verify its name, size and digest. Storage availability is checked on download.
-          required:
-            - dispatch_started_at
-            - provider_accepted_at
-            - sdi_acknowledged_at
-            - outcome_observed_at
-            - files
-        object:
-          type: string
-          const: transmission
-        invoice:
-          type: string
-        number:
-          type: integer
-          minimum: 1
-          maximum: 9007199254740991
-          description: The attempt's number, from 1.
-        livemode:
-          type: boolean
-        adapter:
-          type: string
-        state:
-          type: string
-          enum:
-            - queued
-            - in_flight
-            - reconciling
-            - submitted
-            - delivered
-            - not_delivered
-            - rejected
-            - failed
-        file_name:
-          type:
-            - string
-            - "null"
-        sdi_id:
-          type:
-            - string
-            - "null"
-        provider_state:
-          type:
-            - string
-            - "null"
-        prepared:
-          anyOf:
-            - type: object
-              properties:
-                sha256:
-                  type: string
-                bytes:
-                  type: integer
-                  minimum: -9007199254740991
-                  maximum: 9007199254740991
-              required:
-                - sha256
-                - bytes
-            - type: "null"
-          description: The file as handed to the provider.
-        test_scenario:
-          anyOf:
-            - type: object
-              properties:
-                outcome:
-                  type: string
-                errors:
-                  type: array
-                  items:
-                    type: string
-                delay:
-                  type: string
-              required:
-                - outcome
-            - type: "null"
-          description: The `test_scenario` the attempt was sent with.
-        retry_at:
-          type:
-            - string
-            - "null"
-        defer_reason:
-          type:
-            - string
-            - "null"
-        delivered_at:
-          type:
-            - string
-            - "null"
-        available_at:
-          type:
-            - string
-            - "null"
-        errors:
-          type: array
-          items:
-            type: object
-            properties:
-              code:
-                type: string
-                description: The SdI error code (`00404`, `00423`, …).
-              description:
-                type: string
-                description: SdI's own description, in Italian, as in the rejection receipt.
-              summary:
-                type: string
-                description: What the code means, in the language of `Accept-Language`.
-              hint:
-                type: string
-                description: What to do, in the language of `Accept-Language`.
-              fatturapa_path:
-                type: string
-              source_url:
-                type: string
-                format: uri
-              origin:
-                type: string
-                enum:
-                  - validator
-                  - registry
-                  - test_scenario
-                  - recipient_code
-                description: "`validator` and `registry`: SdI's checks; `test_scenario` and `recipient_code`: an outcome the sandbox was asked for, so the file itself may be valid."
-              detail:
-                description: What exactly failed, when the validator knows (never a value of the file).
-                type: string
-            required:
-              - code
-              - description
-              - summary
-              - hint
-              - source_url
-              - origin
-          description: "NS: every error of the rejection receipt."
-        issues:
-          type: array
-          items:
-            type: object
-            properties:
-              code:
-                type: string
-              message:
-                type: string
-            required:
-              - code
-              - message
-          description: "`failed`: why the file never reached SdI."
-        notifications:
-          type: array
-          items:
-            type: object
-            properties:
-              type:
-                type: string
-              file_name:
-                type: string
-            required:
-              - type
-              - file_name
-          description: The SdI receipts of this attempt, in order.
-        operator_alarm:
-          type: boolean
-        hash_mismatch:
-          type: boolean
-        created:
-          type: string
-        updated:
-          type: string
-      required:
-        - object
-        - invoice
-        - number
-        - livemode
-        - adapter
-        - state
-        - file_name
-        - sdi_id
-        - provider_state
-        - prepared
-        - test_scenario
-        - retry_at
-        - defer_reason
-        - delivered_at
-        - available_at
-        - errors
-        - issues
-        - notifications
-        - operator_alarm
-        - hash_mismatch
-        - created
-        - updated
-      description: "One transmission attempt of an invoice (§3.8): its file, the provider's handle and SdI's answer."
-    TransmissionList:
-      type: object
-      properties:
-        object:
-          type: string
-          const: list
-        data:
-          type: array
-          items:
-            $ref: "#/components/schemas/Transmission"
-        has_more:
-          type: boolean
-          const: false
-        next_cursor:
-          type: "null"
-      required:
-        - object
-        - data
-        - has_more
-        - next_cursor
-      description: The attempts of an invoice, in order.
-      examples:
-        - object: list
-          data:
-            - object: transmission
-              invoice: inv_01JZ8X2Q4M7N3P5R6S7T8V9W0X
-              number: 1
-              livemode: false
-              adapter: sandbox
-              state: delivered
-              file_name: IT01234567890_a1B2c.xml
-              sdi_id: "123456789"
-              provider_state: received
-              prepared:
-                sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-                bytes: 2048
-              test_scenario: null
-              retry_at: null
-              defer_reason: null
-              delivered_at: "2026-12-07T10:00:05.000Z"
-              available_at: null
-              errors: []
-              issues: []
-              notifications:
-                - type: RC
-                  file_name: IT01234567890_a1B2c_RC_001.xml
-              operator_alarm: false
-              hash_mismatch: false
-              created: "2026-12-07T10:00:00.000Z"
-              updated: "2026-12-07T10:00:05.000Z"
-          has_more: false
-          next_cursor: null
     QuotePdfLink:
       type: object
       properties:
@@ -28651,133 +28687,6 @@ components:
           review_sha256: db6daba48d7229a9d6b3d9b22af1567c3977f2290dc54ef03aaeb1326fda1007
           expected_total: "7.32"
           documents_checked: true
-    QuoteCreateRequest:
-      type: object
-      properties:
-        reference:
-          type: string
-          pattern: ^[A-Za-z0-9][A-Za-z0-9._/-]{0,47}$
-          description: Unique, case-sensitive commercial reference. Avoid customer data. Independent of invoice numbering.
-        valid_until:
-          type: string
-          description: Last calendar day in Rome on which a decision may be recorded.
-          examples:
-            - "2026-12-01"
-          format: date
-        review_hash:
-          type: string
-          pattern: ^[0-9a-f]{64}$
-          description: The review_hash of the invoice preview for this offer.
-        offer:
-          $ref: "#/components/schemas/InvoiceCreateRequest"
-      required:
-        - reference
-        - valid_until
-        - review_hash
-        - offer
-      additionalProperties: false
-      examples:
-        - reference: OFF-2026-07
-          valid_until: "2026-12-20"
-          review_hash: cbc5c943f24945bd3cbefe31755cf04ff1ecc3febba847bb7ef905b0d8015bc1
-          offer:
-            customer:
-              type: it_business
-              name: Cliente Sintetico S.r.l.
-              vat_number: "12352081991"
-              address:
-                street: Via degli Esempi
-                street_number: "3"
-                postal_code: "20100"
-                city: Milano
-                province: MI
-              delivery:
-                recipient_code: RC00000
-            lines:
-              - description: Consulenza di dicembre
-                unit_price: "1000.00"
-            payment:
-              method: MP05
-              due_date: "2026-12-31"
-    QuoteDecisionRequest:
-      type: object
-      properties:
-        action:
-          type: string
-          enum:
-            - accept
-            - decline
-            - withdraw
-        channel:
-          type: string
-          enum:
-            - email
-            - signed_form
-            - portal
-            - other
-        occurred_on:
-          type: string
-          description: Calendar date YYYY-MM-DD in Europe/Rome.
-          examples:
-            - "2026-12-01"
-          format: date
-        evidence_sha256:
-          type: string
-          pattern: ^[0-9a-f]{64}$
-          description: SHA-256 of the privately kept correspondence or withdrawal record. No file is uploaded.
-        quote_sha256:
-          type: string
-          pattern: ^[0-9a-f]{64}$
-        evidence_checked:
-          type: boolean
-          const: true
-      required:
-        - action
-        - channel
-        - occurred_on
-        - evidence_sha256
-        - quote_sha256
-        - evidence_checked
-      additionalProperties: false
-      examples:
-        - quote_sha256: dc005c554d073663419accb5a0a38b362a24946c0bda367dc6087704e2af51ab
-          evidence_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-          occurred_on: "2026-12-08"
-          action: accept
-          channel: email
-          evidence_checked: true
-    QuoteDraftRequest:
-      type: object
-      properties:
-        decision_sha256:
-          type: string
-          pattern: ^[0-9a-f]{64}$
-        date:
-          type: string
-          description: Calendar date YYYY-MM-DD in Europe/Rome.
-          examples:
-            - "2026-12-01"
-          format: date
-        expected_total:
-          type: string
-          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
-          examples:
-            - "1500.00"
-          pattern: ^-?\d{1,11}\.\d{2}$
-        terms_checked:
-          type: boolean
-          const: true
-      required:
-        - decision_sha256
-        - date
-        - expected_total
-        - terms_checked
-      additionalProperties: false
-      examples:
-        - decision_sha256: 4e7d58f0760301d7a031b90729eaa15840c580bafb165a3e83c834da3178173b
-          date: "2026-12-08"
-          expected_total: "1042.00"
-          terms_checked: true
     HistoricalCreditRequest:
       type: object
       properties:
@@ -29142,6 +29051,133 @@ components:
         - type: NS
           errors:
             - "00404"
+    QuoteCreateRequest:
+      type: object
+      properties:
+        reference:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._/-]{0,47}$
+          description: Unique, case-sensitive commercial reference. Avoid customer data. Independent of invoice numbering.
+        valid_until:
+          type: string
+          description: Last calendar day in Rome on which a decision may be recorded.
+          examples:
+            - "2026-12-01"
+          format: date
+        review_hash:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: The review_hash of the invoice preview for this offer.
+        offer:
+          $ref: "#/components/schemas/InvoiceCreateRequest"
+      required:
+        - reference
+        - valid_until
+        - review_hash
+        - offer
+      additionalProperties: false
+      examples:
+        - reference: OFF-2026-07
+          valid_until: "2026-12-20"
+          review_hash: cbc5c943f24945bd3cbefe31755cf04ff1ecc3febba847bb7ef905b0d8015bc1
+          offer:
+            customer:
+              type: it_business
+              name: Cliente Sintetico S.r.l.
+              vat_number: "12352081991"
+              address:
+                street: Via degli Esempi
+                street_number: "3"
+                postal_code: "20100"
+                city: Milano
+                province: MI
+              delivery:
+                recipient_code: RC00000
+            lines:
+              - description: Consulenza di dicembre
+                unit_price: "1000.00"
+            payment:
+              method: MP05
+              due_date: "2026-12-31"
+    QuoteDecisionRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+            - accept
+            - decline
+            - withdraw
+        channel:
+          type: string
+          enum:
+            - email
+            - signed_form
+            - portal
+            - other
+        occurred_on:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        evidence_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: SHA-256 of the privately kept correspondence or withdrawal record. No file is uploaded.
+        quote_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        evidence_checked:
+          type: boolean
+          const: true
+      required:
+        - action
+        - channel
+        - occurred_on
+        - evidence_sha256
+        - quote_sha256
+        - evidence_checked
+      additionalProperties: false
+      examples:
+        - quote_sha256: dc005c554d073663419accb5a0a38b362a24946c0bda367dc6087704e2af51ab
+          evidence_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          occurred_on: "2026-12-08"
+          action: accept
+          channel: email
+          evidence_checked: true
+    QuoteDraftRequest:
+      type: object
+      properties:
+        decision_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        date:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        expected_total:
+          type: string
+          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        terms_checked:
+          type: boolean
+          const: true
+      required:
+        - decision_sha256
+        - date
+        - expected_total
+        - terms_checked
+      additionalProperties: false
+      examples:
+        - decision_sha256: 4e7d58f0760301d7a031b90729eaa15840c580bafb165a3e83c834da3178173b
+          date: "2026-12-08"
+          expected_total: "1042.00"
+          terms_checked: true
     CommunicationPreviewRequest:
       type: object
       properties:
@@ -29984,7 +30020,7 @@ components:
       schema:
         type: string
     OpenFattureArtifact:
-      description: The returned document. The finalized XML is `canonical`. A courtesy copy is `pdf` and an unnumbered draft copy is `proforma`. A commercial offer is `quote`. Transmission files use `prepared` or `fiscal_original`.
+      description: The returned document. The finalized XML is `canonical`. A courtesy copy is `pdf` and an unnumbered draft copy is `proforma`. A commercial offer is `quote`. A DDT is `delivery_note`. Transmission files use `prepared` or `fiscal_original`.
       schema:
         type: string
         enum:
@@ -29994,6 +30030,7 @@ components:
           - pdf
           - proforma
           - quote
+          - delivery_note
     ContentDisposition:
       description: '`attachment; filename="…"`: a file to save, never to display.'
       schema:
@@ -40507,6 +40544,102 @@ paths:
         exercise:
           en: Look up a test reference and follow its status and attempts, including late receipts.
           it: Cerca un riferimento di prova e controlla stato e tentativi anche dopo ricevute tardive.
+  /v1/delivery_notes/{id}/pdf:
+    get:
+      operationId: retrieveDeliveryNotePdf
+      summary: Print a delivery note without prices
+      tags:
+        - Invoices
+      description: Print a DDT with the parties and shipment as recorded. Specify version to reject a stale print request. Test, draft and cancelled documents are marked on every page. Check the latest state before handing out a copy. Request redirect=false for a private five-minute link or follow a redirect without credentials. Local storage streams the PDF.
+      parameters:
+        - schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+          in: query
+          name: redirect
+          required: false
+        - schema:
+            type: string
+            pattern: ^[1-9]\d{0,8}$
+          in: query
+          name: version
+          required: false
+          description: Require this revision of the delivery note. A changed document returns 412.
+        - schema:
+            type: string
+            pattern: ^ddt_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Stampa un DDT senza prezzi
+      x-openfatture-scopes:
+        - delivery_notes:read
+      responses:
+        "200":
+          description: Temporary link or local PDF.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryNotePdfLink"
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+            OpenFatture-Artifact:
+              $ref: "#/components/headers/OpenFattureArtifact"
+            Content-Disposition:
+              $ref: "#/components/headers/ContentDisposition"
+        "302":
+          description: Download the PDF using the temporary URL in Location.
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+            Location:
+              $ref: "#/components/headers/Location"
+            OpenFatture-Artifact:
+              $ref: "#/components/headers/OpenFattureArtifact"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Download an issued test DDT in both languages and verify the revision, goods and test marks. A stale version must fail with 412.
+          it: Scarica un DDT di prova emesso in entrambe le lingue. Verifica revisione, merce e filigrana di test. Una versione superata restituisce 412.
   /v1/delivery_billings/preview:
     post:
       operationId: previewDeliveryBilling

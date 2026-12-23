@@ -6,6 +6,7 @@
  * - `validate`: L0 (the XSD, by libxml2 WebAssembly) and L1/L2 (the SdI-equivalent checks) of a file;
  * - `render_check`: render a derived invoice and validate the result, for previews and finalize;
  * - `pdf`: draw a courtesy copy from a verified canonical render, or a pro forma from a saved draft;
+ * - `delivery_pdf`: print a transport document from the frozen parties, shipment and goods without prices.
  * - `parse`: bounded document headers, one summary per body and a validation report, with no arbitrary XML fragments;
  * - `inspect_receipt`: bounded RC or MC cross-check fields, without authenticating an external receipt;
  * - `unwrap` is reserved for later.
@@ -17,7 +18,10 @@
 import type { CivilDate, Invoice } from '@openfatture/domain';
 import type { InvoiceFormat, RenderChange, RenderIssue, RenderIssuer, SchemaId, ValidationIssue } from '@openfatture/fatturapa';
 
-export const WORKER_OPERATIONS = ['validate', 'render_check', 'parse', 'unwrap', 'pdf', 'inspect_receipt'] as const;
+import type { DeliveryPdfRequest } from './delivery-paper.js';
+export type { DeliveryPdfRequest };
+
+export const WORKER_OPERATIONS = ['validate', 'render_check', 'parse', 'unwrap', 'pdf', 'delivery_pdf', 'inspect_receipt'] as const;
 export type WorkerOperation = (typeof WORKER_OPERATIONS)[number];
 
 /** Issues beyond this many are dropped (`truncated: true`), so a pathological file cannot overflow the response. */
@@ -74,7 +78,7 @@ export interface FileInspection {
 export interface ReceiptSummary {
   type: 'RC' | 'MC'; file_name: string; sha256: string; sdi_id: string; simulated_or_empty: boolean;
 }
-export type WorkerRequest = { readonly op: 'inspect_receipt'; readonly xml_base64: string } | ValidateRequest | ParseRequest | RenderCheckRequest | PdfRequest | { readonly op: 'unwrap' };
+export type WorkerRequest = { readonly op: 'inspect_receipt'; readonly xml_base64: string } | ValidateRequest | ParseRequest | RenderCheckRequest | PdfRequest | DeliveryPdfRequest | { readonly op: 'unwrap' };
 
 export interface WorkerReport {
   readonly format?: InvoiceFormat;
@@ -89,6 +93,8 @@ export interface WorkerReport {
 
 export type WorkerResponse =
   | { readonly ok: true; readonly op: 'inspect_receipt'; readonly receipt: ReceiptSummary | null }
+  | { readonly ok: true; readonly op: 'delivery_pdf'; readonly base64: string }
+  | { readonly ok: false; readonly op: 'delivery_pdf'; readonly error: 'pdf_too_large' }
   | { readonly ok: true; readonly op: 'pdf'; readonly base64: string }
   | { readonly ok: false; readonly op: 'pdf'; readonly error: 'pdf_too_large' }
   | { readonly ok: true; readonly op: 'validate'; readonly report: WorkerReport }

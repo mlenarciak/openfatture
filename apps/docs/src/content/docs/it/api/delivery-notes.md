@@ -78,6 +78,12 @@ Nel giorno previsto ricarica la bozza. Verifica che l’azienda riservi la numer
 
 Il numero è definitivo. Non partono automaticamente PDF, messaggi al cliente o prenotazioni del vettore. Consegna al destinatario i documenti previsti. Dopo la consegna dei beni [registra la partenza](/docs/it/api/operations/record-delivery-dispatch/) con gli ultimi `version` e `state_sha256`, `action: "dispatched"`, `evidence_checked: true` ed `evidence_sha256` della prova che conservi. L’eventuale orario di partenza deve essere trascorso. Per un DDT emesso e mai utilizzato indica invece `cancel_unused` con la prova. La partenza registrata è definitiva. Il servizio registra la dichiarazione senza autenticare la firma.
 
+## Stampa il DDT per il vettore
+
+[GET /v1/delivery_notes/{id}/pdf](/docs/it/api/operations/retrieve-delivery-note-pdf/) richiede `delivery_notes:read`. Leggi il DDT, controlla lo stato e richiedi la versione verificata, per esempio `?version=2&redirect=false`. Con `412`, ricarica il documento e verifica la nuova versione prima della stampa. Cedente, cliente, destinazione, vettore, quantità e impronta dei dati provengono dalla spedizione salvata. Il PDF esclude prezzi, importi della fattura, recapiti e prove della riconciliazione. Prove, bozze e DDT annullati riportano un avviso su ogni pagina.
+
+Sul servizio ospitato scarica il file dal collegamento valido cinque minuti senza inoltrare le credenziali e confronta l’impronta SHA-256 del file con `sha256`. L’impronta a piè di pagina identifica i dati salvati a prescindere da lingua e impaginazione. In locale puoi ricevere direttamente il PDF. Scaricare il file non registra la partenza. Le copie già stampate o scaricate non si aggiornano. Verifica stato e versione prima della consegna. Sostituisci le copie superate e tieni riservato il collegamento al file.
+
 ## Recupera e riconcilia
 
 - Se perdi la risposta, ripeti la richiesta identica con lo stesso utente o chiave. Ricevi lo stato corrente anche dopo altri passaggi. Una richiesta incompatibile restituisce `409 delivery_note_conflict`. Rileggi prima di procedere.
