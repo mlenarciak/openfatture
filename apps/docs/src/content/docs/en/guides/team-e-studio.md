@@ -23,6 +23,56 @@ Studio shows up to eight businesses per page. Each row has its own test figures 
 
 For large practices, the inbox shows up to 100 pending invitations. Studio includes up to 1,000 account and company memberships per person and up to 1,000 businesses per administered account.
 
+## Build a review dashboard by API
+
+Read a single business and mode at a time. These GET requests return counts without supplier names, document IDs, employee IDs, amounts or originals. They use the same read permissions as the underlying work.
+
+| Request | Scope | Count |
+| --- | --- | --- |
+| [GET /v1/purchase_inbox/summary](/docs/en/api/operations/get-purchase-inbox-summary/) | `received_invoices:read` | `pending` and `held` concern document reviews. `unclassified` and `reopened` concern approved purchases. |
+| [GET /v1/transmission_exceptions/summary](/docs/en/api/operations/get-transmission-exception-summary/) | `invoices:read` | `open` cases await assignment. `acknowledged` cases already have an owner. The six reasons count those same unresolved cases. |
+
+Each response covers a **page**. Supplier files can have several bodies or a single file-wide review. `missing_metadata` counts files without a reference. If `incomplete_files` is positive, check the [supplier inbox](/docs/en/api/purchases/) for additional bodies. The transmission count examines only invoices with transmission history, one current attempt per invoice. A page may contain zero exceptions and still have a successor.
+
+Use a server-side test key with both scopes for this Node.js 22 example. For a single permission keep just the matching call. The example stops without returning a partial total after 100 pages or any error.
+
+```js
+const token = process.env.OF_TEST_KEY
+const company = process.env.OF_COMPANY
+if (!token?.startsWith('of_test_') || !/^cmp_[0-9A-HJKMNP-TV-Z]{26}$/.test(company)) throw Error('OF_TEST_KEY / OF_COMPANY')
+
+async function counts(resource) {
+  const sums = {}
+  const seen = new Set()
+  let cursor
+  for (let n = 0; n < 100; n++) {
+    const url = new URL('https://api.openfatture.com/v1/' + resource + '/summary')
+    if (cursor) url.searchParams.set('cursor', cursor)
+    const result = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000), headers: {
+      Authorization: 'Bearer ' + token, 'OpenFatture-Company': company,
+      'OpenFatture-Mode': 'test', 'OpenFatture-Version': '2026-12-01',
+    } })
+    if (!result.ok) throw Error(String(result.status))
+    const row = await result.json()
+    if (row.company !== company || row.livemode !== false || row.has_more !== !!row.next_cursor) throw Error('scope / page')
+    for (const [field, count] of Object.entries(row.page)) {
+      if (!Number.isSafeInteger(count) || count < 0) throw Error('count')
+      sums[field] = (sums[field] ?? 0) + count
+    }
+    if (!row.has_more) return sums
+    cursor = row.next_cursor
+    if (seen.has(cursor)) throw Error('cursor')
+    seen.add(cursor)
+  }
+  throw Error('incomplete')
+}
+
+console.log(await counts('purchase_inbox'))
+console.log(await counts('transmission_exceptions'))
+```
+
+Keep cursors separate by route, business and mode. Each page has an `observed_at` time. A receipt can change the next page while you work. Refresh from the start to check current work, and use a [saved monthly report](/docs/en/api/period-exports/) for a reproducible close.
+
 ## Invite and assign work
 
 In the chosen business, open **Team → Invite a person**. Enter the colleague’s email, choose a role and review the permissions. Send the optional notification or ask them to sign in directly. If mail submission fails, the invitation is still in the app. A company can create up to 20 invitations per UTC day. To change one, withdraw it in **Pending invitations** and send a new one.

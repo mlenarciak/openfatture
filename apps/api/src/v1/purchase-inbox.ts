@@ -152,11 +152,12 @@ function prepare(scope: TenantScope, item: Item): Prepared {
 
 /** Strong primary reads. ID order is stable, not chronological. Count files before body filtering and never
  * cut a multi-body source in half. The next cursor is tied to every filter, company and mode. */
-export async function searchInbox(ports: PurchasePorts, scope: TenantScope, search: InboxSearch, paging: z.output<typeof inboxPaging>, locale: Locale) {
+export async function searchInbox(ports: PurchasePorts, scope: TenantScope, search: InboxSearch, paging: z.output<typeof inboxPaging>,
+  locale: Locale, operation: 'search' | 'summary' = 'search') {
   const codec = await ports.storage.cursors();
   const repo = ports.storage.repository;
   const query = booksQuery(scope, 'RIN');
-  const binding = { list: 'purchase_inbox', scope, filters: search };
+  const binding = { list: operation === 'summary' ? 'purchase_inbox_summary' : 'purchase_inbox', scope, filters: search };
   const input = { scope, ports, codec, locale, search };
   const fileMatch = (raw: Item) => (!search.sha256 || search.sha256 === raw.sha256) &&
     (!search.sdi_id || search.sdi_id === raw.sdi_id) && (!search.received_invoice || search.received_invoice === raw.id) &&

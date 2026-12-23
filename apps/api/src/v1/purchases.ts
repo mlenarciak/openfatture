@@ -17,6 +17,7 @@ import { inspectDeliveryForPurchase } from './purchases-inspection.js';
 import {
   decisionRequest, detail, download, fileKind, purchase, purchaseId, purchaseList, receivedIdSchema, review, reviewList, simulation, testInput, testList,
 } from './purchases-schema.js';
+import { purchaseReviewSummary, summaryHeaders } from './review-summary.js';
 import { json, problemResponses } from './schemas.js';
 
 const headers = z.object({ 'openfatture-company': z.string().optional(), 'openfatture-mode': z.string().optional() });
@@ -129,6 +130,23 @@ export function purchaseRoutes(app: FastifyInstance, ports: PurchasePorts) {
     const { scope } = await access(request, reply);
     await source(ports, scope, request.params.id);
     return toList(await page(request, reply, scope, 'reviews', request.params.id), item => review.parse(item));
+  });
+
+  api.get('/purchase_inbox/summary', {
+    schema: {
+      ...spec('getPurchaseInboxSummary', 'Count supplier reviews', 'Conta i controlli sugli acquisti',
+        'One page of unfiltered inbox counts. Includes whole-file reviews and incomplete coverage. No archived content, supplier details or amounts. Use every next_cursor, even if a page has zero pending reviews.'),
+      querystring: inboxPaging, 'x-openfatture-default-sort': 'received_invoice asc',
+      'x-openfatture-response-headers': { 200: ['Link'] },
+      response: { 200: json('Review counts for one company and mode.', purchaseReviewSummary), ...problemResponses },
+    },
+  }, async (request, reply) => {
+    const { scope } = await access(request, reply);
+    const observed_at = ports.now().toISOString();
+    const { company, livemode, page, has_more, next_cursor } = await searchInbox(ports, scope,
+      { inspect_unindexed: false }, request.query, request.locale!, 'summary');
+    summaryHeaders(request, reply, request.query.limit, next_cursor);
+    return { object: 'purchase_inbox_summary' as const, company, livemode, observed_at, page, has_more, next_cursor };
   });
 
   api.post('/purchase_inbox/search', {

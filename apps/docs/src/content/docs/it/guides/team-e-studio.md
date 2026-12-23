@@ -23,6 +23,56 @@ Studio mostra fino a otto attività per pagina. Per ciascuna trovi i dati di pro
 
 Per gli studi con molti clienti, la casella mostra fino a 100 inviti in attesa. Studio considera fino a 1.000 appartenenze ad account e attività per persona e fino a 1.000 attività per ogni account amministrato.
 
+## Prepara il riepilogo dei controlli via API
+
+Leggi un’azienda e una modalità per volta. Le richieste GET restituiscono i conteggi senza nomi dei fornitori, identificativi di documenti o persone, importi e originali. Servono gli stessi permessi di lettura richiesti per consultare i documenti.
+
+| Richiesta | Permesso | Conteggio |
+| --- | --- | --- |
+| [GET /v1/purchase_inbox/summary](/docs/it/api/operations/get-purchase-inbox-summary/) | `received_invoices:read` | `pending` e `held` riguardano i controlli in attesa e sospesi. `unclassified` e `reopened` riguardano le categorie degli acquisti approvati. |
+| [GET /v1/transmission_exceptions/summary](/docs/it/api/operations/get-transmission-exception-summary/) | `invoices:read` | `open` indica i casi da assegnare, `acknowledged` quelli già presi in carico. I sei motivi ripartiscono gli stessi casi irrisolti. |
+
+Ogni risposta copre **una pagina**. Un file ricevuto può contenere più corpi o richiedere un solo controllo complessivo. `missing_metadata` conta i file senza riferimento ai metadati. Se `incomplete_files` è positivo, cerca eventuali altri corpi nelle [fatture ricevute](/docs/it/api/purchases/). Il riepilogo degli invii considera solo le fatture con tentativi di trasmissione, una volta per fattura. Anche una pagina senza anomalie può avere una pagina successiva.
+
+Per la prova con Node.js 22 usa sul server una chiave di test con entrambi i permessi. Con un solo permesso conserva la chiamata corrispondente. In caso di errore o dopo 100 pagine l’esempio si ferma senza restituire un totale parziale.
+
+```js
+const token = process.env.OF_TEST_KEY
+const company = process.env.OF_COMPANY
+if (!token?.startsWith('of_test_') || !/^cmp_[0-9A-HJKMNP-TV-Z]{26}$/.test(company)) throw Error('OF_TEST_KEY / OF_COMPANY')
+
+async function counts(resource) {
+  const sums = {}
+  const seen = new Set()
+  let cursor
+  for (let n = 0; n < 100; n++) {
+    const url = new URL('https://api.openfatture.com/v1/' + resource + '/summary')
+    if (cursor) url.searchParams.set('cursor', cursor)
+    const result = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000), headers: {
+      Authorization: 'Bearer ' + token, 'OpenFatture-Company': company,
+      'OpenFatture-Mode': 'test', 'OpenFatture-Version': '2026-12-01',
+    } })
+    if (!result.ok) throw Error(String(result.status))
+    const row = await result.json()
+    if (row.company !== company || row.livemode !== false || row.has_more !== !!row.next_cursor) throw Error('scope / page')
+    for (const [field, count] of Object.entries(row.page)) {
+      if (!Number.isSafeInteger(count) || count < 0) throw Error('count')
+      sums[field] = (sums[field] ?? 0) + count
+    }
+    if (!row.has_more) return sums
+    cursor = row.next_cursor
+    if (seen.has(cursor)) throw Error('cursor')
+    seen.add(cursor)
+  }
+  throw Error('incomplete')
+}
+
+console.log(await counts('purchase_inbox'))
+console.log(await counts('transmission_exceptions'))
+```
+
+Tieni separati i cursori per percorso, azienda e modalità. Ogni pagina indica l’ora di osservazione in `observed_at`. Una notifica può cambiare la pagina successiva mentre lavori. Per aggiornare i dati riparti dalla prima pagina. Per ricostruire la chiusura consulta il [prospetto mensile salvato](/docs/it/api/period-exports/).
+
 ## Invita una persona e scegli i permessi
 
 Nell’attività interessata apri **Persone → Invita una persona**. Inserisci l’email, scegli un ruolo e controlla i permessi. Puoi richiedere la notifica via email oppure invitare la persona ad accedere direttamente. Se l’email non parte, l’invito resta disponibile nell’app. Ogni attività può creare fino a 20 inviti al giorno, secondo l’ora UTC. Per correggerne uno, ritiralo da **Inviti in attesa** e creane un altro.

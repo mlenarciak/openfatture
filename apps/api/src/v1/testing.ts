@@ -526,6 +526,20 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Cerca un corpo di prova per fornitore, data e origine. Segui il cursore anche dopo una pagina senza risultati.',
     },
   },
+  {
+    ids: ['getPurchaseInboxSummary'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Simulate two supplier files, hold one and follow both pages at limit 1. Compare counts with inbox search.',
+      it: 'Simula due file ricevuti, sospendi il controllo di uno e percorri le pagine con limite 1. Confronta i conteggi con la ricerca.',
+    },
+  },
+  {
+    ids: ['getTransmissionExceptionSummary'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Simulate a rejection. Check the open count, acknowledge the attempt and compare the reason and owner counts.',
+      it: 'Simula uno scarto. Verifica il conteggio, prendi in carico il caso e confronta i conteggi per motivo e assegnazione.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

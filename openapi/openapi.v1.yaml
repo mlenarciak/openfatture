@@ -6122,6 +6122,200 @@ components:
             files_examined: 0
           has_more: false
           next_cursor: null
+    PurchaseInboxSummary:
+      type: object
+      properties:
+        object:
+          type: string
+          const: purchase_inbox_summary
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        observed_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Time of this page. Refresh all pages after review or a new receipt.
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        page:
+          type: object
+          properties:
+            pending:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            held:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            approved:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            excluded:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            unclassified:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            reopened:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            missing_metadata:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            incomplete_files:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            files_examined:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+          required:
+            - pending
+            - held
+            - approved
+            - excluded
+            - unclassified
+            - reopened
+            - missing_metadata
+            - incomplete_files
+            - files_examined
+          description: Counts for this page before supplier, document and decision filters. A whole-file review occupies one slot. A file with incomplete fields can have more bodies.
+      required:
+        - object
+        - company
+        - livemode
+        - observed_at
+        - has_more
+        - next_cursor
+        - page
+      examples:
+        - object: purchase_inbox_summary
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          observed_at: "2026-12-01T10:00:00.000Z"
+          has_more: false
+          next_cursor: null
+          page:
+            files_examined: 3
+            missing_metadata: 1
+            incomplete_files: 0
+            pending: 1
+            held: 1
+            approved: 1
+            excluded: 0
+            unclassified: 1
+            reopened: 0
+    TransmissionExceptionSummary:
+      type: object
+      properties:
+        object:
+          type: string
+          const: transmission_exception_summary
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        observed_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: Time of this page. Refresh all pages after review or a new receipt.
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        page:
+          type: object
+          properties:
+            invoices_examined:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            open:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            acknowledged:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            evidence_conflict:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            unknown_outcome:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            submission_overdue:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            outcome_overdue:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            provider_refused:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            rejected:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+          required:
+            - invoices_examined
+            - open
+            - acknowledged
+            - evidence_conflict
+            - unknown_outcome
+            - submission_overdue
+            - outcome_overdue
+            - provider_refused
+            - rejected
+          description: Unresolved cases by ownership and by current reason on this page. Each case contributes to one count in each group.
+      required:
+        - object
+        - company
+        - livemode
+        - observed_at
+        - has_more
+        - next_cursor
+        - page
+      examples:
+        - object: transmission_exception_summary
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          observed_at: "2026-12-01T10:00:00.000Z"
+          has_more: false
+          next_cursor: null
+          page:
+            invoices_examined: 20
+            open: 1
+            acknowledged: 1
+            evidence_conflict: 0
+            unknown_outcome: 1
+            submission_overdue: 0
+            outcome_overdue: 0
+            provider_refused: 0
+            rejected: 1
     PreservationRecord:
       type: object
       properties:
@@ -27193,6 +27387,76 @@ paths:
         exercise:
           en: Use marked test XML. Check the supplier, history, numbering and hashes. Preview cannot release an external document.
           it: Usa XML con indicatore di test. Controlla fornitore, storico, numerazione e hash. L’anteprima non invia il documento esterno.
+  /v1/transmission_exceptions/summary:
+    get:
+      operationId: getTransmissionExceptionSummary
+      summary: Count transmission exceptions
+      tags:
+        - Invoices
+      description: One page of invoices with transmission history. Each unresolved case has one reason and is either open or already acknowledged. No invoice or actor details. Follow every next_cursor, including pages without exceptions.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 50
+          in: query
+          name: limit
+          required: false
+          description: Invoices with transmission history per page, 1 to 50.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Conta le anomalie di invio
+      x-openfatture-scopes:
+        - invoices:read
+      x-openfatture-default-sort: invoice desc
+      responses:
+        "200":
+          description: Current cases and reason counts for one company and mode.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransmissionExceptionSummary"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Simulate a rejection. Check the open count, acknowledge the attempt and compare the reason and owner counts.
+          it: Simula uno scarto. Verifica il conteggio, prendi in carico il caso e confronta i conteggi per motivo e assegnazione.
   /v1/transmission_exceptions:
     get:
       operationId: listTransmissionExceptions
@@ -29996,6 +30260,76 @@ paths:
         exercise:
           en: Inspect a simulated incoming file, its metadata and each body. A purchase requires an approval.
           it: Esamina una ricezione simulata, i metadati e ciascun corpo. L’acquisto richiede l’approvazione.
+  /v1/purchase_inbox/summary:
+    get:
+      operationId: getPurchaseInboxSummary
+      summary: Count supplier reviews
+      tags:
+        - Purchases
+      description: One page of unfiltered inbox counts. Includes whole-file reviews and incomplete coverage. No archived content, supplier details or amounts. Use every next_cursor, even if a page has zero pending reviews.
+      parameters:
+        - schema:
+            default: 12
+            type: integer
+            minimum: 1
+            maximum: 20
+          in: query
+          name: limit
+          required: false
+          description: Files per page before body filters. The service may return a shorter page.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Conta i controlli sugli acquisti
+      x-openfatture-scopes:
+        - received_invoices:read
+      x-openfatture-default-sort: received_invoice asc
+      responses:
+        "200":
+          description: Review counts for one company and mode.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseInboxSummary"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Simulate two supplier files, hold one and follow both pages at limit 1. Compare counts with inbox search.
+          it: Simula due file ricevuti, sospendi il controllo di uno e percorri le pagine con limite 1. Confronta i conteggi con la ricerca.
   /v1/purchase_inbox/search:
     post:
       operationId: searchPurchaseInbox

@@ -11,6 +11,7 @@ import {
 import { companyAccess } from './auth.js';
 import { requirePermission } from './authz.js';
 import { ProblemError } from './errors/problem.js';
+import { casePaging, caseSummary, summaryHeaders } from './review-summary.js';
 import { json, problemResponses } from './schemas.js';
 
 const MINUTE = 60_000;
@@ -126,6 +127,38 @@ export function transmissionExceptionRoutes(app: FastifyInstance, storage: Stora
     }
     throw raced();
   }
+
+  api.get('/transmission_exceptions/summary', {
+    schema: {
+      ...spec('getTransmissionExceptionSummary', 'Count transmission exceptions', 'Conta le anomalie di invio',
+        'One page of invoices with transmission history. Each unresolved case has one reason and is either open or already acknowledged. No invoice or actor details. Follow every next_cursor, including pages without exceptions.'),
+      querystring: casePaging, 'x-openfatture-default-sort': 'invoice desc',
+      'x-openfatture-response-headers': { 200: ['Link'] },
+      response: { 200: json('Current cases and reason counts for one company and mode.', caseSummary), ...problemResponses },
+    },
+  }, async (request, reply) => {
+    const { scope } = await access(request);
+    const now = clock();
+    const result = await repo.list(await storage.cursors(), {
+      binding: { list: 'transmission_exception_summary', scope, filters: {} },
+      query: exceptionInvoiceQuery(scope), consistent: true, ...request.query,
+      keep: item => isTransmissionInvoice(scope, item),
+    });
+    const page = { invoices_examined: result.items.length, open: 0, acknowledged: 0,
+      evidence_conflict: 0, unknown_outcome: 0, submission_overdue: 0, outcome_overdue: 0, provider_refused: 0, rejected: 0 };
+    const active = result.items.map(item => entityOf(invoiceRecordSchema, item)).filter(row => reasonFor(row, now.getTime()));
+    for (let i = 0; i < active.length; i += 8) {
+      await Promise.all(active.slice(i, i + 8).map(async record => {
+        const row = await read(scope, idOf(record.id, record.sdi!.best_attempt), now.getTime());
+        if (row.invoice_version !== record.version || !row.reason || row.state === 'clear') throw raced();
+        page[row.reason]++;
+        page[row.state]++;
+      }));
+    }
+    summaryHeaders(request, reply, request.query.limit, result.next_cursor);
+    return { object: 'transmission_exception_summary' as const, company: scope.company, livemode: scope.mode === 'live',
+      observed_at: now.toISOString(), page, has_more: result.has_more, next_cursor: result.next_cursor };
+  });
 
   api.get('/transmission_exceptions', {
     schema: {
