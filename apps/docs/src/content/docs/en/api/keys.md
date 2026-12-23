@@ -17,7 +17,8 @@ For a hosted S.r.l. example with PHP, TypeScript or curl, [send a first test inv
 | Order system preparing drafts | `invoices:write` and `customers:read` for saved customer IDs | No numbering or submission |
 | Billing specialist issuing approved drafts | `invoices:issue` | Reads invoices and fixes numbers. No draft edits or submission |
 | Dispatch worker | `invoices:send` | Queues a finalized ID without reading the full invoice |
-| Reconciliation or archive | `invoices:read` | No changes. First live XML release needs issuance rights |
+| [Statement import](/docs/en/api/statements/) | `statements:write`, `collections:read`, `invoices:read`, `received_invoices:read` | No cash posting or bank connection |
+| Invoice lookup | `invoices:read` | No changes. First live XML release needs issuance rights |
 | HR service onboarding assistants | Management key with `members:invite` and a narrow grant ceiling | Cannot grant an admin role or use invoice routes |
 | Credentials service | Management key with `keys:create`, `keys:read`, `keys:rotate` | Can rotate its own children. Revocation is a separate right |
 

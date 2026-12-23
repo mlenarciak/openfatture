@@ -2093,6 +2093,50 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/statement_movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List bank statement entries
+         * @description Filter by booking month, account, direction and current state. Newest import ID first. Filters can leave empty pages, so follow every cursor. All four company permissions are required. No bank connection or money transfer.
+         */
+        get: operations["listStatementMovements"];
+        put?: never;
+        /**
+         * Import one bank statement entry
+         * @description Record a posted EUR entry with a stable account alias and digests only. An overlapping statement returns the current entry with its original evidence. The same account and reference with different booking details returns 409. No sale, payable or payment is created. All four company permissions are required. No bank connection or money transfer.
+         */
+        post: operations["importStatementMovement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/statement_movements/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve a bank statement entry
+         * @description Review the booking and the amount that is still unmatched. An excluded entry keeps its original remaining amount for audit. All four company permissions are required. No bank connection or money transfer.
+         */
+        get: operations["retrieveStatementMovement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/test_helpers/invoices/{id}/sdi_notifications": {
         parameters: {
             query?: never;
@@ -2465,7 +2509,7 @@ export type components = {
                         previous_role?: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
                         /** @enum {string} */
                         role?: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-                        scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+                        scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
                     };
                 };
                 id: string;
@@ -2528,7 +2572,7 @@ export type components = {
                 /** @enum {string} */
                 mode: "test" | "live";
                 revoked_at: string | null;
-                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
                 /** @enum {string} */
                 status: "active" | "expired" | "revoked";
                 version: number;
@@ -2553,7 +2597,7 @@ export type components = {
                 id: string;
                 /** @enum {string} */
                 role: "admin" | "member" | "approver" | "accountant" | "viewer";
-                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
+                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
             }[];
             keys: {
                 agent: boolean;
@@ -2570,7 +2614,7 @@ export type components = {
                 };
                 expires_at: string | null;
                 grantable_modes: ("test" | "live")[];
-                grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+                grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
                 id: string;
                 installation: string | null;
                 /** @enum {string} */
@@ -2581,7 +2625,7 @@ export type components = {
                 parent_key: string | null;
                 previous_expires_at: string | null;
                 revoked_at: string | null;
-                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
                 /**
                  * @description Recorded grant state. A disabled key has lost its parent or installation authority. Possession of credentials is unknown.
                  * @enum {string}
@@ -2597,7 +2641,7 @@ export type components = {
                 company_role: ("owner" | "admin" | "member" | "approver" | "accountant" | "viewer") | null;
                 /** @enum {string} */
                 company_status: "none" | "active" | "expired";
-                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
+                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
                 subject: string;
                 version: number | null;
             }[];
@@ -2677,7 +2721,7 @@ export type components = {
             };
             expires_at: string | null;
             grantable_modes: ("test" | "live")[];
-            grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+            grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
             id: string;
             installation?: string;
             /** @enum {string} */
@@ -2693,7 +2737,7 @@ export type components = {
             previous_expires_at: string | null;
             revoked_at: string | null;
             rolled_at: string | null;
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
             /**
              * @description A disabled child has no active granting management key or app installation.
              * @enum {string}
@@ -2739,7 +2783,7 @@ export type components = {
             /** @description Only for management keys allowed to create or rotate keys. Default test only. */
             grantable_modes?: ("test" | "live")[];
             /** @description Management only. Maximum rights this credential may give to people or operational keys. */
-            grantable_scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+            grantable_scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
             /** @description Only company owners. Bind this operational key to the installed app, mode, scopes and maximum expiry. */
             installation?: string;
             /**
@@ -2755,7 +2799,7 @@ export type components = {
             /** @description A short label for the integration, without secrets. */
             name: string;
             /** @description Explicit rights only. A management key takes only members and keys permissions. */
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
         };
         /**
          * @example {
@@ -2897,7 +2941,7 @@ export type components = {
             reference: string;
             revoked_at: string | null;
             revoked_by: string | null;
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
             /** @enum {string} */
             status: "active" | "expired" | "revoked";
             version: 1 | 2;
@@ -2938,7 +2982,7 @@ export type components = {
             /** @description Opaque unique reference in this company and mode. Never reuse it, even after revocation. */
             reference: string;
             /** @description Maximum operational rights for this installation. Each key gets a subset. */
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
         };
         /**
          * @description A short-lived download link of an invoice file (`GET /v1/invoices/{id}/xml?redirect=false`).
@@ -3809,7 +3853,7 @@ export type components = {
             object: "company_member";
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
             subject: string;
             version: number;
         };
@@ -7229,7 +7273,7 @@ export type components = {
             locale?: "it" | "en";
             /** @enum {string} */
             role: "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
             /** @description Request an email notification in addition to the in-app invitation. Default false. */
             send_email?: boolean;
         };
@@ -10428,7 +10472,7 @@ export type components = {
             revision: string;
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
             subject: string;
         };
         /**
@@ -10525,7 +10569,7 @@ export type components = {
                     /** @enum {string} */
                     role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
                     sandbox_only: boolean;
-                    scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+                    scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
                 }[];
             } | null;
             /** @constant */
@@ -13768,6 +13812,163 @@ export type components = {
         };
         /**
          * @example {
+         *       "object": "statement_movement",
+         *       "account": "main",
+         *       "reference_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "evidence_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *       "date": "2026-12-01",
+         *       "direction": "credit",
+         *       "amount": "40.00",
+         *       "currency": "EUR",
+         *       "id": "stm_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "actor": {
+         *         "type": "user",
+         *         "id": "owner"
+         *       },
+         *       "created": "2026-12-01T10:00:00.000Z",
+         *       "state": "unmatched",
+         *       "matched": "0.00",
+         *       "remaining": "40.00",
+         *       "version": 0,
+         *       "previous_sha256": null,
+         *       "review_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+         *     }
+         */
+        StatementMovement: {
+            /** @description Short stable account alias in this company. Never supply an IBAN, name, or account number. */
+            account: string;
+            actor: {
+                id: string;
+                /** @enum {string} */
+                type: "user" | "api_key";
+            };
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            amount: string;
+            company: string;
+            /** Format: date-time */
+            created: string;
+            /** @constant */
+            currency: "EUR";
+            /**
+             * Format: date
+             * @description Booking day of a posted movement, no later than today in Rome.
+             * @example 2026-12-01
+             */
+            date: string;
+            /**
+             * @description Credit adds funds to the account. Debit removes funds.
+             * @enum {string}
+             */
+            direction: "credit" | "debit";
+            /** @description SHA-256 of the privately retained statement. Never upload the original. */
+            evidence_sha256: string;
+            id: string;
+            livemode: boolean;
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            matched: string;
+            /** @constant */
+            object: "statement_movement";
+            previous_sha256: string | null;
+            /** @description SHA-256 of a stable, opaque entry ID, distinct even on two equal bookings. Never use a row number or the amount alone. */
+            reference_sha256: string;
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            remaining: string;
+            /** @description SHA-256 of canonical JSON for this movement, omitting review_sha256. */
+            review_sha256: string;
+            /** @enum {string} */
+            state: "unmatched" | "partial" | "matched" | "excluded";
+            version: number;
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "has_more": false,
+         *       "next_cursor": null,
+         *       "data": [
+         *         {
+         *           "object": "statement_movement",
+         *           "account": "main",
+         *           "reference_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *           "evidence_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *           "date": "2026-12-01",
+         *           "direction": "credit",
+         *           "amount": "40.00",
+         *           "currency": "EUR",
+         *           "id": "stm_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "livemode": false,
+         *           "actor": {
+         *             "type": "user",
+         *             "id": "owner"
+         *           },
+         *           "created": "2026-12-01T10:00:00.000Z",
+         *           "state": "unmatched",
+         *           "matched": "0.00",
+         *           "remaining": "40.00",
+         *           "version": 0,
+         *           "previous_sha256": null,
+         *           "review_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+         *         }
+         *       ]
+         *     }
+         */
+        StatementMovementList: {
+            data: components["schemas"]["StatementMovement"][];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
+         * @example {
+         *       "account": "main",
+         *       "reference_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "evidence_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *       "date": "2026-12-01",
+         *       "direction": "credit",
+         *       "amount": "40.00",
+         *       "currency": "EUR"
+         *     }
+         */
+        StatementMovementRequest: {
+            /** @description Short stable account alias in this company. Never supply an IBAN, name, or account number. */
+            account: string;
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            amount: string;
+            /** @constant */
+            currency: "EUR";
+            /**
+             * Format: date
+             * @description Booking day of a posted movement, no later than today in Rome.
+             * @example 2026-12-01
+             */
+            date: string;
+            /**
+             * @description Credit adds funds to the account. Debit removes funds.
+             * @enum {string}
+             */
+            direction: "credit" | "debit";
+            /** @description SHA-256 of the privately retained statement. Never upload the original. */
+            evidence_sha256: string;
+            /** @description SHA-256 of a stable, opaque entry ID, distinct even on two equal bookings. Never use a row number or the amount alone. */
+            reference_sha256: string;
+        };
+        /**
+         * @example {
          *       "object": "invitation",
          *       "id": "join_01JF9B6Z3V8Q4W2N7R5T0YXKCA",
          *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD",
@@ -13799,7 +14000,7 @@ export type components = {
             object: "invitation";
             /** @enum {string} */
             role: "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
         };
         /**
          * @example {
@@ -14156,7 +14357,7 @@ export type components = {
             access_expires_at?: string | null;
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
         };
         /**
          * @example {
@@ -21113,6 +21314,164 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listStatementMovements: {
+        parameters: {
+            query?: {
+                /** @description Short stable account alias in this company. Never supply an IBAN, name, or account number. */
+                account?: string;
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Credit adds funds to the account. Debit removes funds. */
+                direction?: "credit" | "debit";
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+                period?: string;
+                state?: "unmatched" | "partial" | "matched" | "excluded";
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Statement entries. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementMovementList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    importStatementMovement: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatementMovementRequest"];
+            };
+        };
+        responses: {
+            /** @description Previously recorded entry. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementMovement"];
+                };
+            };
+            /** @description Statement entry recorded. */
+            201: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementMovement"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveStatementMovement: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current movement. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementMovement"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

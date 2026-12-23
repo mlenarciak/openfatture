@@ -239,6 +239,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Review the message again', it: 'Ricontrolla il messaggio' },
     detail: { en: 'Refresh the message history and check the recipient, current invoice, payment status and daily limit before continuing.', it: 'Aggiorna la cronologia e verifica il destinatario, la fattura, i pagamenti e il limite giornaliero prima di continuare.' },
   },
+  statement_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Review the statement entry', it: 'Verifica il movimento' },
+    detail: { en: 'Check the booking date and the existing entry for this account and statement reference. Refresh balances before trying again.', it: 'Controlla la data contabile e il movimento già presente per questo conto e riferimento. Aggiorna i saldi prima di riprovare.' },
+  },
   collection_conflict: {
     status: 409, retryable: false,
     title: { en: 'Check the open balance', it: 'Verifica il saldo della partita' },

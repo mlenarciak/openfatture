@@ -36,7 +36,7 @@ const fileNamePrefix = matching(/^[A-Z]{2}[0-9A-Z]{1,28}$/, 'file-name prefix');
 const fileNameProgressive = matching(/^[0-9A-Za-z]{5}$/, 'file-name progressive');
 
 /** Types of the mode partition `CMP#<cmp>#<mode>` addressed by one object ID (§4.5). */
-export const PARTITION_TYPES = ['CUS', 'PRD', 'SER', 'INV', 'SINV', 'RIN', 'COL', 'PAY', 'NTF', 'WE', 'INS', 'PUR', 'IMP', 'EXP', 'EVT', 'AUD', 'MAIL'] as const;
+export const PARTITION_TYPES = ['CUS', 'PRD', 'SER', 'INV', 'SINV', 'RIN', 'COL', 'PAY', 'STM', 'NTF', 'WE', 'INS', 'PUR', 'IMP', 'EXP', 'EVT', 'AUD', 'MAIL'] as const;
 export type PartitionType = typeof PARTITION_TYPES[number];
 /** GSI1 lists (§4.5 AP2–AP7). */
 export const LIST_TYPES = ['INV', 'SINV', 'RIN', 'COL', 'PAY', 'CUS'] as const;
@@ -88,6 +88,7 @@ export const keys = Object.freeze({
   communicationBlock: (scope: TenantScope, recipient: string): Key => ({ pk: partition(scope), sk: 'CBLOCK#' + sha256(recipient.toLowerCase()) }),
   communicationRetry: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: 'CRETRY#' + hex(digest) }),
   testMail: (scope: TenantScope, kind: string, message: string): Key => ({ pk: partition(scope), sk: ['TM', slug(kind), id(message)].join('#') }),
+  statementReference: (scope: TenantScope, fingerprint: string): Key => ({ pk: partition(scope), sk: 'STMREF#' + hex(fingerprint) }),
   paymentByVersion: (scope: TenantScope, document: string, version: number): Key =>
     ({ pk: partition(scope), sk: ['CPAY', id(document), padded(version, 12)].join('#') }),
   paymentReference: (scope: TenantScope, reference: string): Key => ({ pk: partition(scope), sk: 'CREF#' + sha256(part(reference)) }),
@@ -262,6 +263,7 @@ export const creditLinksQuery = (scope: TenantScope, document: string) =>
   ({ pk: partition(scope), sk: { prefix: 'CLINK#' + id(document) + '#' }, order: 'asc' as const });
 export const communicationQuery = (scope: TenantScope, kind: string, invoice?: string) =>
   ({ pk: partition(scope), sk: { prefix: (invoice ? 'ICOM#' + id(invoice) : 'TM') + '#' + slug(kind) + '#' }, order: 'desc' as const });
+export const statementQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'STM#' }, order: 'desc' as const });
 export const paymentQuery = (scope: TenantScope, document: string) =>
   ({ pk: partition(scope), sk: { prefix: 'CPAY#' + id(document) + '#' }, order: 'desc' as const });
 export const installationQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'INS#' }, order: 'desc' as const });

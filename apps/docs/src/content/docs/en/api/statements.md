@@ -1,0 +1,48 @@
+---
+title: Bank statement entries
+description: Import posted EUR movements without uploading your statement, duplicating rows from overlapping files or recording another payment.
+sidebar:
+  order: 4.82
+---
+
+A statement entry says what appeared on a bank account. A [payment](/docs/en/api/collections/) records cash against a specific invoice or purchase. Importing an entry leaves open balances, credit notes and reminders unchanged. These endpoints have no bank connection and cannot transfer money.
+
+## Grant access deliberately
+
+The statement journal spans both sides of the business. Use all four company permissions together.
+
+| Task | Statement permission | Other required permissions |
+| --- | --- | --- |
+| Review | `statements:read` | `collections:read`, `invoices:read`, `received_invoices:read` |
+| Import | `statements:write` | `collections:read`, `invoices:read`, `received_invoices:read` |
+
+Write includes read for that resource. Owners and admins can import. Accountants can review. A staff member needs an explicit scoped grant, even if they previously had unrestricted member access. Approval of invoices alone gives no access. Choose a scoped operational key for one company. Account keys, agents and legacy unrestricted keys cannot use these routes.
+
+## Rehearse an import
+
+Use a test company with synthetic data. Pick one short, stable alias per bank account, such as `main`. Keep it across exports and applications. Changing aliases makes the entry look new.
+
+1. Choose only **posted EUR** entries. Check the booking day, amount and direction against the statement. A credit adds funds and a debit removes them. Use a positive amount with exactly two decimal places. Dates after today in Rome are refused.
+2. Compute `reference_sha256` over the exact UTF-8 bytes of a stable, opaque entry ID supplied by the source. Keep case and leading zeros. Two equal amounts on the same day may be different entries. If a stable ID is missing, resolve that ambiguity before importing.
+3. Compute `evidence_sha256` over the original file bytes. Keep the private file and mapping. Send neither the source file nor the raw ID, bank details, names or payment descriptions. The example uses fictional fingerprints.
+4. [Import one entry](/docs/en/api/operations/import-statement-movement/) with `POST /v1/statement_movements`.
+
+```json
+{
+  "account": "main",
+  "reference_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "evidence_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "date": "2026-12-01",
+  "direction": "credit",
+  "amount": "40.00",
+  "currency": "EUR"
+}
+```
+
+A new entry returns 201 and a `stm_…` identifier. The same account and reference within this company and mode return 200 on retry, even from another statement file. The first importer, source digest and booking are retained. The response always shows the current review state. A different amount, direction or booking day under that reference returns `409 statement_conflict`. Compare the files before continuing. Never invent another reference to clear a conflict.
+
+## Verify the result
+
+- [Read an entry](/docs/en/api/operations/retrieve-statement-movement/) with `GET /v1/statement_movements/{id}`. Verify company, mode, account alias and source reference. The review digest covers canonical JSON with `review_sha256` omitted.
+- [List the month](/docs/en/api/operations/list-statement-movements/) with `GET /v1/statement_movements?period=2026-12&account=main&direction=credit&state=unmatched`. The month is based on the booking date. Entries are ordered by import ID descending. Keep the same filters and follow every cursor through empty pages.
+- A new row starts with `matched: "0.00"` and its full amount in `remaining`. Compare counts and amounts separately by direction against your source. A partial import cannot prove account completeness. Repeat the same entries if a response was lost.

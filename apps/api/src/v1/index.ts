@@ -35,6 +35,7 @@ import { invoiceRoutes } from './invoices.js';
 import { invoicePdfRoutes } from './invoice-pdf.js';
 import { codeListSchema, json, meSchema, problemResponses, rulePackList, rulePackListSchema, sandbox, sandboxSchema } from './schemas.js';
 import { communicationRoutes } from './communications.js';
+import { statementRoutes } from './statements.js';
 import { collectionsRoutes } from './collections.js';
 import { installationRoutes } from './installations.js';
 import { apiKeyRoutes } from './api-keys.js';
@@ -402,6 +403,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   accessReportRoutes(app, options);
   liveWorkspaceRoutes(app, options);
   vatReviewRoutes(app, options);
+  statementRoutes(app, options.storage, options.now ?? (() => new Date()));
   collectionsRoutes(app, options.storage, options.now ?? (() => new Date()));
   installationRoutes(app, options.storage, options.now ?? (() => new Date()));
   apiKeyRoutes(app, options.storage, options.now ?? (() => new Date()));

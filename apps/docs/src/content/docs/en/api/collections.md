@@ -8,6 +8,8 @@ An issued invoice can be unpaid. In **Open items** choose **Customer receipts** 
 
 To prepare a copy or a reminder see [Copies and reminders](/docs/en/api/communications/).
 
+Use [bank statement entries](/docs/en/api/statements/) for the posted bank data behind your records.
+
 ## Start with the test company
 
 Use a company key with `collections:read` and either `invoices:read` (customers) or `received_invoices:read` (suppliers). `collections:write` includes balance reads and permits entries, reversals and holds. Grant these scopes explicitly. Accountants have read access.

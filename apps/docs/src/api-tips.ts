@@ -310,6 +310,18 @@ const notes: Record<string, [string, string]> = {
     'Conserva la prova in privato. Passa soltanto l’impronta e i dati del controllo. La dichiarazione non invia messaggi.',
     'Keep the evidence private. Submit only its digest and the review details. Recording contact sends no message.',
   ],
+  listStatementMovements: [
+    'Filtra per data contabile e segui ogni cursore, anche dopo una pagina senza corrispondenze.',
+    'Filter by booking month and follow every cursor, including after an empty page.',
+  ],
+  retrieveStatementMovement: [
+    'Verifica il conto, il verso e il residuo prima di procedere. Una voce esclusa conserva l’importo.',
+    'Check the account, direction and remaining amount first. An excluded entry keeps its amount.',
+  ],
+  importStatementMovement: [
+    'Mantieni lo stesso codice conto e la stessa impronta del riferimento anche negli estratti sovrapposti. Conserva il file originale.',
+    'Keep the same account alias and reference digest across overlapping exports. Keep the original file privately.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

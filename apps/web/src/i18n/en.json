@@ -3123,6 +3123,11 @@
     "failure": "Could not verify the current record. Reload the history before trying again.",
     "reload": "Reload history"
   },
+  "statementAccess": {
+    "label": "Bank entries require access to sales, purchases and collections",
+    "read": "Read bank entries",
+    "write": "Manage bank entries"
+  },
   "developers": {
     "title": "Developers",
     "keys": "API keys",

@@ -510,3 +510,27 @@ test('the first sale does not offer a write key for the wrong developer preset',
   await expect(panel.getByRole('link')).toHaveAttribute('href', '/docs/it/api/first-sale/');
   await inLanguage(page, 'it', 'esempio non applicabile');
 });
+
+test('a company integration can import statements separately from authority to record payments', async ({ team, page }) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await team.browser(page, 'anna', 'en');
+  await nav(page).click();
+  await start(page, 'Statement reader');
+  const dialog = modal(page);
+  await dialog.getByRole('checkbox', { name: /Read incoming invoices/ }).check();
+  await dialog.getByLabel('Read balances and payments').selectOption('collections:read');
+  await dialog.getByLabel('Bank entries require access').selectOption('statements:write');
+  await fits(page);
+  const secret = await issue(page);
+  const me = await (await api(team.api, secret, '/me')).json();
+  expect(me.credential.scopes).toEqual(expect.arrayContaining(['statements:write', 'collections:read', 'invoices:read', 'received_invoices:read']));
+  expect(me.credential.scopes).not.toContain('collections:write');
+  const path = '/statement_movements';
+  const booking = { account: 'main', reference_sha256: 'a'.repeat(64), evidence_sha256: 'b'.repeat(64),
+    date: '2026-12-01', direction: 'credit', amount: '40.00', currency: 'EUR' };
+  expect((await api(team.api, secret, path, booking)).status).toBe(201);
+  expect((await api(team.api, secret, path, booking)).status).toBe(200);
+  expect((await (await api(team.api, secret, path)).json()).data).toHaveLength(1);
+  await expect(card(page, 'Statement reader')).toContainText('statements:write');
+  await fits(page);
+});

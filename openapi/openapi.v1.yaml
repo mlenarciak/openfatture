@@ -1252,6 +1252,8 @@ components:
                             - events:read
                             - transmissions:write
                             - invoice_submissions:read
+                            - statements:read
+                            - statements:write
                             - collections:read
                             - collections:write
                             - communications:read
@@ -14672,6 +14674,192 @@ components:
           sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
           attachment_sha256: null
           eml: "X-Unsent: 1\r\n\r\n"
+    StatementMovement:
+      type: object
+      properties:
+        object:
+          type: string
+          const: statement_movement
+        id:
+          type: string
+          pattern: ^stm_[0-9A-HJKMNP-TV-Z]{26}$
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        account:
+          type: string
+          pattern: ^[a-z][a-z0-9-]{0,11}$
+          description: Short stable account alias in this company. Never supply an IBAN, name, or account number.
+        reference_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: SHA-256 of a stable, opaque entry ID, distinct even on two equal bookings. Never use a row number or the amount alone.
+        evidence_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: SHA-256 of the privately retained statement. Never upload the original.
+        date:
+          type: string
+          description: Booking day of a posted movement, no later than today in Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        direction:
+          type: string
+          enum:
+            - credit
+            - debit
+          description: Credit adds funds to the account. Debit removes funds.
+        amount:
+          type: string
+          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        currency:
+          type: string
+          const: EUR
+        actor:
+          type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - user
+                - api_key
+            id:
+              type: string
+              pattern: ^[A-Za-z0-9_-]{1,128}$
+          required:
+            - type
+            - id
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        state:
+          type: string
+          enum:
+            - unmatched
+            - partial
+            - matched
+            - excluded
+        matched:
+          type: string
+          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        remaining:
+          type: string
+          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        version:
+          type: integer
+          minimum: 0
+          maximum: 999999999999
+        previous_sha256:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: "null"
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: SHA-256 of canonical JSON for this movement, omitting review_sha256.
+      required:
+        - object
+        - id
+        - company
+        - livemode
+        - account
+        - reference_sha256
+        - evidence_sha256
+        - date
+        - direction
+        - amount
+        - currency
+        - actor
+        - created
+        - state
+        - matched
+        - remaining
+        - version
+        - previous_sha256
+        - review_sha256
+      examples:
+        - object: statement_movement
+          account: main
+          reference_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          evidence_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          date: "2026-12-01"
+          direction: credit
+          amount: "40.00"
+          currency: EUR
+          id: stm_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          actor:
+            type: user
+            id: owner
+          created: "2026-12-01T10:00:00.000Z"
+          state: unmatched
+          matched: "0.00"
+          remaining: "40.00"
+          version: 0
+          previous_sha256: null
+          review_sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+    StatementMovementList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatementMovement"
+      required:
+        - object
+        - has_more
+        - next_cursor
+        - data
+      examples:
+        - object: list
+          has_more: false
+          next_cursor: null
+          data:
+            - object: statement_movement
+              account: main
+              reference_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              evidence_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+              date: "2026-12-01"
+              direction: credit
+              amount: "40.00"
+              currency: EUR
+              id: stm_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              livemode: false
+              actor:
+                type: user
+                id: owner
+              created: "2026-12-01T10:00:00.000Z"
+              state: unmatched
+              matched: "0.00"
+              remaining: "40.00"
+              version: 0
+              previous_sha256: null
+              review_sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
     AppInstallation:
       type: object
       properties:
@@ -14721,6 +14909,8 @@ components:
               - events:read
               - transmissions:write
               - invoice_submissions:read
+              - statements:read
+              - statements:write
               - collections:read
               - collections:write
               - communications:read
@@ -14974,6 +15164,8 @@ components:
               - events:read
               - transmissions:write
               - invoice_submissions:read
+              - statements:read
+              - statements:write
               - collections:read
               - collections:write
               - communications:read
@@ -15013,6 +15205,8 @@ components:
               - events:read
               - transmissions:write
               - invoice_submissions:read
+              - statements:read
+              - statements:write
               - collections:read
               - collections:write
               - communications:read
@@ -15300,6 +15494,8 @@ components:
                   - events:read
                   - transmissions:write
                   - invoice_submissions:read
+                  - statements:read
+                  - statements:write
                   - collections:read
                   - collections:write
                   - communications:read
@@ -15445,6 +15641,8 @@ components:
                         - events:read
                         - transmissions:write
                         - invoice_submissions:read
+                        - statements:read
+                        - statements:write
                         - collections:read
                         - collections:write
                         - communications:read
@@ -15502,6 +15700,8 @@ components:
                         - events:read
                         - transmissions:write
                         - invoice_submissions:read
+                        - statements:read
+                        - statements:write
                         - collections:read
                         - collections:write
                         - communications:read
@@ -15591,6 +15791,8 @@ components:
                     - events:read
                     - transmissions:write
                     - invoice_submissions:read
+                    - statements:read
+                    - statements:write
                     - collections:read
                     - collections:write
                     - communications:read
@@ -15687,6 +15889,8 @@ components:
                     - events:read
                     - transmissions:write
                     - invoice_submissions:read
+                    - statements:read
+                    - statements:write
                     - collections:read
                     - collections:write
                     - communications:read
@@ -15734,6 +15938,8 @@ components:
                     - events:read
                     - transmissions:write
                     - invoice_submissions:read
+                    - statements:read
+                    - statements:write
                     - collections:read
                     - collections:write
                     - communications:read
@@ -16036,6 +16242,8 @@ components:
               - events:read
               - transmissions:write
               - invoice_submissions:read
+              - statements:read
+              - statements:write
               - collections:read
               - collections:write
               - communications:read
@@ -16118,6 +16326,8 @@ components:
               - events:read
               - transmissions:write
               - invoice_submissions:read
+              - statements:read
+              - statements:write
               - collections:read
               - collections:write
               - communications:read
@@ -16334,6 +16544,8 @@ components:
                             - events:read
                             - transmissions:write
                             - invoice_submissions:read
+                            - statements:read
+                            - statements:write
                             - collections:read
                             - collections:write
                             - communications:read
@@ -23418,6 +23630,59 @@ components:
           observed_on: "2026-12-01"
           evidence_sha256: null
           evidence_reviewed: true
+    StatementMovementRequest:
+      type: object
+      properties:
+        account:
+          type: string
+          pattern: ^[a-z][a-z0-9-]{0,11}$
+          description: Short stable account alias in this company. Never supply an IBAN, name, or account number.
+        reference_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: SHA-256 of a stable, opaque entry ID, distinct even on two equal bookings. Never use a row number or the amount alone.
+        evidence_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: SHA-256 of the privately retained statement. Never upload the original.
+        date:
+          type: string
+          description: Booking day of a posted movement, no later than today in Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        direction:
+          type: string
+          enum:
+            - credit
+            - debit
+          description: Credit adds funds to the account. Debit removes funds.
+        amount:
+          type: string
+          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        currency:
+          type: string
+          const: EUR
+      required:
+        - account
+        - reference_sha256
+        - evidence_sha256
+        - date
+        - direction
+        - amount
+        - currency
+      additionalProperties: false
+      examples:
+        - account: main
+          reference_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          evidence_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          date: "2026-12-01"
+          direction: credit
+          amount: "40.00"
+          currency: EUR
     AppInstallationRequest:
       type: object
       properties:
@@ -23455,6 +23720,8 @@ components:
               - events:read
               - transmissions:write
               - invoice_submissions:read
+              - statements:read
+              - statements:write
               - collections:read
               - collections:write
               - communications:read
@@ -23532,6 +23799,8 @@ components:
               - events:read
               - transmissions:write
               - invoice_submissions:read
+              - statements:read
+              - statements:write
               - collections:read
               - collections:write
               - communications:read
@@ -23584,6 +23853,8 @@ components:
               - events:read
               - transmissions:write
               - invoice_submissions:read
+              - statements:read
+              - statements:write
               - collections:read
               - collections:write
               - communications:read
@@ -23677,6 +23948,8 @@ components:
               - events:read
               - transmissions:write
               - invoice_submissions:read
+              - statements:read
+              - statements:write
               - collections:read
               - collections:write
               - communications:read
@@ -23733,6 +24006,8 @@ components:
               - events:read
               - transmissions:write
               - invoice_submissions:read
+              - statements:read
+              - statements:write
               - collections:read
               - collections:write
               - communications:read
@@ -25572,6 +25847,243 @@ paths:
         exercise:
           en: Live personal RF19 owner session. Exercise private upload and review with synthetic local storage and identity fixtures.
           it: Sessione del titolare RF19 in produzione. Prova caricamento e verifica in locale con identità e archivio simulati.
+  /v1/statement_movements:
+    post:
+      operationId: importStatementMovement
+      summary: Import one bank statement entry
+      tags:
+        - Collections
+      description: Record a posted EUR entry with a stable account alias and digests only. An overlapping statement returns the current entry with its original evidence. The same account and reference with different booking details returns 409. No sale, payable or payment is created. All four company permissions are required. No bank connection or money transfer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StatementMovementRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Importa un movimento da estratto conto
+      x-openfatture-scopes:
+        - statements:write
+        - collections:read
+        - invoices:read
+        - received_invoices:read
+      responses:
+        "200":
+          description: Previously recorded entry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementMovement"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        "201":
+          description: Statement entry recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementMovement"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: isolated
+        exercise:
+          en: Use a fictional entry ID. Repeat the booking, then change only the amount to check the conflict.
+          it: Usa un identificativo fittizio. Ripeti il movimento, poi cambia solo l’importo per verificare il conflitto.
+    get:
+      operationId: listStatementMovements
+      summary: List bank statement entries
+      tags:
+        - Collections
+      description: Filter by booking month, account, direction and current state. Newest import ID first. Filters can leave empty pages, so follow every cursor. All four company permissions are required. No bank connection or money transfer.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            pattern: ^[a-z][a-z0-9-]{0,11}$
+          in: query
+          name: account
+          required: false
+          description: Short stable account alias in this company. Never supply an IBAN, name, or account number.
+        - schema:
+            type: string
+            pattern: ^2\d{3}-(0[1-9]|1[0-2])$
+          in: query
+          name: period
+          required: false
+        - schema:
+            type: string
+            enum:
+              - credit
+              - debit
+          in: query
+          name: direction
+          required: false
+          description: Credit adds funds to the account. Debit removes funds.
+        - schema:
+            type: string
+            enum:
+              - unmatched
+              - partial
+              - matched
+              - excluded
+          in: query
+          name: state
+          required: false
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca i movimenti da estratto conto
+      x-openfatture-scopes:
+        - statements:read
+        - collections:read
+        - invoices:read
+        - received_invoices:read
+      x-openfatture-default-sort: id desc
+      responses:
+        "200":
+          description: Statement entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementMovementList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: List synthetic entries by account and month. Follow a cursor even after an empty filtered page.
+          it: Elenca i movimenti fittizi per conto e mese. Segui il cursore anche dopo una pagina filtrata vuota.
+  /v1/statement_movements/{id}:
+    get:
+      operationId: retrieveStatementMovement
+      summary: Retrieve a bank statement entry
+      tags:
+        - Collections
+      description: Review the booking and the amount that is still unmatched. An excluded entry keeps its original remaining amount for audit. All four company permissions are required. No bank connection or money transfer.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^stm_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Leggi un movimento da estratto conto
+      x-openfatture-scopes:
+        - statements:read
+        - collections:read
+        - invoices:read
+        - received_invoices:read
+      responses:
+        "200":
+          description: Current movement.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementMovement"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: List synthetic entries by account and month. Follow a cursor even after an empty filtered page.
+          it: Elenca i movimenti fittizi per conto e mese. Segui il cursore anche dopo una pagina filtrata vuota.
   /v1/open_items:
     get:
       operationId: listOpenItems

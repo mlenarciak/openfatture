@@ -17,7 +17,8 @@ Per provare una S.r.l. online con PHP, TypeScript o curl [invia la prima fattura
 | Gestionale che prepara bozze | `invoices:write` e `customers:read` per usare gli ID dei clienti salvati | Nessuna numerazione o invio |
 | Addetto che finalizza le bozze | `invoices:issue` | Legge e assegna numeri. Non modifica bozze e non invia |
 | Servizio di invio | `invoices:send` | Mette in coda un ID finalizzato senza leggere l’intera fattura |
-| Riconciliazione o archivio | `invoices:read` | Nessuna modifica. Il primo download dell’XML live richiede il permesso di emissione |
+| [Importazione movimenti](/docs/it/api/statements/) | `statements:write`, `collections:read`, `invoices:read`, `received_invoices:read` | Non registra pagamenti e non si collega alla banca |
+| Consultazione fatture | `invoices:read` | Nessuna modifica. Il primo download dell’XML live richiede il permesso di emissione |
 | Ufficio che invita collaboratori | Chiave di gestione con `members:invite` e permessi delegabili limitati | Non può nominare amministratori né usare le API delle fatture |
 | Servizio che distribuisce credenziali | Chiave di gestione con `keys:create`, `keys:read`, `keys:rotate` | Rigenera solo le chiavi che ha emesso. La revoca è un permesso separato |
 
