@@ -4,6 +4,7 @@ import { useI18n } from '@/i18n';
 import { CheckField } from '@/components/form-fields';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
+const eventScope = 'events:read' as const;
 const receivedScope = 'received_invoices:read' as const;
 const PRESETS = {
   read: READ_SCOPES,
@@ -18,8 +19,8 @@ const resources: Resource[] = ['company', 'customers', 'products', 'invoices'];
 const matches = (current: readonly string[], preset: readonly string[]) => preset.length === current.length && preset.every(scope => current.includes(scope));
 
 /** Employee and integration permissions share a vocabulary. Sending by ID never grants a read. */
-export function ScopeEditor({ value, onChange, profileWrite = false, agent = false, codes = false }: {
-  value: readonly OperationScope[]; onChange: (value: OperationScope[]) => void; profileWrite?: boolean; agent?: boolean; codes?: boolean;
+export function ScopeEditor({ value, onChange, profileWrite = false, webhookAccess = false, agent = false, codes = false }: {
+  value: readonly OperationScope[]; onChange: (value: OperationScope[]) => void; profileWrite?: boolean; webhookAccess?: boolean; agent?: boolean; codes?: boolean;
 }) {
   const { t } = useI18n();
   const id = useId();
@@ -59,6 +60,13 @@ export function ScopeEditor({ value, onChange, profileWrite = false, agent = fal
     <CheckField checked={value.includes(receivedScope)} onChange={event => update([receivedScope], event.target.checked ? receivedScope : undefined)}>
       {t('access.resources.received')}{codes && <code>{receivedScope}</code>}
     </CheckField>
+    <CheckField checked={value.includes('events:read')} onChange={event => update(['events:read'], event.target.checked ? 'events:read' : undefined)}>
+      {t('access.eventRead')}{codes && <code>{eventScope}</code>}
+    </CheckField>
+    {webhookAccess && !agent && (['webhooks:write', 'webhooks:replay'] as const).map(scope =>
+      <CheckField key={scope} checked={value.includes(scope)} onChange={event => update([scope], event.target.checked ? scope : undefined)}>
+        {t(scope === 'webhooks:write' ? 'access.hookManage' : 'access.hookReplay')}{codes && <code>{scope}</code>}
+      </CheckField>)}
     {!agent && <div className="scope-actions">{(['issue', 'send'] as const).map(action => {
       const scope = `invoices:${action}` as const;
       return <CheckField key={scope} checked={value.includes(scope)} onChange={event => update([scope], event.target.checked ? scope : undefined)}>

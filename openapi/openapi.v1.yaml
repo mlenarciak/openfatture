@@ -1246,6 +1246,7 @@ components:
                             - invoices:issue
                             - invoices:send
                             - received_invoices:read
+                            - events:read
                     required:
                       - id
                       - account
@@ -3516,6 +3517,532 @@ components:
               unit: ora
               created: "2026-12-07T09:00:00.000Z"
               updated: "2026-12-07T09:00:00.000Z"
+          has_more: false
+          next_cursor: null
+    Event:
+      type: object
+      properties:
+        object:
+          type: string
+          const: event
+        id:
+          type: string
+          pattern: ^evt_[0-9A-HJKMNP-TV-Z]{26}$
+        type:
+          type: string
+          enum:
+            - invoice.created
+            - invoice.updated
+            - invoice.deleted
+            - invoice.finalized
+            - invoice.reopened
+            - invoice.voided
+            - invoice.queued
+            - invoice.submitting
+            - invoice.submitted
+            - invoice.delivered
+            - invoice.not_delivered
+            - invoice.rejected
+            - invoice.transmission_failed
+            - invoice.reconciling
+            - sdi_notification.received
+            - received_invoice.created
+            - numbering_series.created
+            - customer.created
+            - customer.updated
+            - customer.deleted
+            - product.created
+            - product.updated
+            - product.deleted
+            - webhook_endpoint.test
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        company:
+          type: string
+          pattern: ^[a-z]{2,5}_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        api_version:
+          type: string
+          const: "2026-12-01"
+        data:
+          type: object
+          properties:
+            id:
+              type: string
+              pattern: ^[a-z]{2,5}_[0-9A-HJKMNP-TV-Z]{26}$
+            version:
+              anyOf:
+                - type: integer
+                  exclusiveMinimum: 0
+                  maximum: 9007199254740991
+                - type: "null"
+            revision:
+              description: Invoice revision, when present in the event.
+              type: integer
+              exclusiveMinimum: 0
+              maximum: 9007199254740991
+            attempt:
+              description: Transmission attempt number for this invoice, when available.
+              type: integer
+              exclusiveMinimum: 0
+              maximum: 9007199254740991
+          required:
+            - id
+            - version
+      required:
+        - object
+        - id
+        - type
+        - created
+        - company
+        - livemode
+        - api_version
+        - data
+      examples:
+        - object: event
+          id: evt_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          type: invoice.delivered
+          livemode: false
+          created: "2026-12-07T10:00:00.000Z"
+          api_version: "2026-12-01"
+          data:
+            id: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+            version: 5
+            revision: 1
+            attempt: 1
+    WebhookEndpoint:
+      type: object
+      properties:
+        object:
+          type: string
+          const: webhook_endpoint
+        id:
+          type: string
+          pattern: ^we_[0-9A-HJKMNP-TV-Z]{26}$
+        url:
+          type: string
+          maxLength: 512
+        description:
+          type: string
+          maxLength: 100
+        enabled_events:
+          minItems: 1
+          maxItems: 64
+          type: array
+          items:
+            type: string
+            enum:
+              - invoice.created
+              - invoice.updated
+              - invoice.deleted
+              - invoice.finalized
+              - invoice.reopened
+              - invoice.voided
+              - invoice.queued
+              - invoice.submitting
+              - invoice.submitted
+              - invoice.delivered
+              - invoice.not_delivered
+              - invoice.rejected
+              - invoice.transmission_failed
+              - invoice.reconciling
+              - sdi_notification.received
+              - received_invoice.created
+              - numbering_series.created
+              - customer.created
+              - customer.updated
+              - customer.deleted
+              - product.created
+              - product.updated
+              - product.deleted
+        status:
+          type: string
+          enum:
+            - enabled
+            - paused
+            - disabled
+        disabled_reason:
+          anyOf:
+            - type: string
+              enum:
+                - gone
+                - failed
+                - grant_revoked
+            - type: "null"
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        updated:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        livemode:
+          type: boolean
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        secret_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+      required:
+        - object
+        - id
+        - url
+        - description
+        - enabled_events
+        - status
+        - disabled_reason
+        - created
+        - updated
+        - livemode
+        - version
+        - secret_version
+      examples:
+        - object: webhook_endpoint
+          id: we_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          url: https://hooks.example.com/invoices
+          description: ERP
+          enabled_events:
+            - invoice.delivered
+          status: enabled
+          disabled_reason: null
+          created: "2026-12-07T10:00:00.000Z"
+          updated: "2026-12-07T10:00:00.000Z"
+          livemode: false
+          version: 1
+          secret_version: 1
+    WebhookDelivery:
+      type: object
+      properties:
+        object:
+          type: string
+          const: webhook_delivery
+        id:
+          type: string
+          pattern: ^dlv_[0-9A-HJKMNP-TV-Z]{26}$
+        endpoint:
+          type: string
+          pattern: ^we_[0-9A-HJKMNP-TV-Z]{26}$
+        event:
+          type: string
+          pattern: ^evt_[0-9A-HJKMNP-TV-Z]{26}$
+        event_type:
+          type: string
+          enum:
+            - invoice.created
+            - invoice.updated
+            - invoice.deleted
+            - invoice.finalized
+            - invoice.reopened
+            - invoice.voided
+            - invoice.queued
+            - invoice.submitting
+            - invoice.submitted
+            - invoice.delivered
+            - invoice.not_delivered
+            - invoice.rejected
+            - invoice.transmission_failed
+            - invoice.reconciling
+            - sdi_notification.received
+            - received_invoice.created
+            - numbering_series.created
+            - customer.created
+            - customer.updated
+            - customer.deleted
+            - product.created
+            - product.updated
+            - product.deleted
+            - webhook_endpoint.test
+        state:
+          type: string
+          enum:
+            - pending
+            - sending
+            - delivered
+            - failed
+            - cancelled
+        attempt:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        next_attempt_at:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            - type: "null"
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        replay_of:
+          anyOf:
+            - type: string
+              pattern: ^dlv_[0-9A-HJKMNP-TV-Z]{26}$
+            - type: "null"
+        attempts:
+          type: array
+          items:
+            type: object
+            properties:
+              number:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+              attempted_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              secret_version:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+              status_code:
+                anyOf:
+                  - type: integer
+                    minimum: 100
+                    maximum: 599
+                  - type: "null"
+              result:
+                type: string
+                enum:
+                  - ok
+                  - http_error
+                  - network
+                  - timeout
+                  - unsafe_url
+                  - interrupted
+                  - unavailable
+            required:
+              - number
+              - attempted_at
+              - secret_version
+              - status_code
+              - result
+      required:
+        - object
+        - id
+        - endpoint
+        - event
+        - event_type
+        - state
+        - attempt
+        - next_attempt_at
+        - created
+        - replay_of
+        - attempts
+      examples:
+        - object: webhook_delivery
+          id: dlv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          event: evt_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          endpoint: we_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          event_type: invoice.delivered
+          state: pending
+          attempt: 0
+          next_attempt_at: "2026-12-07T10:00:00.000Z"
+          created: "2026-12-07T10:00:00.000Z"
+          replay_of: null
+          attempts: []
+    WebhookSigningKey:
+      type: object
+      properties:
+        object:
+          type: string
+          const: webhook_endpoint
+        id:
+          type: string
+          pattern: ^we_[0-9A-HJKMNP-TV-Z]{26}$
+        url:
+          type: string
+          maxLength: 512
+        description:
+          type: string
+          maxLength: 100
+        enabled_events:
+          minItems: 1
+          maxItems: 64
+          type: array
+          items:
+            type: string
+            enum:
+              - invoice.created
+              - invoice.updated
+              - invoice.deleted
+              - invoice.finalized
+              - invoice.reopened
+              - invoice.voided
+              - invoice.queued
+              - invoice.submitting
+              - invoice.submitted
+              - invoice.delivered
+              - invoice.not_delivered
+              - invoice.rejected
+              - invoice.transmission_failed
+              - invoice.reconciling
+              - sdi_notification.received
+              - received_invoice.created
+              - numbering_series.created
+              - customer.created
+              - customer.updated
+              - customer.deleted
+              - product.created
+              - product.updated
+              - product.deleted
+        status:
+          type: string
+          enum:
+            - enabled
+            - paused
+            - disabled
+        disabled_reason:
+          anyOf:
+            - type: string
+              enum:
+                - gone
+                - failed
+                - grant_revoked
+            - type: "null"
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        updated:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        livemode:
+          type: boolean
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        secret_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        secret:
+          type: string
+          description: Shown only in this response. Verify Standard Webhooks v1 over the original request bytes.
+        previous_secret_expires_at:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            - type: "null"
+      required:
+        - object
+        - id
+        - url
+        - description
+        - enabled_events
+        - status
+        - disabled_reason
+        - created
+        - updated
+        - livemode
+        - version
+        - secret_version
+        - secret
+        - previous_secret_expires_at
+      examples:
+        - object: webhook_endpoint
+          id: we_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          url: https://hooks.example.com/invoices
+          description: ERP
+          enabled_events:
+            - invoice.delivered
+          status: enabled
+          disabled_reason: null
+          created: "2026-12-07T10:00:00.000Z"
+          updated: "2026-12-07T10:00:00.000Z"
+          livemode: false
+          version: 1
+          secret_version: 1
+          secret: whsec_REDACTED
+          previous_secret_expires_at: null
+    EventList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Event"
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - data
+        - has_more
+        - next_cursor
+      examples:
+        - object: list
+          data: []
+          has_more: false
+          next_cursor: null
+    WebhookEndpointList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/WebhookEndpoint"
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - data
+        - has_more
+        - next_cursor
+      examples:
+        - object: list
+          data: []
+          has_more: false
+          next_cursor: null
+    WebhookDeliveryList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/WebhookDelivery"
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - data
+        - has_more
+        - next_cursor
+      examples:
+        - object: list
+          data: []
           has_more: false
           next_cursor: null
     NumberingSeries:
@@ -6845,7 +7372,10 @@ components:
               - invoices:issue
               - invoices:send
               - received_invoices:read
+              - events:read
               - company:write
+              - webhooks:write
+              - webhooks:replay
               - companies:read
               - companies:write
               - members:read
@@ -6871,7 +7401,10 @@ components:
               - invoices:issue
               - invoices:send
               - received_invoices:read
+              - events:read
               - company:write
+              - webhooks:write
+              - webhooks:replay
         grantable_modes:
           maxItems: 2
           type: array
@@ -7132,6 +7665,7 @@ components:
               - invoices:issue
               - invoices:send
               - received_invoices:read
+              - events:read
         email:
           type: string
           format: email
@@ -7201,6 +7735,7 @@ components:
               - invoices:issue
               - invoices:send
               - received_invoices:read
+              - events:read
         created:
           type: string
           format: date-time
@@ -7396,6 +7931,7 @@ components:
                             - invoices:issue
                             - invoices:send
                             - received_invoices:read
+                            - events:read
                     required:
                       - company
                       - id
@@ -9125,6 +9661,100 @@ components:
       description: A JSON Merge Patch (RFC 7396) of the product; `null` removes an optional member. The read-only members (`object`, `id`, `livemode`, `created`, `updated`) are ignored.
       examples:
         - unit_price: "65.00"
+    WebhookEndpointCreateRequest:
+      type: object
+      properties:
+        url:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: Public HTTPS URL on port 443. Use a DNS name and a path without credentials, query or fragment.
+        description:
+          default: ""
+          type: string
+          maxLength: 100
+        enabled_events:
+          minItems: 1
+          maxItems: 64
+          type: array
+          items:
+            type: string
+            enum:
+              - invoice.created
+              - invoice.updated
+              - invoice.deleted
+              - invoice.finalized
+              - invoice.reopened
+              - invoice.voided
+              - invoice.queued
+              - invoice.submitting
+              - invoice.submitted
+              - invoice.delivered
+              - invoice.not_delivered
+              - invoice.rejected
+              - invoice.transmission_failed
+              - invoice.reconciling
+              - sdi_notification.received
+              - received_invoice.created
+              - numbering_series.created
+              - customer.created
+              - customer.updated
+              - customer.deleted
+              - product.created
+              - product.updated
+              - product.deleted
+      required:
+        - url
+        - enabled_events
+      additionalProperties: false
+      examples:
+        - url: https://hooks.example.com/invoices
+          enabled_events:
+            - invoice.delivered
+    WebhookEndpointPatchRequest:
+      type: object
+      properties:
+        description:
+          type: string
+          maxLength: 100
+        enabled_events:
+          minItems: 1
+          maxItems: 64
+          type: array
+          items:
+            type: string
+            enum:
+              - invoice.created
+              - invoice.updated
+              - invoice.deleted
+              - invoice.finalized
+              - invoice.reopened
+              - invoice.voided
+              - invoice.queued
+              - invoice.submitting
+              - invoice.submitted
+              - invoice.delivered
+              - invoice.not_delivered
+              - invoice.rejected
+              - invoice.transmission_failed
+              - invoice.reconciling
+              - sdi_notification.received
+              - received_invoice.created
+              - numbering_series.created
+              - customer.created
+              - customer.updated
+              - customer.deleted
+              - product.created
+              - product.updated
+              - product.deleted
+        status:
+          type: string
+          enum:
+            - enabled
+            - paused
+      additionalProperties: false
+      examples:
+        - status: paused
     CreateNumberingSeriesRequest:
       type: object
       properties:
@@ -12894,7 +13524,10 @@ components:
               - invoices:issue
               - invoices:send
               - received_invoices:read
+              - events:read
               - company:write
+              - webhooks:write
+              - webhooks:replay
               - companies:read
               - companies:write
               - members:read
@@ -12933,7 +13566,10 @@ components:
               - invoices:issue
               - invoices:send
               - received_invoices:read
+              - events:read
               - company:write
+              - webhooks:write
+              - webhooks:replay
         grantable_modes:
           description: Only for management keys allowed to create or rotate keys. Default test only.
           maxItems: 2
@@ -13008,6 +13644,7 @@ components:
               - invoices:issue
               - invoices:send
               - received_invoices:read
+              - events:read
         send_email:
           description: Request an email notification in addition to the in-app invitation. Default false.
           type: boolean
@@ -13056,6 +13693,7 @@ components:
               - invoices:issue
               - invoices:send
               - received_invoices:read
+              - events:read
       required:
         - role
       additionalProperties: false
@@ -15749,6 +16387,888 @@ paths:
               $ref: "#/components/headers/OpenFattureVersion"
             Content-Language:
               $ref: "#/components/headers/ContentLanguage"
+  /v1/events:
+    get:
+      operationId: listEvents
+      summary: List events
+      tags:
+        - Events
+      description: Thin resource changes for 30 days, oldest first. Requires read access to each resource. Resume with after or follow next_cursor with unchanged filters. Use since for overlapping windows and deduplicate by event ID.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            enum:
+              - invoice.created
+              - invoice.updated
+              - invoice.deleted
+              - invoice.finalized
+              - invoice.reopened
+              - invoice.voided
+              - invoice.queued
+              - invoice.submitting
+              - invoice.submitted
+              - invoice.delivered
+              - invoice.not_delivered
+              - invoice.rejected
+              - invoice.transmission_failed
+              - invoice.reconciling
+              - sdi_notification.received
+              - received_invoice.created
+              - numbering_series.created
+              - customer.created
+              - customer.updated
+              - customer.deleted
+              - product.created
+              - product.updated
+              - product.deleted
+          in: query
+          name: type
+          required: false
+        - schema:
+            type: string
+            pattern: ^evt_[0-9A-HJKMNP-TV-Z]{26}$
+          in: query
+          name: after
+          required: false
+        - schema:
+            type: string
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          in: query
+          name: since
+          required: false
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca gli eventi
+      x-openfatture-scopes:
+        - events:read
+      x-openfatture-default-sort: created asc
+      responses:
+        "200":
+          description: Public events for the permitted resources.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/events/{id}:
+    get:
+      operationId: retrieveEvent
+      summary: Retrieve an event
+      tags:
+        - Events
+      description: The stable event ID and a resource reference. Read the resource for the current state.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^evt_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Leggi un evento
+      x-openfatture-scopes:
+        - events:read
+      responses:
+        "200":
+          description: A thin event.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Event"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/webhook_endpoints:
+    get:
+      operationId: listWebhookEndpoints
+      summary: List webhook endpoints
+      tags:
+        - Events
+      description: The endpoints whose event types you may read. Either management or replay rights are required. No signing material is returned.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca gli endpoint webhook
+      x-openfatture-scopes:
+        - webhooks:write
+        - webhooks:replay
+      x-openfatture-default-sort: created asc
+      responses:
+        "200":
+          description: Configured endpoints.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookEndpointList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    post:
+      operationId: createWebhookEndpoint
+      summary: Create a webhook endpoint
+      tags:
+        - Events
+      description: Up to 16 per company and mode. Requires read access to every requested topic. Store the returned signing key immediately. The destination is immutable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookEndpointCreateRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Crea un endpoint webhook
+      x-openfatture-scopes:
+        - webhooks:write
+      responses:
+        "201":
+          description: The endpoint with its signing key, shown once.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookSigningKey"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Location:
+              $ref: "#/components/headers/Location"
+            ETag:
+              $ref: "#/components/headers/ETag"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/webhook_endpoints/{id}:
+    get:
+      operationId: retrieveWebhookEndpoint
+      summary: Retrieve a webhook endpoint
+      tags:
+        - Events
+      description: Read the configuration and signing key version. The signing key is never returned on a read.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^we_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Leggi un endpoint webhook
+      x-openfatture-scopes:
+        - webhooks:write
+        - webhooks:replay
+      responses:
+        "200":
+          description: Endpoint configuration.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookEndpoint"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            ETag:
+              $ref: "#/components/headers/ETag"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    patch:
+      operationId: updateWebhookEndpoint
+      summary: Update or pause an endpoint
+      tags:
+        - Events
+      description: Change subscriptions or pause new and pending deliveries. Re-enable explicitly to reauthorize this endpoint as the caller. Use replay to recover skipped events.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookEndpointPatchRequest"
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/WebhookEndpointPatchRequest"
+      parameters:
+        - schema:
+            type: string
+            pattern: ^we_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Modifica o sospendi un endpoint
+      x-openfatture-scopes:
+        - webhooks:write
+      responses:
+        "200":
+          description: Updated configuration.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookEndpoint"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            ETag:
+              $ref: "#/components/headers/ETag"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    delete:
+      operationId: deleteWebhookEndpoint
+      summary: Remove an endpoint
+      tags:
+        - Events
+      description: Erase the signing keys and remove the destination. A request already in flight can finish. History remains available for its retention period.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^we_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elimina un endpoint
+      x-openfatture-scopes:
+        - webhooks:write
+      responses:
+        "200":
+          description: Removed endpoint.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object:
+                    type: string
+                    enum:
+                      - webhook_endpoint
+                  id:
+                    type: string
+                    pattern: ^we_[0-9A-HJKMNP-TV-Z]{26}$
+                  deleted:
+                    type: boolean
+                    enum:
+                      - true
+                required:
+                  - object
+                  - id
+                  - deleted
+                examples:
+                  - object: webhook_endpoint
+                    id: we_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+                    deleted: true
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/webhook_endpoints/{id}/roll_secret:
+    post:
+      operationId: rollWebhookSecret
+      summary: Rotate the signing key
+      tags:
+        - Events
+      description: Reveal a new signing key once. An optional overlap of up to one day signs with both the current and previous keys. Further rotations retire the oldest key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                overlap_seconds:
+                  default: 0
+                  type: integer
+                  minimum: 0
+                  maximum: 86400
+              additionalProperties: false
+      parameters:
+        - schema:
+            type: string
+            pattern: ^we_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Ruota la chiave di firma
+      x-openfatture-scopes:
+        - webhooks:write
+      responses:
+        "200":
+          description: New signing key and overlap deadline.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookSigningKey"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/webhook_endpoints/{id}/test:
+    post:
+      operationId: testWebhookEndpoint
+      summary: Send a test event
+      tags:
+        - Events
+      description: Queue one signed webhook_endpoint.test for this enabled endpoint. This contacts the registered destination in either mode and has no fiscal effect.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^we_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Invia un evento di prova
+      x-openfatture-scopes:
+        - webhooks:write
+      responses:
+        "202":
+          description: Accepted test event.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  object:
+                    type: string
+                    enum:
+                      - webhook_test
+                  event:
+                    type: string
+                    pattern: ^evt_[0-9A-HJKMNP-TV-Z]{26}$
+                  endpoint:
+                    type: string
+                    pattern: ^we_[0-9A-HJKMNP-TV-Z]{26}$
+                required:
+                  - object
+                  - event
+                  - endpoint
+                examples:
+                  - object: webhook_test
+                    event: evt_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+                    endpoint: we_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/webhook_deliveries:
+    get:
+      operationId: listWebhookDeliveries
+      summary: List deliveries
+      tags:
+        - Events
+      description: Newest first. Filter by endpoint, event or type. Each attempt records a time, outcome, status code and signing key version. Response bodies are discarded.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            pattern: ^we_[0-9A-HJKMNP-TV-Z]{26}$
+          in: query
+          name: endpoint
+          required: false
+        - schema:
+            type: string
+            pattern: ^evt_[0-9A-HJKMNP-TV-Z]{26}$
+          in: query
+          name: event
+          required: false
+        - schema:
+            type: string
+            enum:
+              - invoice.created
+              - invoice.updated
+              - invoice.deleted
+              - invoice.finalized
+              - invoice.reopened
+              - invoice.voided
+              - invoice.queued
+              - invoice.submitting
+              - invoice.submitted
+              - invoice.delivered
+              - invoice.not_delivered
+              - invoice.rejected
+              - invoice.transmission_failed
+              - invoice.reconciling
+              - sdi_notification.received
+              - received_invoice.created
+              - numbering_series.created
+              - customer.created
+              - customer.updated
+              - customer.deleted
+              - product.created
+              - product.updated
+              - product.deleted
+              - webhook_endpoint.test
+          in: query
+          name: type
+          required: false
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca le consegne webhook
+      x-openfatture-scopes:
+        - webhooks:write
+        - webhooks:replay
+      x-openfatture-default-sort: created desc
+      responses:
+        "200":
+          description: Delivery log.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookDeliveryList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/webhook_deliveries/{id}:
+    get:
+      operationId: retrieveWebhookDelivery
+      summary: Retrieve a delivery
+      tags:
+        - Events
+      description: Inspect attempts without reading receiver response bodies, destination credentials or invoice data.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^dlv_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Leggi una consegna webhook
+      x-openfatture-scopes:
+        - webhooks:write
+        - webhooks:replay
+      responses:
+        "200":
+          description: Delivery and attempts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookDelivery"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/webhook_deliveries/{id}/replay:
+    post:
+      operationId: replayWebhookDelivery
+      summary: Replay a delivery
+      tags:
+        - Events
+      description: Create an independent delivery for the original event and endpoint, signed with the current key. Does not resubmit the invoice.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^dlv_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Ripeti una consegna webhook
+      x-openfatture-scopes:
+        - webhooks:replay
+      responses:
+        "202":
+          description: New delivery. The event ID is unchanged.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookDelivery"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/events/{id}/redeliver:
+    post:
+      operationId: redeliverEvent
+      summary: Deliver a retained event
+      tags:
+        - Events
+      description: Recover missed events after resuming an endpoint. Requires an enabled subscription covering this event, plus resource read access.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                endpoint:
+                  type: string
+                  pattern: ^we_[0-9A-HJKMNP-TV-Z]{26}$
+              required:
+                - endpoint
+              additionalProperties: false
+      parameters:
+        - schema:
+            type: string
+            pattern: ^evt_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Invia un evento conservato
+      x-openfatture-scopes:
+        - webhooks:replay
+      responses:
+        "202":
+          description: Independent delivery to an enabled endpoint.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookDelivery"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
   /v1/numbering_series:
     get:
       operationId: listNumberingSeries
@@ -17658,6 +19178,8 @@ tags:
     description: The credential of a request, and the signed-in user's accounts and companies.
   - name: API keys
     description: Issue, inspect, rotate and revoke scoped credentials. Only the creation and rotation responses include a secret.
+  - name: Events
+    description: Read thin events, manage signed HTTPS notifications and replay individual deliveries.
   - name: Team
     description: Company members and verified email invitations. Access applies across the company’s modes.
   - name: Companies

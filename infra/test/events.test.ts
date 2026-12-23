@@ -81,7 +81,7 @@ test('the functions: reserved concurrency 5 and 2, 60-second timeouts, their env
   assert.equal(router.Properties.Timeout, STREAM_ROUTER.timeoutSeconds);
   assert.equal(scheduler.Properties.Timeout, SCHEDULER.timeoutSeconds);
   assert.deepEqual(Object.keys(router.Properties.Environment.Variables).sort(), ['NODE_ENV', 'OUTBOX_QUEUE_URL', 'TABLE_NAME', 'WEBHOOK_DELIVERIES_QUEUE_URL']);
-  assert.deepEqual(Object.keys(scheduler.Properties.Environment.Variables).sort(), ['FISCAL_ARCHIVE_BUCKET', 'NODE_ENV', 'TABLE_NAME', 'UNDISPATCHED_SOURCE']);
+  assert.deepEqual(Object.keys(scheduler.Properties.Environment.Variables).sort(), ['FISCAL_ARCHIVE_BUCKET', 'NODE_ENV', 'TABLE_NAME', 'UNDISPATCHED_SOURCE', 'WEBHOOK_DELIVERIES_QUEUE_URL']);
   assert.equal(scheduler.Properties.Environment.Variables.UNDISPATCHED_SOURCE, 'scan');
   assert.equal(router.Properties.TracingConfig.Mode, 'Active');
   // Lambda retries no failed asynchronous invocation of the scheduler (its default is two).
@@ -122,7 +122,7 @@ test('least privilege: both write only their partitions and delete nothing; the 
   const ledger = (value: unknown) => JSON.stringify(value) === JSON.stringify(LEDGER_ARN);
   const onLedger = (statements: any[]) => statements.filter(statement => [statement.Resource].flat().some(ledger)).map(statement => [statement.Action, statement.Condition]);
   const writesIn = (partitions: readonly string[]) => [['dynamodb:PutItem', 'dynamodb:UpdateItem'], { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': [...partitions] }, Null: { 'dynamodb:LeadingKeys': 'false' } }];
-  assert.deepEqual(onLedger(router), [writesIn(['CMP#*', 'AUDBUF#*'])]);
+  assert.deepEqual(onLedger(router), [writesIn(['CMP#*', 'AUDBUF#*']), [['dynamodb:Query'], writesIn(['CMP#*#live', 'CMP#*#test'])[1]]]);
   assert.deepEqual(onLedger(scheduler), [[[...SCHEDULER_READ_ACTIONS], undefined], writesIn(['CMP#*', 'AUDBUF#*', 'AUDARCH', 'SWEEP'])]);
   assert.deepEqual([ROUTER_WRITE_PARTITIONS, SCHEDULER_WRITE_PARTITIONS].map(list => [...list]), [['CMP#*', 'AUDBUF#*'], ['CMP#*', 'AUDBUF#*', 'AUDARCH', 'SWEEP']]);
   // Stream reads go to the router only, on the exported stream (ListStreams has no resource-level permission).
@@ -130,15 +130,19 @@ test('least privilege: both write only their partitions and delete nothing; the 
   assert.deepEqual(actionsOn(router, value => value === '*'), ['dynamodb:ListStreams', 'xray:PutTelemetryRecords', 'xray:PutTraceSegments']);
   assert.deepEqual(actionsOn(scheduler, value => value === '*'), ['xray:PutTelemetryRecords', 'xray:PutTraceSegments']);
   assert.deepEqual(actionsOn(scheduler, mentions('Stream')), []);
-  // Ledger actions on the table ARN itself, never an index: CDK's table grants would add `<table>/index/*` once the
-  // Ledger has one (PR-18), GSI2's cross-tenant work queues included (PR-26); the scheduler's GSI2 grant is PR-35's.
+  // Only the scheduler may look up keys that are due, on the one exact index.
   const tableStatements = [...router, ...scheduler].filter(statement => statement.Action.some((action: string) => action.startsWith('dynamodb:'))
     && !mentions('StreamArn')(statement.Resource) && !statement.Action.every((action: string) => action === 'dynamodb:ListStreams'));
-  assert.equal(tableStatements.length, 3, 'router writes; scheduler reads and writes');
-  for (const statement of tableStatements) assert.deepEqual(statement.Resource, LEDGER_ARN, JSON.stringify(statement));
-  assert.ok(!JSON.stringify([...router, ...scheduler]).includes('/index/'), 'no index ARN in either role');
+  assert.equal(tableStatements.length, 5);
+  assert.deepEqual(tableStatements.filter(statement => mentions('/index/')(statement.Resource)), [{
+    Effect: 'Allow', Action: ['dynamodb:Query'], Resource: { 'Fn::Join': ['', [LEDGER_ARN, '/index/gsi2']] },
+    Condition: { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': ['DUE#?'] }, Null: { 'dynamodb:LeadingKeys': 'false' } },
+  }]);
+  for (const statement of tableStatements.filter(entry => !mentions('/index/')(entry.Resource))) assert.deepEqual(statement.Resource, LEDGER_ARN);
+  assert.ok(!JSON.stringify(router).includes('/index/'));
   for (const queue of ['Outbox', 'WebhookDeliveries', 'StreamFailures']) assert.ok(actionsOn(router, mentions(queue)).includes('sqs:SendMessage'), queue);
-  assert.deepEqual(actionsOn(scheduler, mentions('sqs')), []);
+  assert.deepEqual(actionsOn(scheduler, mentions('WebhookDeliveries')), ['sqs:SendMessage']);
+  assert.deepEqual(actionsOn(scheduler, mentions('Outbox')), []);
   // S3: the scheduler only, PutObject with its retention, below audit/ of FiscalArchive.
   assert.deepEqual(router.filter(statement => statement.Action.some((action: string) => action.startsWith('s3:'))), []);
   const s3 = scheduler.filter(statement => statement.Action.some((action: string) => action.startsWith('s3:')));
@@ -236,4 +240,31 @@ test('alarms on the provider worker: failed runs (Lambda errors and batch failur
   assert.equal(alarms['openfatture-prod-provider-worker-last-line']?.Threshold, 1);
   assert.ok(alarms['openfatture-prod-provider-worker-last-line']?.AlarmActions?.length, 'notifies the topic');
   assert.ok(JSON.stringify(alarms['openfatture-prod-provider-worker-errors']?.Metrics).includes('errors + failed'));
+});
+
+test('the isolated webhook role receives one delivery, unwraps only bound webhook keys and cannot read fiscal archives or send jobs', () => {
+  const [id, fn] = byPrefix('AWS::Lambda::Function', 'WebhookDelivery');
+  const [keyId] = byPrefix('AWS::KMS::Key', 'WebhookSigningKey');
+  const [queueId] = byPrefix('AWS::SQS::Queue', 'WebhookDeliveries');
+  const mapping = ofType('AWS::Lambda::EventSourceMapping').filter(([, m]) => m.Properties.FunctionName?.Ref === id);
+  assert.equal(mapping.length, 1);
+  assert.equal(mapping[0]![1].Properties.BatchSize, 1);
+  assert.deepEqual(mapping[0]![1].Properties.FunctionResponseTypes, ['ReportBatchItemFailures']);
+  assert.deepEqual(mapping[0]![1].Properties.EventSourceArn, { 'Fn::GetAtt': [queueId, 'Arn'] });
+  assert.equal(fn.Properties.Timeout, 10);
+  assert.equal(fn.Properties.ReservedConcurrentExecutions, 10);
+  assert.deepEqual(Object.keys(fn.Properties.Environment.Variables).sort(), ['NODE_ENV', 'TABLE_NAME', 'WEBHOOK_DELIVERIES_QUEUE_URL', 'WEBHOOK_SIGNING_KEY_ARN']);
+  const worker = statementsOf('WebhookDelivery');
+  const api = statementsOf('Api');
+  assert.deepEqual(actionsOn(api, mentions(keyId)), ['kms:Encrypt']);
+  assert.deepEqual(actionsOn(worker, mentions(keyId)), ['kms:Decrypt']);
+  for (const s of [...api, ...worker].filter(stmt => mentions(keyId)(stmt.Resource))) {
+    assert.deepEqual(s.Condition, { StringEquals: { 'kms:EncryptionContext:Purpose': 'openfatture-webhook' } });
+  }
+  assert.ok(actionsOn(worker, mentions(queueId)).includes('sqs:ReceiveMessage'));
+  assert.deepEqual(actionsOn(worker, mentions('Outbox')), []);
+  for (const statement of worker) {
+    assert.ok(!statement.Action.some((name: string) => /^(s3:|ses:|sns:|lambda:|dynamodb:(Delete|Query|Scan|Batch))/.test(name)));
+    if (statement.Action.includes('dynamodb:PutItem')) assert.deepEqual(statement.Condition['ForAllValues:StringLike']['dynamodb:LeadingKeys'], ['CMP#*#live', 'CMP#*#test']);
+  }
 });

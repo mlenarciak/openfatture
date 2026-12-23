@@ -23,7 +23,7 @@ export const defaults: Settings = {
 export const delegatesKeys = (actions: readonly ManagementScope[]) => actions.includes('keys:create') || actions.includes('keys:rotate');
 export const toggle = <T>(list: T[], value: T): T[] => list.includes(value) ? list.filter(item => item !== value) : [...list, value];
 
-const allowedForAgent = (scope: string) => !['company:write', 'companies:write', 'invoices:issue', 'invoices:send'].includes(scope);
+const allowedForAgent = (scope: string) => !scope.startsWith('webhooks:') && !['company:write', 'companies:write', 'invoices:issue', 'invoices:send'].includes(scope);
 export function restrictAgent(settings: Settings): Settings {
   return {
     ...settings, agent: true,
@@ -51,7 +51,7 @@ export function prepare(settings: Settings, target: Target, now: number): Policy
   }
   if (target.sandbox && mode === 'live') return 'modeError';
   const scopes = [...permissions, ...(target.owner === 'account' ? settings.companies : [])];
-  if (!scopes.length || (agent && !scopes.every(allowedForAgent))) return 'scopeError';
+  if (!scopes.length || (target.owner === 'account' && scopes.some(scope => scope.startsWith('webhooks:'))) || (agent && !scopes.every(allowedForAgent))) return 'scopeError';
   return { ...common, scopes, mode, agent };
 }
 

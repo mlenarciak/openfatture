@@ -390,7 +390,7 @@ export async function commitTransmission(
   for (const step of steps) {
     const state = stateOf(step.attempt);
     const message = step.notification?.type === 'outbound.message' ? step.notification.message : undefined;
-    if (message) events.push({ type: 'sdi_notification.received', object: { object: 'sdi_notification', invoice: invoice.id, attempt: step.attempt.number, type: message.type, file_name: message.file_name, sdi_id: message.sdi_id, livemode: scope.mode === 'live' } });
+    if (message) events.push({ type: 'sdi_notification.received', object: { object: 'sdi_notification', invoice: invoice.id, revision: record.revision, version: record.version, attempt: step.attempt.number, type: message.type, file_name: message.file_name, sdi_id: message.sdi_id, livemode: scope.mode === 'live' } });
     events.push(...transitionEvents([previous, state]).map(type => ({ type, object })));
     previous = state;
   }

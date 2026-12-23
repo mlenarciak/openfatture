@@ -1086,13 +1086,13 @@ All sources (Aruba push, Aruba poll, sandbox, manual import, PEC) produce `Provi
   - the **worker timeout is 60 s**, asserted in an infra test; the Outbox visibility timeout is 180 s, so the event-source mapping is valid;
   - a **stuck-transmission sweep** queries GSI2 `OPEN#<shard>` for invoices in `submitting` longer than 30 minutes with no live job, or in `submitted` longer than 5 days without RC/MC/NS, and alarms.
 - **Webhook delivery** (ARCH-04):
-  - state is kept per (event, endpoint) in `DLV#` items (attempt, `next_attempt_at`, last status, response excerpt ≤ 2 KB), with TTL 30 days;
+  - state is kept per (event, endpoint) in `DLV#` items (attempts, `next_attempt_at`, response code, key version and result), with a 30-day TTL capped at event expiry. The worker discards response bodies. A replay has its own delivery ID and retains the event ID. `DREF#<dlv>` indexes delivery history.
   - the first attempt goes via SQS; short retries (5 s, 5 min) use **SQS `DelaySeconds`** (≤ 900 s); longer retries are written as `next_attempt_at` and picked up by the scheduler from GSI2 `DUE#`. A pending delivery is in `DUE#` from creation, so a lost first message is sent again; the deliverer claims each attempt with a lease (amended in PR-21, see PR-41);
   - SQS message bodies are never mutated, and the queue's retention needs to cover only one wait;
   - **a per-endpoint circuit breaker** opens after 5 consecutive failures for an exponential cool-down; deliveries for an open endpoint are rescheduled without being sent;
-  - **a per-endpoint concurrency cap** of 2 uses a conditional in-flight counter;
-  - the deliverer's reserved concurrency is 10 and its timeout 10 s, so one slow endpoint cannot starve the rest;
-  - 410 disables the endpoint; 5 days of failures auto-disable it, with an email.
+  - **a per-endpoint concurrency cap** of 2 uses two expiring slots with fenced completion.
+  - the deliverer has reserved concurrency 10, a 10 s Lambda timeout and a 6 s HTTP deadline.
+  - HTTP 410 or five days of failures disable the endpoint. The developer console shows the reason. Owner email alerts remain planned.
 - **Event types (v1):**
   - `invoice.{created, updated, deleted, finalized, reopened, voided, queued, submitting, submitted, delivered, not_delivered, rejected, transmission_failed, reconciling, payment_recorded, paid, overdue, credit_noted}`;
   - `self_invoice.{created, finalized, submitted, delivered, rejected}`;
@@ -1106,7 +1106,7 @@ All sources (Aruba push, Aruba poll, sandbox, manual import, PEC) produce `Provi
   - `stamp_duty.quarter_closed`;
   - `invitation.{created, revoked, declined}`, `member.{joined, updated, removed}`;
   - `api_key.{created, rolled, revoked}`;
-  - `webhook_endpoint.disabled`;
+  - `numbering_series.created`, `webhook_endpoint.{created, updated, deleted, disabled, test}`, `webhook_delivery.replayed`. Endpoint management stays in the internal event log. Only the addressed endpoint receives a test ping.
   - `approval.{requested, decided}`.
 - Event retention: 30 days via the API (`EVT#` items with TTL). Audit records: **11 years** in FiscalArchive (replacing "permanently").
 

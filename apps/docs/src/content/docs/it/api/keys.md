@@ -163,3 +163,5 @@ La delega può includere collaboratori con permessi espliciti. I ruoli di lettor
 4. La rimozione di una persona lascia attive le chiavi aziendali. Rivedi le chiavi che poteva usare. La revoca della chiave di gestione disabilita le chiavi derivate e impedisce di accettare i suoi inviti in sospeso. Verifica a parte i membri già entrati. Gli amministratori possono consultare le [modifiche degli ultimi 30 giorni](/docs/it/api/operations/list-access-events/).
 
 Con `401` controlla scadenza, revoca e prefisso. Con `403` verifica permessi e delega. Per una risorsa di un’altra azienda puoi ricevere `404`. Dopo un `412` aggiorna i metadati. La [guida agli errori](/docs/it/api/errors/) spiega come usare gli ID delle richieste e quando riprovare.
+
+Consulta [Webhook e recupero degli eventi](/docs/it/api/webhooks/) per configurare `events:read`, `webhooks:write` e `webhooks:replay`.

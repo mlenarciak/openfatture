@@ -48,3 +48,7 @@
   .dev-fields { grid-template-columns: minmax(0,1fr); }
 }
 @media print { .dev-reveal { display: none !important; } }
+
+.hook-topics { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,264px),1fr)); gap: 8px; margin-block: 10px; }
+.hook-topics code { font-size: 12px; }
+.dev-registry code { overflow-wrap: anywhere; }

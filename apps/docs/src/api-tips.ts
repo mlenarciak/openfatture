@@ -2,6 +2,58 @@ import type { Locale } from '@openfatture/domain/codes';
 
 /** One practical constraint per endpoint. Signatures, schemas, statuses and examples come from OpenAPI. */
 const notes: Record<string, [string, string]> = {
+  listEvents: [
+    'Segui next_cursor anche dopo una pagina vuota. Usa since per rileggere una finestra di tempo e scarta gli ID già salvati.',
+    'Follow next_cursor even on an empty page. Overlap time windows with since and deduplicate by event ID.',
+  ],
+  retrieveEvent: [
+    'Usa data.id per leggere la risorsa aggiornata. L’evento resta disponibile per 30 giorni.',
+    'Use data.id to fetch the current resource. An event stays available for 30 days.',
+  ],
+  listWebhookEndpoints: [
+    'Se perdi la risposta alla creazione, trova l’URL e ruota la chiave di firma.',
+    'If you lose the creation response, find the URL and rotate its signing key.',
+  ],
+  retrieveWebhookEndpoint: [
+    'Conserva l’ETag per modificare l’endpoint. secret_version distingue le rotazioni.',
+    'Keep the ETag for updates. Use secret_version to distinguish rotations.',
+  ],
+  createWebhookEndpoint: [
+    'Salva subito secret. Scegli un URL pubblico HTTPS che controlli anche per gli eventi di prova.',
+    'Save secret immediately. Use a public HTTPS URL you control even for test events.',
+  ],
+  updateWebhookEndpoint: [
+    'Riattivando l’endpoint autorizzi le consegne future con i tuoi permessi. Recupera gli eventi precedenti separatamente.',
+    'Re-enabling authorizes future deliveries with your permissions. Recover earlier events separately.',
+  ],
+  deleteWebhookEndpoint: [
+    'Le richieste già in corso possono concludersi. Consulta la cronologia con il vecchio ID.',
+    'Requests already in flight can finish. Query history using the old endpoint ID.',
+  ],
+  rollWebhookSecret: [
+    'Usa overlap_seconds=0 se la chiave è compromessa. Per una rotazione pianificata puoi scegliere fino a 86400 secondi.',
+    'Use overlap_seconds=0 after exposure. Planned rotations can overlap for up to 86400 seconds.',
+  ],
+  testWebhookEndpoint: [
+    'Il test contatta l’URL registrato e non invia fatture. Controlla l’esito nel registro delle consegne.',
+    'The test contacts the destination without submitting an invoice. Inspect the result in the delivery log.',
+  ],
+  listWebhookDeliveries: [
+    'Filtra per endpoint o evento e leggi next_attempt_at prima di ripetere una consegna.',
+    'Filter by endpoint or event and inspect next_attempt_at before replaying.',
+  ],
+  retrieveWebhookDelivery: [
+    'Confronta i tentativi e la versione della chiave. Il corpo della risposta del servizio viene scartato.',
+    'Compare attempts and signing key versions. The receiver’s response body is discarded.',
+  ],
+  replayWebhookDelivery: [
+    'La nuova consegna mantiene lo stesso ID evento. Lo SdI non viene contattato.',
+    'The new delivery keeps the same event ID. This never contacts SdI.',
+  ],
+  redeliverEvent: [
+    'Per un evento perso durante una pausa indica un endpoint attivo che riceve quel tipo di evento.',
+    'To recover an event missed during a pause, select an enabled endpoint subscribed to its type.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

@@ -3,10 +3,10 @@
  */
 export const EMPLOYEE_SCOPES = [
   'company:read', 'customers:read', 'customers:write', 'products:read', 'products:write',
-  'invoices:read', 'invoices:write', 'invoices:issue', 'invoices:send', 'received_invoices:read',
+  'invoices:read', 'invoices:write', 'invoices:issue', 'invoices:send', 'received_invoices:read', 'events:read',
 ] as const;
 export type EmployeeScope = typeof EMPLOYEE_SCOPES[number];
-export const OPERATION_SCOPES = [...EMPLOYEE_SCOPES, 'company:write'] as const;
+export const OPERATION_SCOPES = [...EMPLOYEE_SCOPES, 'company:write', 'webhooks:write', 'webhooks:replay'] as const;
 export type OperationScope = typeof OPERATION_SCOPES[number];
 export const ACCOUNT_SCOPES = ['companies:read', 'companies:write'] as const;
 export const MANAGEMENT_SCOPES = ['members:read', 'members:invite', 'members:write', 'keys:read', 'keys:create', 'keys:rotate', 'keys:revoke'] as const;
@@ -34,3 +34,12 @@ export function grants(scopes: readonly string[], capability: OperationScope): b
 export const mayDelegate = (ceiling: readonly OperationScope[], requested: readonly string[]) => requested.length > 0 &&
   requested.every(scope => OPERATION_SCOPES.some(operation => operation === scope && grants(ceiling, operation)));
 export const needsCeiling = (scopes: readonly string[]) => ['members:invite', 'members:write', 'keys:create', 'keys:rotate'].some(scope => scopes.includes(scope));
+
+/** Only the implemented, public event names. The internal audit, verification and team trees stay private. */
+export const WEBHOOK_TOPICS = [
+  'invoice.created', 'invoice.updated', 'invoice.deleted', 'invoice.finalized', 'invoice.reopened', 'invoice.voided',
+  'invoice.queued', 'invoice.submitting', 'invoice.submitted', 'invoice.delivered', 'invoice.not_delivered',
+  'invoice.rejected', 'invoice.transmission_failed', 'invoice.reconciling', 'sdi_notification.received',
+  'received_invoice.created', 'numbering_series.created',
+  'customer.created', 'customer.updated', 'customer.deleted', 'product.created', 'product.updated', 'product.deleted',
+] as const;

@@ -220,7 +220,7 @@ function PersonalArea({ me, owner, path, subject }: { me: Me; owner: Membership;
           {screen === '/' ? <Dashboard me={me} company={owner} />
             : screen === '/studio' && flag('multiTenant') ? <Studio me={me} live />
             : screen === '/team' ? <><Inbox /><Team me={me} company={owner} /></>
-            : screen === '/sviluppatori' ? <><p className="field-warning">{t('developers.warning')}</p><Developers me={me} company={owner} /></>
+            : screen === '/sviluppatori' ? <><p className="field-warning">{t('developers.warning')}</p><Developers me={me} company={owner} live /></>
               : allowed ? <InvoiceRoutes company={owner.id} path={screen} /> : <Denied />}
         </Suspense>
       </Rights.Provider>

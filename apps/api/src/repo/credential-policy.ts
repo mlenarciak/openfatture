@@ -50,6 +50,7 @@ export function validPolicy(policy: KeyPolicy, account: boolean): boolean {
   }
   return mode !== null && !ceiling.length && !modes.length
     && scopes.every(scope => OPERATION_SCOPES.some(value => scope === value) || (account && ACCOUNT_SCOPES.some(value => scope === value)))
+    && (!(account || agent) || !scopes.some(scope => scope.startsWith('webhooks:')))
     && (!agent || !scopes.some(scope => ['company:write', 'companies:write', 'invoices:issue', 'invoices:send'].includes(scope)));
 }
 

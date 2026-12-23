@@ -345,7 +345,7 @@ export class ApplicationStack extends Stack {
     const checks = apiV1.certificate ? { ...expiryChecks, certificates: [...expiryChecks.certificates, { arn: apiV1.certificate.certificateArn, label: `api.${customDomain!.domainName} (API Gateway, ${this.region})` }] } : expiryChecks;
     const ops = opsMonitor(this, { stage, data, topic: alarms, subscriptionExpected: Boolean(props.alarmEmail), checks, budgetUsd: props.monthlyBudgetUsd ?? DEFAULT_MONTHLY_BUDGET_USD, code: props.opsCode });
     // The stream router, the scheduler and their queues and alarms (PR-21, ADR-0028).
-    const events = eventsCore(this, { stage, data, topic: alarms, code: props.eventsCode });
+    const events = eventsCore(this, { stage, data, api: apiFunction, topic: alarms, code: props.eventsCode });
     if (props.sdiIngress) {
       if (stage !== 'prod' || !props.identity || props.multiTenant === false) throw new Error('Production SdI requires hosted multi-tenant identity');
       productionSdiWorkers(this, { api: apiFunction, worker: events.providerWorker, data, topic: alarms,

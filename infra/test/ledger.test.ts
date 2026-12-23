@@ -182,7 +182,7 @@ test('the API reads the generated cursor secret; its Ledger grant is the table a
     { Action: 'dynamodb:Query', Effect: 'Allow', Resource: { 'Fn::Join': ['', [TABLE_ARN, '/index/gsi1']] } },
   ]);
   assert.deepEqual(API_INDEXES, ['gsi1'], 'never GSI2: its work queues span every tenant');
-  assert.ok(!JSON.stringify(statements).includes('/index/gsi2'), 'no App role reads the work queues yet: the scheduler takes them with PR-35');
+  assert.ok(!JSON.stringify(apiStatements).includes('/index/gsi2'), 'only the scheduler reads delivery keys due on gsi2');
   assert.ok(!JSON.stringify(statements).includes('index/*'), 'no role in the App stack holds every index');
   assert.ok(!JSON.stringify(apiStatements).includes('dynamodb:Scan'), 'the API never scans (only the scheduler, until GSI2: infra/test/events.test.ts)');
   assert.ok(!JSON.stringify(apiStatements).includes('StreamArn'), 'the API does not read the stream (the PR-21 router does)');
@@ -230,7 +230,7 @@ test('the grant filter exempts ListStreams alone, never with another DynamoDB ac
   assert.equal(dynamoGrant({ Effect: 'Deny', Action: 'dynamodb:*', Resource: '*' }), false);
 });
 
-test('in every stack, whatever carries the policy, no DynamoDB grant holds an index but the API\'s gsi1, and none is a wildcard', () => {
+test('in every stack, whatever carries the policy, only the API and scheduler can query their named indexes and none is a wildcard', () => {
   const documents: Array<[string, any]> = [];
   for (const [stack, template] of Object.entries(templates) as Array<[string, CfnTemplate]>) {
     for (const [id, resource] of Object.entries(template.Resources ?? {})) {
@@ -241,6 +241,9 @@ test('in every stack, whatever carries the policy, no DynamoDB grant holds an in
   assert.ok(documents.length > 0);
   const dynamo = documents.flatMap(([owner, document]) => [document.Statement].flat().filter(dynamoGrant)
     .flatMap((statement: any) => [statement.Resource ?? '*'].flat().map((resource: unknown) => [owner, JSON.stringify(resource)])));
-  assert.deepEqual(dynamo.filter(([, resource]) => resource.includes('/index/')), [[`${APP}/${API_POLICY}`, JSON.stringify({ 'Fn::Join': ['', [TABLE_ARN, '/index/gsi1']] })]]);
+  assert.deepEqual(dynamo.filter(([, resource]) => resource.includes('/index/')), [
+    [`${APP}/${API_POLICY}`, JSON.stringify({ 'Fn::Join': ['', [TABLE_ARN, '/index/gsi1']] })],
+    [`${APP}/SchedulerServiceRoleDefaultPolicyFA0D8235`, JSON.stringify({ 'Fn::Join': ['', [TABLE_ARN, '/index/gsi2']] })],
+  ]);
   assert.deepEqual(dynamo.filter(([, resource]) => resource.includes('*')), [], 'no `*`, `index/*` or wildcard ARN');
 });
