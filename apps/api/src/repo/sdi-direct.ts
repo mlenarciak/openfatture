@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { ConditionFailedError, when, type KeyValueStore, type Key } from '@openfatture/storage';
-import { idempotencyKey, type ArtifactRef } from '@openfatture/providers';
+import { idempotencyKey, type ArtifactRef } from '@openfatture/providers/contract';
 import { Repository } from './index.js';
 import { gsi1, keys } from './keys.js';
 import { invoiceRecordSchema, INVOICE_ID } from './invoices.js';
