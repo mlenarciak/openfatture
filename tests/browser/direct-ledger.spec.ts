@@ -19,7 +19,7 @@ async function downloadPdf(page: Page, label: RegExp, name: RegExp) {
 async function connect(page: Page, api: string) {
   const writes: { method: string; path: string; mode: string }[] = [];
   await hostedOwner(page);
-  await page.route(/\/v1\/(?:company|me|invoices|customers|products|transmission_exceptions|invoice_submissions|invoice_imports|exports)(?:[/?]|$)/, async route => {
+  await page.route(/\/v1\/(?:company|me|invoices|customers|products|open_items|transmission_exceptions|invoice_submissions|invoice_imports|exports)(?:[/?]|$)/, async route => {
     const current = route.request();
     const { pathname, search } = new URL(current.url());
     if (pathname === '/v1/me/consents') return route.fallback();
@@ -138,7 +138,7 @@ test('production navigation, profile edits, catalogue and studio use the live le
     const writes = await connect(page, api);
     const modes: (string | undefined)[] = [];
     page.on('request', request => {
-      if (/^\/v1\/(company|products|invoices|customers)(\/|$)/.test(new URL(request.url()).pathname)) {
+      if (/^\/v1\/(company|products|invoices|customers|open_items)(\/|$)/.test(new URL(request.url()).pathname)) {
         modes.push(request.headers()['openfatture-mode']);
       }
     });
@@ -146,7 +146,7 @@ test('production navigation, profile edits, catalogue and studio use the live le
     await page.goto('/');
     const nav = page.locator('.direct-nav');
     await expect(nav.getByRole('link')).toHaveText([
-      'Inizio', 'Fatture', 'Fatture ricevute', 'Clienti', 'Catalogo', 'Profilo', 'Persone', 'Sviluppatori', 'Studio',
+      'Inizio', 'Fatture', 'Fatture ricevute', 'Scadenziario', 'Clienti', 'Catalogo', 'Profilo', 'Persone', 'Sviluppatori', 'Studio',
     ]);
     await expect(page.locator('.year-summary')).toContainText('Riepilogo');
     await fits(page);
@@ -155,6 +155,9 @@ test('production navigation, profile edits, catalogue and studio use the live le
       await expect(nav.locator('a[aria-current=page]')).toHaveText(name);
       await expect(page.locator('.test-banner')).toHaveCount(0);
     };
+    await open('Scadenziario');
+    await expect(page.locator('.cash .next-step')).toHaveText('Nessun documento corrispondente in questa pagina.');
+    await fits(page);
     await open('Profilo');
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Profilo fiscale', exact: true })).toBeVisible();
@@ -224,8 +227,11 @@ test('live follow-up takes responsibility without changing any invoice or transm
     await expect(panel.getByRole('button', { name: 'Prendi in carico' })).toHaveCount(0);
     expect(writes).toEqual([{ method: 'POST', mode: 'live', path: expect.stringMatching(/^\/v1\/transmission_exceptions\/tex_.*\/acknowledge$/) }]);
     expect(await (await request.get(invoice, { headers })).json()).toEqual(before);
+    const attempts = page.waitForResponse(res => res.url().endsWith('/invoices/' + id + '/transmissions'));
     await panel.getByRole('link').click();
     await expect(page).toHaveURL(new RegExp('/reale/fatture/' + id));
+    expect((await attempts).status()).toBe(200);
+    await page.unrouteAll({ behavior: 'wait' });
   }, '--active', '--age-queue');
 });
 
