@@ -7,7 +7,7 @@
 import { ActivityPanel } from './activity-panel';
 import { HistoricalPanel } from './historical-credit-panel';
 import { PreservationPanel } from './preservation-panel';
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, CircleDashed, CopyPlus, Download, Printer, FlaskConical, LoaderCircle, PencilLine, X } from 'lucide-react';
@@ -18,8 +18,8 @@ import { Badge } from '@/components/ui/badge';
 import { useRights } from '../access/rights';
 import { Button } from '@/components/ui/button';
 import { ApiSnippet } from './api-snippet';
-import { useBilling } from './billing';
-import { ordinary } from './direct-action';
+import { assertCurrent, useBilling } from './billing';
+import { directDocument } from './direct-action';
 import { PdfDownload } from './download';
 import { AttemptEvidence } from './received';
 import { DirectSend } from './direct-confirm';
@@ -150,36 +150,43 @@ function Adjustments({ company, source }: { company: string; source: Invoice }) 
   const { t } = i18n;
   const navigate = useNavigate();
   const cache = useQueryClient();
-  const { api, keys, live, check } = useBilling(company);
+  const { api, keys, live, session, check } = useBilling(company);
   const references = useRef<Partial<Record<Adjustment, string>>>({});
-  const pending = useRef(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
   async function create(type: Adjustment) {
-    if (pending.current || live || source.livemode) return;
-    pending.current = true;
+    if (pending.current || live !== source.livemode ||
+        (session && (!directDocument(source, session.opened.fiscal) || source.tax_regime === 'RF19'))) return;
+    const { signal } = pending.current = new AbortController();
     setBusy(true); setFailure('');
     const client_reference_id = references.current[type] ??= crypto.randomUUID();
     try {
+      if (session) await assertCurrent(session, signal);
+      signal.throwIfAborted();
       let id: string;
       try {
         const created = await unwrap(api.POST(`/v1/invoices/{id}/${type}`, {
-          params: { path: { id: source.id }, header: { ...ifMatch(source.version), 'Idempotency-Key': client_reference_id } }, body: { client_reference_id },
+          params: { path: { id: source.id }, header: { ...ifMatch(source.version), 'Idempotency-Key': client_reference_id } }, body: { client_reference_id }, signal,
         }));
+        if (signal.aborted) return;
+        if (created.type !== type || created.origin_invoice !== source.id || created.client_reference_id !== client_reference_id ||
+            (session && !directDocument(created, session.opened.fiscal))) throw new LocalizedError('direct.changed');
         cache.setQueryData(keys.invoice(company, created.id), check(created));
         id = created.id;
       } catch (error) {
         // If a committed write lost its response, a retry never creates a second adjustment.
         if (!(error instanceof V1ProblemError) || error.status !== 409) throw error;
-        const page = await unwrap(api.GET('/v1/invoices', { params: { query: { client_reference_id } } }));
-        const existing = page.data.find(item => !item.livemode && item.client_reference_id === client_reference_id && item.type === type && item.origin_invoice === source.id);
+        const page = await unwrap(api.GET('/v1/invoices', { signal, params: { query: { client_reference_id } } }));
+        const existing = page.data.find(item => item.livemode === live && item.client_reference_id === client_reference_id && item.type === type && item.origin_invoice === source.id);
         if (!existing) throw error;
         id = existing.id;
       }
       void cache.invalidateQueries({ queryKey: keys.lists(company) });
-      await navigate({ to: '/fatture/$id', params: { id } });
+      if (!signal.aborted) await navigate({ to: live ? '/reale/fatture/$id' : '/fatture/$id', params: { id }, state: { workspaceCompany: company } });
     } catch (error) {
-      setFailure(errorMessage(error, i18n)); pending.current = false; setBusy(false);
+      if (!signal.aborted) { setFailure(errorMessage(error, i18n)); pending.current = null; setBusy(false); }
     }
   }
   return <section className="next-step" aria-labelledby="adjust-title">
@@ -198,7 +205,7 @@ const DocumentBalance = lazy(async () => ({ default: (await import('./balances')
 
 export function InvoiceDetail({ company, invoice, refresh }: { company: string; invoice: Invoice; refresh?: string }) {
   const { invoices, issue, send, draft, customers, collections } = useRights();
-  const { live, keys, api, invoiceAt, check } = useBilling(company);
+  const { live, session, keys, api, invoiceAt, check } = useBilling(company);
   const [confirm, setConfirm] = useState<Invoice>();
   const i18n = useI18n();
   const { t } = i18n;
@@ -217,15 +224,22 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
     placeholderData: (previous, query) => !live && query?.queryKey[4] === invoice.id ? previous : undefined,
   });
   const [reopening, setReopening] = useState(false);
+  const reopenPending = useRef<AbortController | null>(null);
+  useEffect(() => () => reopenPending.current?.abort(), []);
   const [failure, setFailure] = useState('');
   async function reopen() {
+    if (reopenPending.current) return;
+    const { signal } = reopenPending.current = new AbortController();
     setReopening(true); setFailure('');
     try {
-      const result = await unwrap(api.POST('/v1/invoices/{id}/reopen', { params: { path: { id: invoice.id }, header: ifMatch(invoice.version) } }));
+      if (session) await assertCurrent(session, signal);
+      signal.throwIfAborted();
+      const result = await unwrap(api.POST('/v1/invoices/{id}/reopen', { signal, params: { path: { id: invoice.id }, header: ifMatch(invoice.version) } }));
+      if (signal.aborted) return;
       cache.setQueryData(keys.invoice(company, invoice.id), invoiceAt(result, invoice.id));
       void cache.invalidateQueries({ queryKey: keys.lists(company) });
     }
-    catch (error) { setFailure(errorMessage(error, i18n)); setReopening(false); }
+    catch (error) { if (!signal.aborted) { reopenPending.current = null; setFailure(errorMessage(error, i18n)); setReopening(false); } }
   }
   const title = invoice.type !== 'invoice' ? [t(docLabel(invoice.document_type)), invoice.number].filter(Boolean).join(' · ') : invoice.number ? t('invoices.number', { number: invoice.number }) : t('invoices.page.untitled');
   // In test mode the explanation starts from the simulator, then says what the answer would mean for a real invoice.
@@ -236,7 +250,7 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
   // An issuer reviewing a stored draft cannot rederive it by saving the editor. A fresh GET can
   // flag the old snapshot, but only a separate draft write can replace it.
   const stale = invoice.status === 'draft' && invoice.tax_regime !== 'RF19' && invoice.derivation_stale;
-  const fixable = issue && !alarm && (!live || (ordinary(invoice) && !invoice.exported_at && !invoice.artifacts.canonical?.downloaded_at &&
+  const fixable = issue && !alarm && (!live || (directDocument(invoice, session?.opened.fiscal) && !invoice.exported_at && !invoice.artifacts.canonical?.downloaded_at &&
     !invoice.sdi?.phase && invoice.fiscal_issuance === 'not_issued' && invoice.status !== 'transmission_failed')) &&
     (invoice.status === 'rejected' || invoice.status === 'finalized' || invoice.status === 'transmission_failed');
   return <div className="invoice-page invoice-detail">
@@ -280,7 +294,9 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
         {send && !alarm && (invoice.status === 'finalized' || invoice.status === 'transmission_failed') && (live
           ? <DirectSend company={company} invoice={invoice} />
           : <SendPanel company={company} invoice={invoice} />)}
-        {!alarm && invoice.sdi && invoice.sdi.phase !== 'reconciling' && invoices && draft && send && !invoice.livemode && invoice.type === 'invoice' && invoice.fiscal_issuance === 'issued' &&
+        {!alarm && invoice.sdi && invoice.sdi.phase !== 'reconciling' && invoices && draft && send &&
+          (!live || (session?.opened.fiscal.profile.tax_regime === 'RF01' && directDocument(invoice, session.opened.fiscal))) &&
+          invoice.type === 'invoice' && invoice.fiscal_issuance === 'issued' &&
           (invoice.status === 'delivered' || invoice.status === 'not_delivered') &&
           <Adjustments key={invoice.id} company={company} source={invoice} />}
         {fixable && <section className="next-step" aria-labelledby="fix-title">
@@ -299,7 +315,7 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
           </Button>}
         </div>
         {invoice.origin_import && <HistoricalPanel company={company} source={invoice.origin_import.id} digest={invoice.origin_import.sha256} linked />}
-        {invoice.origin_invoice && <Link to="/fatture/$id" params={{ id: invoice.origin_invoice }}>{t('srl.doc.original')} · {invoice.related_document?.number}</Link>}
+        {invoice.origin_invoice && <Link to={live ? '/reale/fatture/$id' : '/fatture/$id'} state={{ workspaceCompany: company }} params={{ id: invoice.origin_invoice }}>{t('srl.doc.original')} · {invoice.related_document?.number}</Link>}
         {hasAttempts && attempts.error && <Failure error={attempts.error} retry={() => void attempts.refetch()} />}
         {hasAttempts && (!live || !attempts.error) && attempts.data && attempts.data.data.length > 0 && <Attempts company={company} attempts={attempts.data.data} livemode={invoice.livemode} />}
         {!live && <ApiSnippet method="GET" path={`/v1/invoices/${invoice.id}`} company={company} />}

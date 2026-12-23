@@ -106,7 +106,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   // The version the form was read at (If-Match), and what it last saved: a newer version is someone else's change.
   const ordinary = corporate && !choices.operation && !note;
-  const hasRegister = corporate && !live && rights.invoices;
+  const hasRegister = corporate && rights.invoices;
   const register = useInvoiceSeries(company, draft.date, choices.series, hasRegister);
   const nextNumber = invoice?.number ?? register.selected?.next_number ?? undefined;
   const registerReady = !hasRegister || !!invoice?.number || (register.series.isSuccess && register.series.fetchStatus === 'idle' && !!nextNumber);
@@ -291,7 +291,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
         {submitted && Object.keys(errors).length > 0 && <p className="form-summary" role="alert">{t('onboarding.f.errors.summary')}</p>}
         {note ? <div className="setup-tip">
           <strong>{draft.customerName}</strong>
-          {invoice.related_document && invoice.origin_invoice && <p><Link to="/fatture/$id" params={{ id: invoice.origin_invoice }}>
+          {invoice.related_document && invoice.origin_invoice && <p><Link to={live ? '/reale/fatture/$id' : '/fatture/$id'} params={{ id: invoice.origin_invoice }} state={{ workspaceCompany: company }}>
             {t('srl.doc.original')} · {invoice.related_document.number} · {i18n.date(invoice.related_document.date, 'long')}
           </Link></p>}
           {invoice.origin_import && <>
@@ -335,7 +335,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
           </div>
           {forfettario && <p className="field-hint">{t('invoices.editor.noVatHint')}</p>}
         </section>
-        {corporate && !live && !invoice?.origin_import && <Suspense fallback={<Pending />}><DutyFields draft={draft} enabled={enabled} shown={shown} choose={choose} /></Suspense>}
+        {corporate && !invoice?.origin_import && <Suspense fallback={<Pending />}><DutyFields draft={draft} enabled={enabled} shown={shown} choose={choose} /></Suspense>}
         <section className="field-grid" aria-label={t('invoices.editor.details')}>
           <TextField type="date" name="date" label={t('invoices.editor.date')} hint={t(rejected ? 'invoices.editor.dateHeld' : held ? 'invoices.editor.dateHeldFailed' : 'invoices.editor.dateHint')} value={draft.date} readOnly={held}
             onChange={event => change(current => ({ ...current, date: event.target.value }), 'date')} error={shown('date')} />
@@ -378,7 +378,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
       </section>
     </div>
     {finalizing && (live
-      ? <DirectConfirm company={company} invoice={finalizing.invoice} action="number" expected={finalizing.preview} onClose={() => setFinalizing(undefined)} />
+      ? <DirectConfirm company={company} invoice={finalizing.invoice} action="number" expected={finalizing.preview} next={finalizing.next} onClose={() => setFinalizing(undefined)} />
       : <FinalizeDialog company={company} invoice={finalizing.invoice} expected={finalizing.preview?.totals.document_total} expectedDate={finalizing.preview?.date} expectedHash={finalizing.preview?.review_hash} expectedNumber={finalizing.next} onClose={() => setFinalizing(undefined)} />)}
   </div>;
 }

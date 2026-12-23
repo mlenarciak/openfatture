@@ -11,6 +11,7 @@ import { consumeReceipt } from '../../../apps/api/src/sdi/receipts.js';
 import { dispatch } from '../../../apps/api/src/sdi/sender.js';
 import { ProviderWorker } from '../../../apps/api/src/handlers/provider-worker.js';
 import { memoryWorkerArtifacts } from '../../../apps/api/src/provider-artifacts.js';
+import { limitedCompany } from './limited-company.js';
 import { harness, pathF } from '../../../apps/api/test/support/companies.js';
 
 const live = process.argv.includes('--active');
@@ -20,8 +21,9 @@ const artifacts = new MemoryArtifacts();
 const jobs: Key[] = [];
 const now = () => new Date();
 const h = harness(kv, { now, worker: handle, artifacts, directSdi: live, dispatchJob: key => jobs.push(key) });
-const identity = { ...pathF().profile.identity, vat_number: '12345678903', tax_code: 'RSSMRA85T10A562S' };
-const company = await h.create('owner', pathF({ profile: { identity } }));
+const srl = process.argv.includes('--srl') ? limitedCompany() : undefined;
+const identity = srl?.identity ?? { ...pathF().profile.identity, vat_number: '12345678903', tax_code: 'RSSMRA85T10A562S' };
+const company = await h.create('owner', srl ? { profile: srl } : pathF({ profile: { identity } }));
 const scope = tenantScope({ account: company.account, company: company.id, mode });
 if (live) await changeDirectBinding(h.repository, scope, {
   action: 'activate', vat: identity.vat_number, taxCode: identity.tax_code, evidenceSha256: 'a'.repeat(64),

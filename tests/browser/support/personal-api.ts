@@ -1,9 +1,10 @@
-// Real API and FatturaPA renderer, fictional RF19 company, memory ledger and artifacts.
+// Real API and FatturaPA renderer, fictional RF19 or RF01 business, memory ledger and artifacts.
 // No transport or worker consumes the in-memory job. No network service receives a document.
 import { handle } from '@openfatture/fatturapa-worker/handler';
 import { MemoryKV } from '@openfatture/storage';
 import { MemoryArtifacts } from '../../../apps/api/src/artifacts.js';
 import { changeDirectBinding, tenantScope } from '../../../apps/api/src/repo/index.js';
+import { limitedCompany } from './limited-company.js';
 import { harness, pathF } from '../../../apps/api/test/support/companies.js';
 
 let elapsed = 0;
@@ -11,8 +12,9 @@ const h = harness(new MemoryKV(), {
   now: () => new Date(Date.now() + elapsed), worker: handle, artifacts: new MemoryArtifacts(), directSdi: true, recipientCode: 'XY123AB',
   dispatchJob: () => { if (process.argv.includes('--age-queue')) elapsed = 31 * 60_000; },
 });
-const identity = { ...pathF().profile.identity, vat_number: '12345678903', tax_code: 'RSSMRA85T10A562S' };
-const company = await h.create('owner', pathF({ profile: { identity } }));
+const srl = process.argv.includes('--srl') ? limitedCompany() : undefined;
+const identity = srl?.identity ?? { ...pathF().profile.identity, vat_number: '12345678903', tax_code: 'RSSMRA85T10A562S' };
+const company = await h.create('owner', srl ? { profile: srl } : pathF({ profile: { identity } }));
 const scope = tenantScope({ account: company.account, company: company.id, mode: 'live' });
 if (process.argv.includes('--active')) await changeDirectBinding(h.repository, scope, {
   action: 'activate', vat: identity.vat_number, taxCode: identity.tax_code, evidenceSha256: 'a'.repeat(64),

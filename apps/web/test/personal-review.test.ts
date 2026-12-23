@@ -36,3 +36,34 @@ describe('instant company checks for the RF19 owner', () => {
     }
   });
 });
+
+describe('existing company mandates', () => {
+  const ordinary = createPresetProfile('srl');
+  const vat = '12345678903';
+  const record = { ...fiscal, profile: { ...ordinary, identity: { ...ordinary.identity, vat_number: vat, tax_code: vat } } } as Profile;
+  const at = '2026-12-10T10:00:00.000Z';
+  const business = { ...owner, live_status: 'active' as const };
+  const enabled: Company = { ...company, live_status: 'active', live_adapter: 'sdi-direct',
+    vat_verification: { state: 'verified', method: 'operator_kyc', verified_at: at } };
+  type Route = components['schemas']['ReceivingRoute'];
+  const mandate = { object: 'receiving_route', company: record.company, livemode: true, profile_version: 3,
+    profile_vat_number: vat, verified_at: at, activated_at: at, activation_evidence_recorded: true, state: 'ready' } as Route;
+  it('requires active binding evidence, separately from receipt registration and personal review', () => {
+    const active = personalStatus(business, enabled, record, mandate)!;
+    expect(active).toMatchObject({ stage: 'active', activated: at });
+    expect(() => referenceFor(active)).toThrow();
+    expect(personalStatus(business, enabled, record, { ...mandate, state: 'unavailable', recipient_code: null })?.stage).toBe('active');
+    expect(personalStatus(owner, company, record)?.stage).toBe('unsupported');
+    expect(personalStatus(business, enabled, record)?.stage).toBe('blocked');
+    for (const patch of [{ profile_version: 4 }, { company: 'other' }, { livemode: false }, { profile_vat_number: '01234567897' },
+      { state: 'inactive' }, { activated_at: null }, { verified_at: null }, { activation_evidence_recorded: false }] as const) {
+      expect(personalStatus(business, enabled, record, { ...mandate, ...patch })?.stage).toBe('blocked');
+    }
+    for (const patch of [{ live_adapter: 'manual' }, { vat_verification: { state: 'pending' } },
+      { vat_verification: { state: 'verified', verified_at: at, method: 'pec_challenge' } }] as const) {
+      expect(personalStatus(business, { ...enabled, ...patch }, record, mandate)?.stage).toBe('blocked');
+    }
+    expect(personalStatus(business, enabled, { ...record, profile: ordinary as Profile['profile'] }, mandate)?.stage).toBe('blocked');
+    expect(personalStatus({ ...business, role: 'admin' }, enabled, record, mandate)).toBeUndefined();
+  });
+});

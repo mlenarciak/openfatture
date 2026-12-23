@@ -1261,7 +1261,15 @@
     "studio": "Summaries include only businesses with SdI sending enabled. Select a business to open it.",
     "inactive": "SdI sending disabled",
     "filters": "Filter invoices",
-    "filtersActive": "Filters active"
+    "filtersActive": "Filters active",
+    "registers": "Fiscal numbering series",
+    "registerNote": "The company is enabled for SdI. Check the register before issuing. If switching from another system, reconcile the handover below.",
+    "registerApproval": "I checked the register for VAT number {vat} and year {year}. The next number is unused. I confirm this permanent series and that only OpenFatture will assign its numbers.",
+    "noteNumberTitle": "Assign a number to the note?",
+    "noteSendTitle": "Send the note to SdI",
+    "noteSend": "We’ll submit this adjustment to Sistema di Interscambio. You can check the result in Invoices.",
+    "noteNumberApproval": "I checked the original, series and amount. I confirm the correction and the number shown.",
+    "noteSendApproval": "I checked the original, the recipient and the amount. I authorise submission of this note to SdI."
   },
   "personalReview": {
     "entry": "Check live sending",
@@ -1550,7 +1558,7 @@
       },
       "customer": {
         "label": "Customer",
-        "hint": "Type the name (for a private person, the surname) of a saved customer, or paste a VAT number or tax code to create one.",
+        "hint": "Start typing the first letters of a saved customer’s name or surname. To create a customer, paste a VAT number or tax code.",
         "searching": "Searching…",
         "found": {
           "one": "1 customer found.",

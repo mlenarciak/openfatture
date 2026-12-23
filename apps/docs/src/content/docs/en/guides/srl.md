@@ -93,9 +93,18 @@ RF18 means “Other”. This workflow requires N4. Use NB1 only when insurance t
 2. Reconcile the register, submissions, receipts and archive. Confirm the first free number of each [annual series](/docs/en/api/invoices/). Disable manual sends on the old channel for new documents too. Continue checking prior submissions there.
 3. Rehearse in **Test**. For operational use verify the [mandate, activation and SdI receipts](/docs/en/api/sdicoop/). Register the incoming address only after verifying reception. Access to originals alone does not provide statutory preservation.
 
+## Issue as the activated company
+
+An owner of an S.r.l. or S.r.l.s. with an active, verified direct mandate can open the company in the hosted workspace. The personal RF19 upload flow cannot activate a company. The operator must first check the business and the authority to issue and receive. The app checks the company, live profile and binding evidence on entry. The supplier receipt address has a separate [registration check](/docs/en/api/sdicoop/).
+
+1. Confirm the VAT number under **SdI sending enabled**. In **Fiscal profile**, review the REA details, bank account, activities, year, dates and next number for each series. For an existing register, use the [handover review](/docs/en/api/invoices/) after the previous writer stops. Opening another series is permanent. A test register has no effect on a live register.
+2. Start a genuine draft. Select TD01 or, for an ordinary advance, TD02. Review the customer's route, VAT, stamp treatment, series and total. RF11 and RF18 are available only when enabled in the live profile. The editor cannot release a TD24 or send to a public administration.
+3. **Finalize…** shows the precise number for review. **Assign number** checks the profile, current version, document, date, total and expected number. If another user has taken it, close the dialog and check the new number. **Review and send…** is a separate decision about the frozen document. If an answer is lost, check its attempts in **Invoices** before taking any other action.
+4. To adjust a confirmed sale, open it and choose **Adjust this invoice** for a linked TD04 or TD05 draft. For an earlier sale, use [History](/docs/en/api/history/) to reconcile the original first. Confirm the reference, amounts and reason for each correction.
+
 ## Check live records after cutover
 
-In a hosted session select the company on Home, choose **Check live SdI records** and confirm the company ID. Sandbox companies have no monitor. The workspace stays in Test. A live read starts only when you request it.
+When you have access to the monitor, select the company on Home, choose **Check live SdI records** and confirm the company ID. Sandbox companies have no monitor. The workspace stays in Test. A live read starts only when you request it.
 
 - In **Outgoing invoices** enter the exact `client_reference_id` assigned by your billing system and choose **Check live status**. Use an opaque reference without personal data or secrets. Check the document number, total, status and fiscal issuance separately. If a record is missing, pending or marked for review, reconcile it with your billing system before considering another submission. Approvals remain in the originating system.
 - In **Supplier files** choose **Load received files** to list up to ten verified files at a time, newest first. Match each SdI identifier and receipt time (Rome) against your register. One file may contain several invoices. Use **Next** or **Previous** to change pages.

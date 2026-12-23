@@ -47,7 +47,7 @@ For each signed form, verify the exact configured inbox origin. POST multipart f
 
 ## From test mode to your first live invoice
 
-The owner of a personal RF19 business can use this workflow once the operator activates the direct channel for that VAT number.
+The owner can use this workflow once the operator activates the direct channel for the VAT number. It covers the personal RF19 flow. For an activated S.r.l. or S.r.l.s., follow the [company guide](/docs/en/guides/srl/) for series, advances, additional regimes and adjustments.
 
 1. If you have more than one business, choose which one to invoice from. After activation, **Home** shows the yearly summary and recent invoices. Check the business and VAT number next to **SdI sending enabled**. The app checks your access each time you sign in.
 2. Compare the year, series and next number with the last invoice issued, including invoices from any previous service. Resolve any uncertainty before numbering. Create the live customer and draft for a genuine transaction. Practice customers, numbers and invoices stay separate.
@@ -146,7 +146,7 @@ The browser checks the selected owner and business on each download. If access c
 
 ## Verify where supplier invoices go
 
-Open **Supplier invoices → Where supplier invoices arrive**. In the active personal workspace the owner can select the result and date, choose the saved proof (up to 10 MiB) and submit its digest. The file stays on the device. **Previous portal checks** shows who recorded each observation and when.
+Open **Supplier invoices → Where supplier invoices arrive**. In the active workspace the owner can select the result and date, choose the saved proof (up to 10 MiB) and submit its digest. The file stays on the device. **Previous portal checks** shows who recorded each observation and when.
 
 Check the [receiving route](/docs/en/api/operations/retrieve-receiving-route/) before switching providers. Send both the company and mode with a session, or use a scoped non-agent operational key with `company:read` and `received_invoices:read`. Treat the response as private.
 

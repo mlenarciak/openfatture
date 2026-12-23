@@ -93,9 +93,18 @@ RF18 significa “Altro”. Il flusso supportato richiede N4. Usa NB1 esclusivam
 2. Riconcilia registro, invii, notifiche e archivio. Per ogni [sezionale annuale](/docs/it/api/invoices/) conferma il primo numero libero. Disattiva anche gli invii manuali del vecchio gestore per le nuove fatture. Mantieni la consultazione delle notifiche precedenti.
 3. Prova gli invii in **Test**. Per l’operatività reale verifica la [delega, l’attivazione e le ricevute SdI](/docs/it/api/sdicoop/). Registra il recapito per gli acquisti solo dopo aver verificato la ricezione. L’accesso agli originali non sostituisce la conservazione a norma.
 
+## Emetti con l’azienda abilitata
+
+Il titolare di una S.r.l. o S.r.l.s. con delega verificata e canale diretto attivo può aprire l’azienda nell’area di lavoro. La procedura di verifica personale RF19 non abilita le società. Il gestore verifica prima l’azienda e i poteri di emissione e ricezione. All’accesso l’app controlla l’azienda, il profilo di produzione e il riscontro dell’attivazione. La [registrazione del recapito](/docs/it/api/sdicoop/) per i fornitori si verifica a parte.
+
+1. Controlla la partita IVA accanto a **Invio SdI attivo**. In **Profilo fiscale** verifica dati REA, conto, attività, anno, date e prossimo numero per ciascun sezionale. Per un registro esistente usa la [verifica del passaggio](/docs/it/api/invoices/) dopo aver fermato il sistema precedente. L’apertura di un altro sezionale è definitiva. I sezionali di prova restano separati.
+2. Crea la bozza per un’operazione effettiva. Seleziona TD01 o, per un acconto ordinario, TD02. Verifica recapito del cliente, IVA, bollo, sezionale e totale. RF11 e RF18 sono disponibili solo se attivati nel profilo di produzione. L’editor non consente di emettere una TD24 o di inviare alla pubblica amministrazione.
+3. Con **Finalizza…** controlla il numero esatto. **Assegna il numero** verifica il profilo, la versione corrente, il documento, la data, il totale e il numero atteso. Se un altro utente ha già utilizzato il numero, chiudi la finestra e controlla quello nuovo. **Controlla e invia…** richiede una decisione distinta sul documento definitivo. Se perdi la risposta, controlla prima i tentativi in **Fatture**.
+4. Per rettificare una vendita confermata aprila e scegli **Rettifica questa fattura** per preparare una TD04 o TD05 collegata. Per le vendite precedenti riconcilia prima l’originale in [Storico](/docs/it/api/history/). Conferma riferimento, importi e motivo di ogni rettifica.
+
 ## Consulta i dati reali dopo il passaggio
 
-Accedi al servizio ospitato, scegli l’azienda nella pagina iniziale, apri **Consulta SdI in produzione** e controlla l’ID azienda. La consultazione è esclusa per le sandbox. L’area di lavoro resta in Test. I dati reali vengono richiesti solo al tuo comando.
+Se hai accesso alla consultazione, scegli l’azienda nella pagina iniziale, apri **Consulta SdI in produzione** e controlla l’ID azienda. La consultazione è esclusa per le sandbox. L’area di lavoro resta in Test. I dati reali vengono richiesti solo al tuo comando.
 
 - In **Fatture attive** inserisci il `client_reference_id` esatto assegnato dal gestionale e scegli **Verifica stato in produzione**. Usa un codice privo di dati personali o credenziali. Verifica separatamente numero, totale, stato ed emissione fiscale. Se manca il documento, l’esito è in sospeso o serve una verifica, confronta i dati con il gestionale prima di valutare un altro invio. Le approvazioni restano nel sistema di origine.
 - In **File dei fornitori** scegli **Carica file ricevuti** per visualizzare fino a dieci file verificati alla volta, dai più recenti. Confronta gli identificativi SdI e gli orari di ricezione (ora di Roma) con il registro. Un file può contenere più fatture. Per cambiare pagina usa **Avanti** o **Indietro**.

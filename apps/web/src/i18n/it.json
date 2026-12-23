@@ -1261,7 +1261,15 @@
     "studio": "Il riepilogo include solo le attività con invio SdI attivo. Seleziona un’attività per aprirla.",
     "inactive": "Invio SdI non attivo",
     "filters": "Filtra fatture",
-    "filtersActive": "Filtri attivi"
+    "filtersActive": "Filtri attivi",
+    "registers": "Sezionali fiscali",
+    "registerNote": "L’azienda è abilitata all’invio tramite SdI. Verifica il sezionale prima di emettere. Se cambi gestionale, controlla il passaggio qui sotto.",
+    "registerApproval": "Ho verificato il registro per la partita IVA {vat}, anno {year}. Il prossimo numero è libero. Confermo il sezionale definitivo e che solo OpenFatture assegnerà i numeri.",
+    "noteNumberTitle": "Assegnare un numero alla nota?",
+    "noteSendTitle": "Invia la nota allo SdI",
+    "noteSend": "Invieremo la nota al Sistema di Interscambio. Troverai l’esito in Fatture.",
+    "noteNumberApproval": "Ho controllato il documento originale, il sezionale e l’importo. Confermo la rettifica e il numero indicato.",
+    "noteSendApproval": "Ho controllato il documento originale, il destinatario e l’importo. Autorizzo l’invio di questa nota allo SdI."
   },
   "personalReview": {
     "entry": "Verifica per l’invio reale",
@@ -1550,7 +1558,7 @@
       },
       "customer": {
         "label": "Cliente",
-        "hint": "Scrivi il nome o la ragione sociale (per un privato, il cognome) di un cliente salvato, oppure incolla una partita IVA o un codice fiscale per crearne uno.",
+        "hint": "Scrivi le prime lettere della ragione sociale o del cognome di un cliente salvato. Per crearne uno incolla la partita IVA o il codice fiscale.",
         "searching": "Ricerca in corso…",
         "found": {
           "one": "1 cliente trovato.",

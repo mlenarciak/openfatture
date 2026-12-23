@@ -7,7 +7,7 @@ import { lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode
 import { Link, useLocation } from '@tanstack/react-router';
 import { useQuery, type Query } from '@tanstack/react-query';
 import { DirectSession, useBilling } from './billing';
-import { ordinary } from './direct-action';
+import { directDocument } from './direct-action';
 import { FilePlus2, LoaderCircle, RefreshCw } from 'lucide-react';
 import { unwrap } from '@/api/v1-client';
 import { errorMessage, getI18n, useI18n } from '@/i18n';
@@ -101,7 +101,7 @@ function InvoiceRoute({ company, id, writable }: { company: string; id?: string;
 function InvoiceScreen({ company, id, writable }: { company: string; id?: string; writable: boolean }) {
   const rights = useRights();
   const { t } = useI18n();
-  const { api, live, keys, invoiceAt } = useBilling(company);
+  const { api, live, session, keys, invoiceAt } = useBilling(company);
   // Practice copy actions do not cross into live mode.
   const source = useLocation({ select: value => live ? undefined : value.state.copyInvoice });
   const readId = id ?? source;
@@ -150,7 +150,7 @@ function InvoiceScreen({ company, id, writable }: { company: string; id?: string
   const refresh = invoice.fetchStatus === 'paused' ? t('invoices.explain.offline') : invoice.error ? t('invoices.explain.retrying') : undefined;
   const editable = writable && (!invoice.data?.origin_invoice || rights.send) &&
     (!invoice.data?.origin_import || (rights.manages && rights.send));
-  return <div ref={root}>{id && invoice.data && (!editable || invoice.data.status !== 'draft' || (live && !ordinary(invoice.data))) ? <InvoiceDetail key={invoice.data.id + '/' + String(editing)} company={company} invoice={invoice.data} refresh={refresh} /> : <Editor key={mine} company={company} source={id ? undefined : invoice.data} invoice={id ? invoice.data : undefined} onCreated={created => { if (mine === generation.current) adopted.current = created; }} />}</div>;
+  return <div ref={root}>{id && invoice.data && (!editable || invoice.data.status !== 'draft' || (live && !directDocument(invoice.data, session?.opened.fiscal))) ? <InvoiceDetail key={invoice.data.id + '/' + String(editing)} company={company} invoice={invoice.data} refresh={refresh} /> : <Editor key={mine} company={company} source={id ? undefined : invoice.data} invoice={id ? invoice.data : undefined} onCreated={created => { if (mine === generation.current) adopted.current = created; }} />}</div>;
 }
 
 const History = lazy(() => import('./history'));
