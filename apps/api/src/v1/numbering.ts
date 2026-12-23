@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { civilDateSchema, todayInRome } from '@openfatture/domain';
 import { when } from '@openfatture/storage';
 import {
-  claimGuard, counterKey, counterSchema, entityOf, formatNumber, keys, listQuerySchema, SERIES_ID, seriesListQuery, seriesSchema, stampOf,
+  claimGuard, counterKey, counterSchema, entityOf, formatNumber, keys, listQuerySchema, SERIES_ID, seriesCodeKey, seriesListQuery, seriesSchema, stampOf,
   UnitOfWorkConflict, type Series, type Storage, type TenantScope,
 } from '../repo/index.js';
 import { companyAccess } from './auth.js';
@@ -150,7 +150,7 @@ export function numberingRoutes(app: FastifyInstance, { storage, now }: { storag
     const row = { object: 'numbering_series' as const, id, code, default: false, format, not_before, start: 1, livemode: scope.mode === 'live', created: stamp.toISOString(), updated: stamp.toISOString(), version: 1 };
     const counter = { object: 'series_counter', series: id, year, next, ...(last_date ? { last_date } : {}) };
     const unit = repository.unitOfWork(scope, access.actor, access.company.sandbox_only ? { sandbox: true } : {});
-    unit.include(claimGuard(keys.seriesCode(scope, code), id, scope), 'code');
+    unit.include(claimGuard(seriesCodeKey(scope, code), id, scope), 'code');
     unit.put({ ...keys.entity(scope, 'SER', id), tenant, ...row }, { when: when.itemAbsent, label: 'series' });
     unit.put({ ...counterKey(scope, id, year), tenant, ...counter }, { when: when.itemAbsent, label: 'counter' });
     const data = present(scope, row, year, counter, year);

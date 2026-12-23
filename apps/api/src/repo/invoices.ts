@@ -6,12 +6,13 @@
  * The record keeps the derived invoice (`document`, as `derive()` returned it) beside the lifecycle fields; drafts are
  * derived again on every write and at finalize, finalized ones never. Handlers build every key here.
  */
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { civilDateSchema, type Invoice } from '@openfatture/domain';
 import { when, type Item, type WriteOp } from '@openfatture/storage';
 import type { ListRequest } from './cursor.js';
 import { guards, moveCustomerInvoice, releaseGuard, type CustomerInvoiceEntry } from './guards.js';
-import { gsi1, gsi2, keys, listPartition, partition, shardOf } from './keys.js';
+import { gsi1, gsi2, InvalidKeyError, keys, listPartition, partition, shardOf } from './keys.js';
 import { stampOf, type TenantScope } from './scope.js';
 
 const timestamp = z.iso.datetime();
@@ -193,6 +194,17 @@ export function customerInvoicesQuery(scope: TenantScope, customer: string): Lis
 }
 
 // Numbering (§4.5 `SER#`, `SERCTR#`, `NUM#`; FISC-01, FISC-09).
+/** Keep the invoice-specific guards out of the key builders shared with sign-up.
+ * A series code is unique across annual rolls. Credits share a cap across all series. */
+export function seriesCodeKey(scope: TenantScope, code: string) {
+  if (typeof code !== 'string' || !/^[A-Z0-9][A-Z0-9_-]{0,9}$/.test(code)) throw new InvalidKeyError('Invalid series code');
+  return { pk: partition(scope), sk: 'UNQ#SER#' + createHash('sha256').update(code, 'utf8').digest('hex') };
+}
+export function creditBalanceKey(scope: TenantScope, invoice: string) {
+  if (typeof invoice !== 'string' || !INVOICE_ID.test(invoice)) throw new InvalidKeyError('Invalid credit source');
+  return { pk: partition(scope), sk: 'CREDIT#' + invoice };
+}
+
 /** Legacy FV seeds have no format or opening date. Additional registers have immutable opening terms. */
 export const seriesSchema = z.looseObject({
   object: z.literal('numbering_series'), id: z.string().regex(SERIES_ID), code: z.string().min(1).max(10), default: z.boolean().optional(),
