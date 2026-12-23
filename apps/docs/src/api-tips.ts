@@ -214,6 +214,26 @@ const notes: Record<string, [string, string]> = {
     'Registra solo ciò che hai verificato sul portale. Il canale resta invariato.',
     'Record only what you checked in the portal. The channel stays unchanged.',
   ],
+  retrievePreservation: [
+    'Conserva l’impronta e il numero di sequenza prima di esportare il registro.',
+    'Save the root digest and sequence before exporting the evidence journal.',
+  ],
+  recordPreservationPolicy: [
+    'Usa la data e l’ambito dell’accordo verificato dal titolare, anche per il pregresso.',
+    'Use the dates and scope reviewed by the owner, including any backfill.',
+  ],
+  retrievePreservationItem: [
+    'Confronta l’impronta dell’originale con i file del conservatore.',
+    'Compare the original digest with the files from the preservation service.',
+  ],
+  recordPreservationObservation: [
+    'Verifica le prove con il conservatore. Questa annotazione non invia documenti.',
+    'Check evidence with the preservation service. This entry never transmits a document.',
+  ],
+  listPreservationRecords: [
+    'Verifica ogni impronta e il collegamento al record precedente.',
+    'Check each digest and its link to the previous record.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

@@ -61,3 +61,5 @@ node period-close.mjs revised.json "$REVISED_SHA256" report.json
 The tool checks SHA-256 over `report` encoded as UTF-8 compact JSON, object keys sorted recursively, array order preserved. It also recomputes document totals, payment reversals, credits, aging and both balance equations in cents. A checksum stored only inside a file cannot establish who supplied it. Validate the earlier file separately against its own trusted digest.
 
 For each side, **opening net + new charges − credits applied − payments + reversals = closing net = remaining − excess**. For a €122 invoice with a €61 [payment](/docs/en/api/collections/) and a €61 confirmed credit, the remaining balance is zero. A pending credit leaves €61 open. A supplier file still awaiting review remains a question and contributes nothing to approved purchases.
+
+Compare issued and received originals with the [preservation evidence journal](/docs/en/api/preservation/) before changing services.

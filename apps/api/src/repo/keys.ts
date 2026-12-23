@@ -104,6 +104,10 @@ export const keys = Object.freeze({
   numberingRequest: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: 'NREQ#' + hex(digest) }),
   // An import belongs to an immutable historical journal. It cannot appear in INV, RIN, TX or JOB.
   periodExport: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'PEX#' + id(value) }),
+  preservationHead: (scope: TenantScope): Key => ({ pk: partition(scope), sk: 'PVHEAD' }),
+  preservationAt: (scope: TenantScope, sequence: number): Key => ({ pk: partition(scope), sk: 'PVREC#' + padded(sequence, 12) }),
+  preservationItem: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'PVDOC#' + id(value) }),
+  preservationCommand: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'PVREQ#' + hex(value) }),
   periodClaim: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: 'PCLAIM#' + hex(digest) }),
   historyHead: (scope: TenantScope): Key => ({ pk: partition(scope), sk: 'HHEAD' }),
   historyAt: (scope: TenantScope, sequence: number): Key => ({ pk: partition(scope), sk: `HSEQ#${padded(sequence, 12)}` }),
@@ -219,6 +223,7 @@ export const booksQuery = (scope: TenantScope, prefix: BookPrefix) => {
 export const routeObservations = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'ROBS#' }, order: 'desc' as const });
 export const openingQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'NOP#' }, order: 'desc' as const });
 export const importedRecordsQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'IMP#' }, order: 'asc' as const });
+export const preservationQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'PVREC#' }, order: 'desc' as const });
 export const periodQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'PEX#' }, order: 'desc' as const });
 export const creditLinksQuery = (scope: TenantScope, document: string) =>
   ({ pk: partition(scope), sk: { prefix: 'CLINK#' + id(document) + '#' }, order: 'asc' as const });

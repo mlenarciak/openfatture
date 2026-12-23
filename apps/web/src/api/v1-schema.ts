@@ -1393,6 +1393,106 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/preservation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read preservation coverage and journal head
+         * @description Read the declared agreement, issuer match and current journal digest in this company and mode. All three read permissions are required. No provider lookup, statutory verification or proof of deposit.
+         */
+        get: operations["retrievePreservation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/preservation/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check one original and the latest evidence
+         * @description Use an issued invoice ID, received file ID or current reconciled single-document import ID. Coverage uses the document date for sales and imports and the receipt date in Rome for incoming files. All three read permissions are required. A receipt records an external observation only.
+         */
+        get: operations["retrievePreservationItem"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/preservation/items/{id}/observations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record external preservation evidence
+         * @description A direct company owner or administrator can record a submission, rejection, deposit report, retrieval, retrieval failure or dispute. Keep the provider evidence outside this journal. For retrieval, check the exact extracted original against the workspace digest. This operation never uploads an invoice or certifies preservation.
+         */
+        post: operations["recordPreservationObservation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/preservation/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a preservation agreement
+         * @description Direct company owner session only. Retain the agreement privately. Record its digest, provider reference, coverage window, direction and explicit backfill choice. Each version replaces the active declaration and preserves prior evidence. This operation never signs a contract or enrolls a company.
+         */
+        post: operations["recordPreservationPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/preservation/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export the preservation evidence journal
+         * @description Follow every cursor in descending sequence. Verify the digest chain against the head and keep the original provider files separately. All three read permissions are required. Historical evidence retains its original agreement.
+         */
+        get: operations["listPreservationRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/products": {
         parameters: {
             query?: never;
@@ -10221,6 +10321,314 @@ export type components = {
             vat_number?: string;
         };
         /**
+         * @example {
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "preservation_verified": false,
+         *       "object": "preservation",
+         *       "sequence": 1,
+         *       "root_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+         *       "policy_token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "policy": {
+         *         "provider": "external",
+         *         "provider_reference": "agreement-01",
+         *         "agreement_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+         *         "direction": "both",
+         *         "coverage_from": "2026-12-01",
+         *         "coverage_through": null,
+         *         "backfill_from": "2026-01-01",
+         *         "responsibility_reviewed": true,
+         *         "sequence": 1,
+         *         "issuer_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+         *       },
+         *       "policy_matches_profile": true
+         *     }
+         */
+        Preservation: {
+            company: string;
+            livemode: boolean;
+            /** @constant */
+            object: "preservation";
+            policy: {
+                agreement_sha256: string;
+                /** @description Earlier date explicitly included for backfill. Null leaves earlier files outside this declaration. */
+                backfill_from: string | null;
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                coverage_from: string;
+                coverage_through: string | null;
+                /** @enum {string} */
+                direction: "both" | "issued" | "received";
+                issuer_sha256: string;
+                /** @enum {string} */
+                provider: "agenzia_entrate" | "external" | "in_house";
+                /** @description Opaque reference. Exclude names, document contents and credentials. */
+                provider_reference: string;
+                /** @constant */
+                responsibility_reviewed: true;
+                sequence: number;
+            } | null;
+            policy_matches_profile: boolean;
+            policy_token: string;
+            /** @constant */
+            preservation_verified: false;
+            root_sha256: string;
+            sequence: number;
+        };
+        /**
+         * @example {
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "preservation_verified": false,
+         *       "object": "preservation_item",
+         *       "source": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "source_date": "2026-12-02",
+         *       "direction": "issued",
+         *       "date_basis": "document",
+         *       "original_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+         *       "item_token": "5555555555555555555555555555555555555555555555555555555555555555",
+         *       "coverage": "included",
+         *       "policy_sequence": 1,
+         *       "latest": null,
+         *       "allowed_actions": [
+         *         "submitted",
+         *         "receipt"
+         *       ]
+         *     }
+         */
+        PreservationItem: {
+            allowed_actions: ("submitted" | "rejected" | "receipt" | "retrieval_failed" | "retrieved" | "disputed")[];
+            company: string;
+            /** @enum {string} */
+            coverage: "no_policy" | "issuer_changed" | "outside" | "backfill" | "included";
+            /** @enum {string} */
+            date_basis: "document" | "received" | "imported_document";
+            /** @enum {string} */
+            direction: "issued" | "received";
+            item_token: string;
+            latest: components["schemas"]["PreservationRecord"] | null;
+            livemode: boolean;
+            /** @constant */
+            object: "preservation_item";
+            original_sha256: string;
+            policy_sequence: number | null;
+            /** @constant */
+            preservation_verified: false;
+            source: string;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            source_date: string;
+        };
+        /**
+         * @example {
+         *       "action": "submitted",
+         *       "deposit_reference": "deposit-001",
+         *       "observed_on": "2026-12-03",
+         *       "evidence_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+         *       "original_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+         *       "retrieved_original_sha256": null,
+         *       "evidence_reviewed": true,
+         *       "item_token": "5555555555555555555555555555555555555555555555555555555555555555"
+         *     }
+         */
+        PreservationObservationRequest: {
+            /** @enum {string} */
+            action: "submitted" | "rejected" | "receipt" | "retrieval_failed" | "retrieved" | "disputed";
+            /** @description Opaque reference. Exclude names, document contents and credentials. */
+            deposit_reference: string;
+            /** @constant */
+            evidence_reviewed: true;
+            evidence_sha256: string;
+            item_token: string;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            observed_on: string;
+            /** @description Expected digest of the original in this workspace. */
+            original_sha256: string;
+            /** @description For retrieval only. Independently hash the exact original extracted from the distribution package. */
+            retrieved_original_sha256: string | null;
+        };
+        /**
+         * @example {
+         *       "provider": "external",
+         *       "provider_reference": "agreement-01",
+         *       "agreement_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+         *       "direction": "both",
+         *       "coverage_from": "2026-12-01",
+         *       "coverage_through": null,
+         *       "backfill_from": "2026-01-01",
+         *       "responsibility_reviewed": true,
+         *       "policy_token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+         *     }
+         */
+        PreservationPolicyRequest: {
+            agreement_sha256: string;
+            /** @description Earlier date explicitly included for backfill. Null leaves earlier files outside this declaration. */
+            backfill_from: string | null;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            coverage_from: string;
+            coverage_through: string | null;
+            /** @enum {string} */
+            direction: "both" | "issued" | "received";
+            policy_token: string;
+            /** @enum {string} */
+            provider: "agenzia_entrate" | "external" | "in_house";
+            /** @description Opaque reference. Exclude names, document contents and credentials. */
+            provider_reference: string;
+            /** @constant */
+            responsibility_reviewed: true;
+        };
+        /**
+         * @example {
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "preservation_verified": false,
+         *       "object": "preservation_record",
+         *       "sequence": 1,
+         *       "kind": "policy",
+         *       "policy": {
+         *         "provider": "external",
+         *         "provider_reference": "agreement-01",
+         *         "agreement_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+         *         "direction": "both",
+         *         "coverage_from": "2026-12-01",
+         *         "coverage_through": null,
+         *         "backfill_from": "2026-01-01",
+         *         "responsibility_reviewed": true,
+         *         "sequence": 1,
+         *         "issuer_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+         *       },
+         *       "observation": null,
+         *       "recorded_by": "owner",
+         *       "recorded_at": "2026-12-03T08:00:00.000Z",
+         *       "previous_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         *       "record_sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+         *     }
+         */
+        PreservationRecord: {
+            company: string;
+            /** @enum {string} */
+            kind: "policy" | "observation";
+            livemode: boolean;
+            /** @constant */
+            object: "preservation_record";
+            observation: {
+                /** @enum {string} */
+                action: "submitted" | "rejected" | "receipt" | "retrieval_failed" | "retrieved" | "disputed";
+                /** @enum {string} */
+                date_basis: "document" | "received" | "imported_document";
+                /** @description Opaque reference. Exclude names, document contents and credentials. */
+                deposit_reference: string;
+                /** @enum {string} */
+                direction: "issued" | "received";
+                /** @constant */
+                evidence_reviewed: true;
+                evidence_sha256: string;
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                observed_on: string;
+                original_sha256: string;
+                policy_sequence: number;
+                prior_observation: number | null;
+                /** @description For retrieval only. Independently hash the exact original extracted from the distribution package. */
+                retrieved_original_sha256: string | null;
+                source: string;
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                source_date: string;
+            } | null;
+            policy: {
+                agreement_sha256: string;
+                /** @description Earlier date explicitly included for backfill. Null leaves earlier files outside this declaration. */
+                backfill_from: string | null;
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                coverage_from: string;
+                coverage_through: string | null;
+                /** @enum {string} */
+                direction: "both" | "issued" | "received";
+                issuer_sha256: string;
+                /** @enum {string} */
+                provider: "agenzia_entrate" | "external" | "in_house";
+                /** @description Opaque reference. Exclude names, document contents and credentials. */
+                provider_reference: string;
+                /** @constant */
+                responsibility_reviewed: true;
+                sequence: number;
+            } | null;
+            /** @constant */
+            preservation_verified: false;
+            previous_sha256: string;
+            record_sha256: string;
+            /** Format: date-time */
+            recorded_at: string;
+            recorded_by: string;
+            sequence: number;
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "data": [
+         *         {
+         *           "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "livemode": false,
+         *           "preservation_verified": false,
+         *           "object": "preservation_record",
+         *           "sequence": 1,
+         *           "kind": "policy",
+         *           "policy": {
+         *             "provider": "external",
+         *             "provider_reference": "agreement-01",
+         *             "agreement_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+         *             "direction": "both",
+         *             "coverage_from": "2026-12-01",
+         *             "coverage_through": null,
+         *             "backfill_from": "2026-01-01",
+         *             "responsibility_reviewed": true,
+         *             "sequence": 1,
+         *             "issuer_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+         *           },
+         *           "observation": null,
+         *           "recorded_by": "owner",
+         *           "recorded_at": "2026-12-03T08:00:00.000Z",
+         *           "previous_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         *           "record_sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+         *         }
+         *       ],
+         *       "has_more": false,
+         *       "next_cursor": null
+         *     }
+         */
+        PreservationRecordList: {
+            data: components["schemas"]["PreservationRecord"][];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
          * @description An RFC 9457 problem (`application/problem+json`).
          * @example {
          *       "type": "https://openfatture.com/docs/errors/authentication_required",
@@ -16697,6 +17105,261 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PeriodExportFile"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrievePreservation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Declared coverage. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preservation"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrievePreservationItem: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current file, policy and observation. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreservationItem"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    recordPreservationObservation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company": string;
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode": "test" | "live";
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreservationObservationRequest"];
+            };
+        };
+        responses: {
+            /** @description Identical request by this operator. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreservationRecord"];
+                };
+            };
+            /** @description Evidence recorded. */
+            201: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreservationRecord"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    recordPreservationPolicy: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company": string;
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode": "test" | "live";
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreservationPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description Identical request by this operator. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreservationRecord"];
+                };
+            };
+            /** @description Evidence recorded. */
+            201: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreservationRecord"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listPreservationRecords: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Immutable evidence entries. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreservationRecordList"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
