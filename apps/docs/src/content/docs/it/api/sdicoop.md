@@ -63,6 +63,17 @@ Ritrovi l’attività con **Invio SdI attivo** anche al prossimo accesso. I dati
 
 Se il profilo cambia, torna alla verifica. Se manca la risposta, riapri la stessa fattura e fai controllare l’esito prima di riprovare. Evita un secondo invio o un caricamento manuale dello stesso XML.
 
+## Verificare un invio fermo o con esito incerto
+
+In **Fatture → Da verificare** controlla il file, l’identificativo SdI, il tentativo e il tempo trascorso. La coda include scarti, rifiuti del canale, dati in conflitto ed esiti incerti. Un invio in sospeso compare dopo 30 minuti dall’orario programmato o dall’inizio della fase corrente. Per un file preso in carico dallo SdI la soglia è di cinque giorni in attesa dell’esito. Sono promemoria operativi. Il ritardo da solo non dimostra un errore.
+
+1. Con il permesso di lettura delle fatture consulta `GET /v1/transmission_exceptions`. Filtra per `invoice=inv_…` o `reason=unknown_outcome`. Segui `next_cursor` anche se la pagina è vuota. La ricerca comprende anche le fatture precedenti all’introduzione della coda.
+2. Apri `GET /v1/transmission_exceptions/{id}` e confronta `attempt_state` con `invoice_status` e `fiscal_issuance`. Consulta lo storico degli invii della fattura per i tentativi precedenti o i dati in conflitto. Per un tentativo diretto con `receipt_link_available: true` puoi richiedere la ricevuta con autenticazione su `/v1/invoices/{invoice}/transmissions/{attempt}/files/receipt`.
+3. Scegli **Prendi in carico** oppure invia `POST /v1/transmission_exceptions/{id}/acknowledge` con entrambe le versioni appena lette, per esempio `{"invoice_version":4,"attempt_version":2}`. Servono `transmissions:write` e la lettura delle fatture. Lo stesso soggetto può ripetere la richiesta a dati invariati. In caso di `409` rileggi i dati prima di procedere.
+4. Un caso in carico rimane nella coda. La presa in carico lascia invariati il tentativo, gli avvisi e lo stato fiscale. Una ricevuta tardiva può chiudere il caso o richiedere una nuova verifica. Il collegamento precedente mostra ancora il tentativo e l’ultima presa in carico. Nei [webhook](/docs/it/api/webhooks/) seleziona `transmission_exception.acknowledged` e i singoli eventi di esito `invoice.*`.
+
+In caso di trasmissione incerta, verifica l’identificativo originale e la ricevuta prima di procedere. Né la presa in carico né la riconsegna del webhook inviano di nuovo la fattura.
+
 ## Prima del primo invio
 
 Chiedi al gestore di verificare azienda, partita IVA, codice fiscale e mandato. Controlla l’ID `cmp_…` e il profilo live selezionati. Il gestore del canale figura come trasmittente. La tua azienda resta il cedente o prestatore. Sulle fatture attive usa i dati di recapito **del cliente**. L’[indirizzo per ricevere](/docs/it/guides/self-hosting-and-sdi/) le fatture della tua azienda ha una funzione distinta.

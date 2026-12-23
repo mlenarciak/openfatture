@@ -4,6 +4,7 @@ import { useI18n } from '@/i18n';
 import { CheckField } from '@/components/form-fields';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
+const followUp = 'transmissions:write' as const;
 const eventScope = 'events:read' as const;
 const receivedScope = 'received_invoices:read' as const;
 const PRESETS = {
@@ -63,6 +64,9 @@ export function ScopeEditor({ value, onChange, profileWrite = false, webhookAcce
     <CheckField checked={value.includes('events:read')} onChange={event => update(['events:read'], event.target.checked ? 'events:read' : undefined)}>
       {t('access.eventRead')}{codes && <code>{eventScope}</code>}
     </CheckField>
+    {!agent && <CheckField checked={value.includes(followUp)} onChange={event => update([followUp], event.target.checked ? followUp : undefined)}>
+      {t('exceptions.permission')}{codes && <code>{followUp}</code>}
+    </CheckField>}
     {webhookAccess && !agent && (['webhooks:write', 'webhooks:replay'] as const).map(scope =>
       <CheckField key={scope} checked={value.includes(scope)} onChange={event => update([scope], event.target.checked ? scope : undefined)}>
         {t(scope === 'webhooks:write' ? 'access.hookManage' : 'access.hookReplay')}{codes && <code>{scope}</code>}

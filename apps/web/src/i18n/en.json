@@ -2132,6 +2132,32 @@
       "replay": "Deliver the same event again to this URL with a new delivery ID. This has no effect on SdI transmission."
     }
   },
+  "exceptions": {
+    "title": "Follow-up",
+    "heading": "Transmissions to review",
+    "refresh": "Refresh follow-up",
+    "lead": "Taking responsibility records who is checking the case. It never resends an invoice, clears an alarm or changes the outcome.",
+    "permission": "Take responsibility for transmission issues (also requires invoice read access)",
+    "days": "{days} d {hours} h",
+    "hours": "{hours} h {minutes} min",
+    "empty": "No transmissions need follow-up.",
+    "emptyPage": "No pending checks on this page.",
+    "acknowledged": "In review",
+    "open": "Needs review",
+    "clear": "Resolved",
+    "attempt": "Attempt {number}",
+    "owner": "Assigned to",
+    "previous": "Earlier review by",
+    "take": "Take responsibility",
+    "reasons": {
+      "evidence_conflict": "Check the original evidence with the operator before taking further action.",
+      "unknown_outcome": "The file may have reached SdI. Check the original attempt before any new send.",
+      "submission_overdue": "Submission has been pending for at least 30 minutes. Check the queue.",
+      "outcome_overdue": "No final outcome after five days. Reconcile the SdI ID with the original receipt.",
+      "provider_refused": "The channel refused the file. Check the failure details.",
+      "rejected": "SdI rejected the invoice. Review the rejection codes on the original attempt."
+    }
+  },
   "developers": {
     "title": "Developers",
     "keys": "API keys",

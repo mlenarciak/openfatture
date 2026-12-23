@@ -53,7 +53,7 @@ export function project(scope: TenantScope, event: Item): PublicEvent | undefine
   const obj = parsed.data.object;
   const id = type.data === 'sdi_notification.received' ? obj.invoice : obj.id;
   if (!id) return;
-  const invoice = type.data.startsWith('invoice.') || type.data === 'sdi_notification.received';
+  const invoice = type.data.startsWith('invoice.') || type.data === 'sdi_notification.received' || type.data === 'transmission_exception.acknowledged';
   const attempt = obj.attempt ?? obj.sdi?.best_attempt;
   return publicEvent.parse({
     object: 'event', id: event.id, type: type.data, created: event.created, company: scope.company,

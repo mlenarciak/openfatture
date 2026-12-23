@@ -6,7 +6,11 @@ import { MemoryArtifacts } from '../../../apps/api/src/artifacts.js';
 import { changeDirectBinding, tenantScope } from '../../../apps/api/src/repo/index.js';
 import { harness, pathF } from '../../../apps/api/test/support/companies.js';
 
-const h = harness(new MemoryKV(), { now: () => new Date(), worker: handle, artifacts: new MemoryArtifacts(), directSdi: true, dispatchJob: () => {} });
+let elapsed = 0;
+const h = harness(new MemoryKV(), {
+  now: () => new Date(Date.now() + elapsed), worker: handle, artifacts: new MemoryArtifacts(), directSdi: true,
+  dispatchJob: () => { if (process.argv.includes('--age-queue')) elapsed = 31 * 60_000; },
+});
 const identity = { ...pathF().profile.identity, vat_number: '12345678903', tax_code: 'RSSMRA85T10A562S' };
 const company = await h.create('owner', pathF({ profile: { identity } }));
 const scope = tenantScope({ account: company.account, company: company.id, mode: 'live' });

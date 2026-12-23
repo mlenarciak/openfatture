@@ -1097,7 +1097,7 @@ All sources (Aruba push, Aruba poll, sandbox, manual import, PEC) produce `Provi
   - `invoice.{created, updated, deleted, finalized, reopened, voided, queued, submitting, submitted, delivered, not_delivered, rejected, transmission_failed, reconciling, payment_recorded, paid, overdue, credit_noted}`;
   - `self_invoice.{created, finalized, submitted, delivered, rejected}`;
   - `received_invoice.{created, updated}`;
-  - `sdi_notification.received`;
+  - `sdi_notification.received`, `transmission_exception.acknowledged`. Taking responsibility for a specific pair of invoice and attempt versions records follow-up without changing transmission evidence, fiscal issuance or an operator alarm.
   - `customer.{created, updated, deleted}`;
   - `product.{created, updated, deleted}` (amended in PR-28: the catalogue's writes, like every business write, commit with an event);
   - `collection.{created, deleted}`, `payment.{created, deleted}`;

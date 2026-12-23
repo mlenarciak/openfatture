@@ -38,6 +38,7 @@ export function GrantLabel({ grant }: { grant: Grant }) {
   const { t } = useI18n();
   return <div className="grant-label"><Badge variant={grant.role === 'owner' ? 'default' : 'secondary'}>{t(`access.roles.${grant.role}`)}</Badge>
     {grant.scopes?.map(scope => {
+      if (scope === 'transmissions:write') return <span key={scope} title={scope}>{t('exceptions.permission')}</span>;
       if (scope === 'events:read') return <span key={scope} title={scope}>{t('access.eventRead')}</span>;
       if (scope === 'received_invoices:read') return <span key={scope} title={scope}>{t('access.resources.received')}</span>;
       const [resource, action] = scope.split(':') as ['company' | 'invoices' | 'customers' | 'products', 'read' | 'write' | 'issue' | 'send'];

@@ -1247,6 +1247,7 @@ components:
                             - invoices:send
                             - received_invoices:read
                             - events:read
+                            - transmissions:write
                     required:
                       - id
                       - account
@@ -3519,6 +3520,255 @@ components:
               updated: "2026-12-07T09:00:00.000Z"
           has_more: false
           next_cursor: null
+    TransmissionException:
+      type: object
+      properties:
+        object:
+          type: string
+          const: transmission_exception
+        id:
+          type: string
+          pattern: ^tex_([0-9A-HJKMNP-TV-Z]{26})_([1-9]\d{0,3})$
+        invoice:
+          type: string
+          pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+        number:
+          type:
+            - string
+            - "null"
+        livemode:
+          type: boolean
+        attempt:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        invoice_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        attempt_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        invoice_status:
+          type: string
+          enum:
+            - draft
+            - finalized
+            - voided
+            - submitting
+            - submitted
+            - delivered
+            - not_delivered
+            - rejected
+            - transmission_failed
+        attempt_state:
+          type: string
+          enum:
+            - queued
+            - in_flight
+            - reconciling
+            - submitted
+            - delivered
+            - not_delivered
+            - rejected
+            - failed
+        fiscal_issuance:
+          type: string
+          enum:
+            - not_issued
+            - pending
+            - issued
+            - contested
+        state:
+          type: string
+          enum:
+            - open
+            - acknowledged
+            - clear
+          description: Acknowledgment assigns follow-up only. Clear means this attempt no longer drives an active exception.
+        reason:
+          anyOf:
+            - type: string
+              enum:
+                - evidence_conflict
+                - unknown_outcome
+                - submission_overdue
+                - outcome_overdue
+                - provider_refused
+                - rejected
+            - type: "null"
+        since:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        age_seconds:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        operator_alarm:
+          type: boolean
+        file_name:
+          type:
+            - string
+            - "null"
+        sdi_id:
+          type:
+            - string
+            - "null"
+        notifications:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+              file_name:
+                type: string
+            required:
+              - type
+              - file_name
+        receipt_link_available:
+          type: boolean
+          description: This direct attempt has a receipt reference eligible for the authenticated download route.
+        acknowledgment:
+          anyOf:
+            - type: object
+              properties:
+                owner:
+                  type: object
+                  properties:
+                    type:
+                      type: string
+                      enum:
+                        - user
+                        - api_key
+                    id:
+                      type: string
+                      pattern: ^[0-9A-Za-z_-]{1,128}$
+                  required:
+                    - type
+                    - id
+                acknowledged_at:
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                reason:
+                  type: string
+                  enum:
+                    - evidence_conflict
+                    - unknown_outcome
+                    - submission_overdue
+                    - outcome_overdue
+                    - provider_refused
+                    - rejected
+                invoice_version:
+                  type: integer
+                  exclusiveMinimum: 0
+                  maximum: 9007199254740991
+                attempt_version:
+                  type: integer
+                  exclusiveMinimum: 0
+                  maximum: 9007199254740991
+              required:
+                - owner
+                - acknowledged_at
+                - reason
+                - invoice_version
+                - attempt_version
+            - type: "null"
+          description: Latest acknowledgment, including a previous version if the evidence changed.
+      required:
+        - object
+        - id
+        - invoice
+        - number
+        - livemode
+        - attempt
+        - invoice_version
+        - attempt_version
+        - invoice_status
+        - attempt_state
+        - fiscal_issuance
+        - state
+        - reason
+        - since
+        - age_seconds
+        - operator_alarm
+        - file_name
+        - sdi_id
+        - notifications
+        - receipt_link_available
+        - acknowledgment
+      examples:
+        - object: transmission_exception
+          id: tex_01JF9B6Z3V8Q4W2N7R5T0YXKCB_1
+          invoice: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          number: "5"
+          livemode: false
+          attempt: 1
+          invoice_version: 4
+          attempt_version: 2
+          invoice_status: submitted
+          attempt_state: submitted
+          fiscal_issuance: pending
+          state: open
+          reason: outcome_overdue
+          since: "2026-12-01T10:00:00.000Z"
+          age_seconds: 432000
+          operator_alarm: false
+          file_name: IT01234567897_00001.xml
+          sdi_id: "10000001"
+          notifications: []
+          receipt_link_available: false
+          acknowledgment: null
+    TransmissionExceptionList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransmissionException"
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - data
+        - has_more
+        - next_cursor
+      examples:
+        - object: list
+          data:
+            - object: transmission_exception
+              id: tex_01JF9B6Z3V8Q4W2N7R5T0YXKCB_1
+              invoice: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              number: "5"
+              livemode: false
+              attempt: 1
+              invoice_version: 4
+              attempt_version: 2
+              invoice_status: submitted
+              attempt_state: submitted
+              fiscal_issuance: pending
+              state: open
+              reason: outcome_overdue
+              since: "2026-12-01T10:00:00.000Z"
+              age_seconds: 432000
+              operator_alarm: false
+              file_name: IT01234567897_00001.xml
+              sdi_id: "10000001"
+              notifications: []
+              receipt_link_available: false
+              acknowledgment: null
+          has_more: false
+          next_cursor: null
     Event:
       type: object
       properties:
@@ -3546,6 +3796,7 @@ components:
             - invoice.transmission_failed
             - invoice.reconciling
             - sdi_notification.received
+            - transmission_exception.acknowledged
             - received_invoice.created
             - numbering_series.created
             - customer.created
@@ -3651,6 +3902,7 @@ components:
               - invoice.transmission_failed
               - invoice.reconciling
               - sdi_notification.received
+              - transmission_exception.acknowledged
               - received_invoice.created
               - numbering_series.created
               - customer.created
@@ -3751,6 +4003,7 @@ components:
             - invoice.transmission_failed
             - invoice.reconciling
             - sdi_notification.received
+            - transmission_exception.acknowledged
             - received_invoice.created
             - numbering_series.created
             - customer.created
@@ -3887,6 +4140,7 @@ components:
               - invoice.transmission_failed
               - invoice.reconciling
               - sdi_notification.received
+              - transmission_exception.acknowledged
               - received_invoice.created
               - numbering_series.created
               - customer.created
@@ -7373,6 +7627,7 @@ components:
               - invoices:send
               - received_invoices:read
               - events:read
+              - transmissions:write
               - company:write
               - webhooks:write
               - webhooks:replay
@@ -7402,6 +7657,7 @@ components:
               - invoices:send
               - received_invoices:read
               - events:read
+              - transmissions:write
               - company:write
               - webhooks:write
               - webhooks:replay
@@ -7666,6 +7922,7 @@ components:
               - invoices:send
               - received_invoices:read
               - events:read
+              - transmissions:write
         email:
           type: string
           format: email
@@ -7736,6 +7993,7 @@ components:
               - invoices:send
               - received_invoices:read
               - events:read
+              - transmissions:write
         created:
           type: string
           format: date-time
@@ -7932,6 +8190,7 @@ components:
                             - invoices:send
                             - received_invoices:read
                             - events:read
+                            - transmissions:write
                     required:
                       - company
                       - id
@@ -9695,6 +9954,7 @@ components:
               - invoice.transmission_failed
               - invoice.reconciling
               - sdi_notification.received
+              - transmission_exception.acknowledged
               - received_invoice.created
               - numbering_series.created
               - customer.created
@@ -9739,6 +9999,7 @@ components:
               - invoice.transmission_failed
               - invoice.reconciling
               - sdi_notification.received
+              - transmission_exception.acknowledged
               - received_invoice.created
               - numbering_series.created
               - customer.created
@@ -13525,6 +13786,7 @@ components:
               - invoices:send
               - received_invoices:read
               - events:read
+              - transmissions:write
               - company:write
               - webhooks:write
               - webhooks:replay
@@ -13567,6 +13829,7 @@ components:
               - invoices:send
               - received_invoices:read
               - events:read
+              - transmissions:write
               - company:write
               - webhooks:write
               - webhooks:replay
@@ -13645,6 +13908,7 @@ components:
               - invoices:send
               - received_invoices:read
               - events:read
+              - transmissions:write
         send_email:
           description: Request an email notification in addition to the in-app invitation. Default false.
           type: boolean
@@ -13694,6 +13958,7 @@ components:
               - invoices:send
               - received_invoices:read
               - events:read
+              - transmissions:write
       required:
         - role
       additionalProperties: false
@@ -13816,6 +14081,24 @@ components:
       examples:
         - id: vfy_01JZ8X2Q4M7N3P5R6S7T8V9W0X
           action: submit
+    TransmissionExceptionAcknowledgeRequest:
+      type: object
+      properties:
+        invoice_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        attempt_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+      required:
+        - invoice_version
+        - attempt_version
+      additionalProperties: false
+      examples:
+        - invoice_version: 4
+          attempt_version: 2
   parameters:
     AcceptLanguage:
       name: Accept-Language
@@ -16387,6 +16670,199 @@ paths:
               $ref: "#/components/headers/OpenFattureVersion"
             Content-Language:
               $ref: "#/components/headers/ContentLanguage"
+  /v1/transmission_exceptions:
+    get:
+      operationId: listTransmissionExceptions
+      summary: List transmission exceptions
+      tags:
+        - Invoices
+      description: Active follow-up, including acknowledged cases. Includes earlier invoices without a migration. Alerts after 30 minutes awaiting submission or five days awaiting outcome are operational reminders. Follow every next_cursor.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+          in: query
+          name: invoice
+          required: false
+        - schema:
+            type: string
+            enum:
+              - evidence_conflict
+              - unknown_outcome
+              - submission_overdue
+              - outcome_overdue
+              - provider_refused
+              - rejected
+          in: query
+          name: reason
+          required: false
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca le anomalie di invio
+      x-openfatture-scopes:
+        - invoices:read
+      x-openfatture-default-sort: invoice desc
+      responses:
+        "200":
+          description: Unresolved cases for this company and mode.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransmissionExceptionList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/transmission_exceptions/{id}:
+    get:
+      operationId: retrieveTransmissionException
+      summary: Inspect a transmission exception
+      tags:
+        - Invoices
+      description: Read the original attempt, current invoice status and latest acknowledgment. A later receipt can clear a case independently of who acknowledged it.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^tex_([0-9A-HJKMNP-TV-Z]{26})_([1-9]\d{0,3})$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Leggi un’anomalia di invio
+      x-openfatture-scopes:
+        - invoices:read
+      responses:
+        "200":
+          description: Current evidence for this attempt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransmissionException"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/transmission_exceptions/{id}/acknowledge:
+    post:
+      operationId: acknowledgeTransmissionException
+      summary: Take responsibility for follow-up
+      tags:
+        - Invoices
+      description: Requires invoice read access and transmissions:write. Assigns the caller once for the exact versions reviewed. No dispatch, retry, provider decision, alarm dismissal or fiscal change. A changed snapshot or another owner returns 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransmissionExceptionAcknowledgeRequest"
+      parameters:
+        - schema:
+            type: string
+            pattern: ^tex_([0-9A-HJKMNP-TV-Z]{26})_([1-9]\d{0,3})$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Prendi in carico un’anomalia di invio
+      x-openfatture-scopes:
+        - invoices:read
+        - transmissions:write
+      responses:
+        "200":
+          description: Acknowledgment recorded for this evidence.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransmissionException"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
   /v1/events:
     get:
       operationId: listEvents
@@ -16428,6 +16904,7 @@ paths:
               - invoice.transmission_failed
               - invoice.reconciling
               - sdi_notification.received
+              - transmission_exception.acknowledged
               - received_invoice.created
               - numbering_series.created
               - customer.created
@@ -17045,6 +17522,7 @@ paths:
               - invoice.transmission_failed
               - invoice.reconciling
               - sdi_notification.received
+              - transmission_exception.acknowledged
               - received_invoice.created
               - numbering_series.created
               - customer.created
