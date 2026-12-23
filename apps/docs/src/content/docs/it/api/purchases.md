@@ -46,6 +46,15 @@ console.log(decision.purchase, decision.sdi_changed)
 
 Nel [simulatore](/docs/it/api/operations/simulate-received-invoice/) usa un nuovo `sdi_id` per ogni file. Per inviare dati sintetici fino a 4 MiB sostituisci `sample` con `content_base64`. Imposta `metadata` su `generate`, `missing` o `wrong_hash`. Ripetendo una consegna identica ottieni 200 con lo stesso file. Cambiare le prove di una consegna esistente genera un conflitto. L’elenco è in `GET /v1/test_helpers/received_invoices`. Entrambe le operazioni di prova restituiscono 404 in produzione.
 
+## Trova e classifica un acquisto nell’app
+
+1. In **Fatture ricevute** scegli **Cerca acquisti**. Inserisci il nome o la partita IVA del fornitore oppure il numero completo del documento. In **Date, documenti e origine** puoi indicare un intervallo di date del documento, estremi inclusi, cercare file senza riferimento ai metadati o inserire il numero SdI, l’ID del file, l’ID dell’acquisto o l’impronta SHA-256.
+2. Prosegui anche se una pagina è vuota. I conteggi riguardano la singola pagina prima dei filtri sui documenti. Se mancano dati, togli i filtri sul documento o scegli di analizzare fino a due originali precedenti per pagina.
+3. Scegli **Controlla il file**, esamina i documenti e verifica l’importo del corpo interessato. Dopo l’approvazione apri **Categoria di spesa**. Chi ha il permesso di controllo può assegnare la categoria, correggerla specificando il motivo o riaprire il controllo se manca un documento. Chi ha accesso in lettura può consultare la cronologia.
+4. Se un collega ha salvato una modifica, consulta la cronologia prima di riprovare. Riaprire il controllo della categoria lascia invariati l’approvazione e l’eventuale debito. Per un pagamento contestato imposta una sospensione separata.
+
+Per vedere la decisione originale dopo una correzione, apri il [prospetto mensile](/docs/it/api/period-exports/) già salvato ed espandi l’elenco dei documenti.
+
 ## Cerca tra le fatture ricevute
 
 Usa la [ricerca](/docs/it/api/operations/search-purchase-inbox/) con `received_invoices:read`. La richiesta POST tiene i filtri su fornitori e fatture fuori dagli URL. L’operazione è in sola lettura. Prosegui l’esempio di prova.

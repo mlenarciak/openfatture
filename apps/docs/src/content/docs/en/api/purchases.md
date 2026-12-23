@@ -46,6 +46,15 @@ console.log(decision.purchase, decision.sdi_changed)
 
 Use [the simulator](/docs/en/api/operations/simulate-received-invoice/) with a fresh `sdi_id` for each new file. Replace `sample` with `content_base64` to supply synthetic bytes up to 4 MiB. Choose `metadata` equal to `generate`, `missing` or `wrong_hash`. An exact replay returns 200 with the existing file. Altered evidence for an existing delivery conflicts. List files at `GET /v1/test_helpers/received_invoices`. Both helper operations return 404 in production.
 
+## Find and classify a purchase in the workspace
+
+1. In **Supplier invoices**, choose **Search purchases**. Enter a supplier name, VAT number or full document number. Use **Dates, evidence and source** for an inclusive document date range, a missing metadata reference, or the exact SdI number, file ID, purchase ID or SHA-256.
+2. Continue through the pages, including empty ones. Counts cover each page before the document filters. For incomplete results, clear the document filters or opt in to inspecting up to two older originals per page.
+3. Choose **Review this file**, open the evidence and check the amount for the relevant body. After approval, open **Cost category**. A reviewer can assign a category, correct it with a reason or reopen the category for missing evidence. A reader can inspect the category history.
+4. If a colleague saved a change, check the latest history before trying again. Reopening the category leaves the purchase approved and the payable open if unpaid. Place a separate hold for a disputed payment.
+
+To see the original decision after a correction, open the saved [monthly report](/docs/en/api/period-exports/) and expand the document list.
+
 ## Search the inbox
 
 Use [search](/docs/en/api/operations/search-purchase-inbox/) with `received_invoices:read`. It uses POST to keep supplier and invoice filters out of URLs. This operation is read-only. Continue the test example above.
