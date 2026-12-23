@@ -659,6 +659,20 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Conferma il numero DDT di prova e registra una partenza simulata. Annulla un DDT emesso e mai usato.',
     },
   },
+  {
+    ids: ['previewDeliveryBilling', 'retrieveDeliveryBilling', 'listDeliveryBillings'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Inspect each allocation and compare remaining quantities with the two simulated notes.',
+      it: 'Controlla gli utilizzi e confronta le quantità residue sui due DDT di prova.',
+    },
+  },
+  {
+    ids: ['createDeliveryBilling'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Combine two test deliveries. Retry, inspect one draft, then delete it and verify restored balances.',
+      it: 'Riunisci due DDT di prova. Riprova, verifica che esista una sola bozza, eliminala e controlla i residui.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

@@ -125,6 +125,10 @@ export const invoiceRecordSchema = z.strictObject({
     id: z.string().regex(/^imp_[0-9A-HJKMNP-TV-Z]{26}$/), sha256: z.string().regex(/^[a-f0-9]{64}$/),
     review_sha256: z.string().regex(/^[a-f0-9]{64}$/),
   }).optional(),
+  origin_deliveries: z.strictObject({
+    id: z.string().regex(/^dbi_[0-9A-HJKMNP-TV-Z]{26}$/), review_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    draft_review_hash: z.string().regex(/^[a-f0-9]{64}$/),
+  }).optional(),
   origin_quote: z.strictObject({
     id: z.string().regex(/^qte_[0-9A-HJKMNP-TV-Z]{26}$/), quote_sha256: z.string().regex(/^[a-f0-9]{64}$/),
     draft_review_hash: z.string().regex(/^[a-f0-9]{64}$/),

@@ -83,3 +83,39 @@ The number is final. No PDF, customer message or carrier booking runs automatica
 - Repeat the exact request with the same actor after a lost response. You receive the current record even if it has advanced. A conflicting request returns `409 delivery_note_conflict`. Re-read before any new action.
 - Use `GET /v1/delivery_notes?available=true&month=2026-12` and follow the cursor through empty pages. Availability starts at reported dispatch. Compare each line’s `quantity`, `committed` and `remaining`. A committed unit can still be on a draft.
 - The [deferred sale example](/docs/en/guides/srl/) shows how numbers and line assignments appear in XML.
+
+## Combine two deliveries in one TD24
+
+1. Dispatch the first example. Prepare a second with a different order reference, the same customer, goods, quantity and month, and the next DDT number. Report the second dispatch. Read the current ID, version and `state_sha256` of each note. Use a new consolidation reference.
+2. [Preview](/docs/en/api/operations/preview-delivery-billing/) with `delivery_notes:read`, `invoices:read` and `customers:read`. Replace the sample IDs, versions and digests. The selection uses 4 of the first 10 units and all 10 from the second shipment.
+
+```json
+{
+  "reference": "DEC-001",
+  "notes": [
+    {
+      "id": "<first_id>",
+      "version": 3,
+      "state_sha256": "<first_state_sha256>",
+      "lines": [{ "line": 1, "quantity": "4" }]
+    },
+    {
+      "id": "<second_id>",
+      "version": 3,
+      "state_sha256": "<second_state_sha256>",
+      "lines": [{ "line": 1, "quantity": "10" }]
+    }
+  ]
+}
+```
+
+3. Check both DDT numbers, the saved buyer, the latest shipping date, the line links under `document.references.delivery_notes`, €21.00 net, €4.62 VAT and €25.62 gross. Check the remaining quantities, 6 and 0. No quantities are reserved at preview. You can include `series` and `payment` before preview.
+4. [Commit](/docs/en/api/operations/create-delivery-billing/) with `delivery_notes:write`, `invoices:write` and `customers:read`. Resend the exact selection plus `review_sha256` from the preview, `expected_total` set to its `document_total` and `documents_checked: true`. The response has the single draft ID under `invoice`. The invoice links back via `origin_deliveries.id`. No fiscal number is assigned. Review issuance separately.
+5. [Read the reservation](/docs/en/api/operations/retrieve-delivery-billing/) or [list every use of a DDT](/docs/en/api/operations/list-delivery-billings/) with `delivery_notes:read` and `invoices:read`. Check the linked invoice for delivery and fiscal status. Each allocation records the quantity immediately after reservation. Read the DDT itself for today’s balance.
+
+### Limits and corrections
+
+- Up to 20 distinct DDTs and 200 rows per request. Use the original DDT line number in ascending order on each note. All shipments must be in the same month and for the same seller and saved buyer. The draft uses the last delivery date. Check the [TD24 guidance](https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf#page=26) for timing and applicability.
+- For a partial line choose a quantity with an exact cent value before VAT. The remainder must still have a positive value. This avoids charging an extra cent by splitting a line. Full residual quantities use the normal rounding rules.
+- A lost commit reply is safe to repeat as the same actor with the same body. A stale selection needs a new review. A competing writer cannot take the same units. If a buyer’s details change, review the updated draft before numbering.
+- The source, buyer identity, goods, date, DDT references and amounts stay fixed. A reviewed routing correction or new payment terms can be recorded on the draft. Reopening, an SdI rejection or a retry keeps the original allocation. A valid deletion of an unnumbered draft or void of an eligible invoice releases only its own quantities. Both actions require `delivery_notes:write` in addition to the ordinary invoice permission. The old reference remains taken.

@@ -12115,6 +12115,23 @@ components:
             type: integer
             exclusiveMinimum: 0
             maximum: 9007199254740991
+        origin_deliveries:
+          description: Read-only consolidation ID and hashes of the DDT selection and the resulting unnumbered TD24.
+          type: object
+          properties:
+            id:
+              type: string
+              pattern: ^dbi_[0-9A-HJKMNP-TV-Z]{26}$
+            review_sha256:
+              type: string
+              pattern: ^[a-f0-9]{64}$
+            draft_review_hash:
+              type: string
+              pattern: ^[a-f0-9]{64}$
+          required:
+            - id
+            - review_sha256
+            - draft_review_hash
         origin_quote:
           description: Original accepted quote and the review hash at conversion. Compare to the current review_hash to detect subsequent changes. No fiscal status is inferred.
           type: object
@@ -12830,6 +12847,23 @@ components:
             type: integer
             exclusiveMinimum: 0
             maximum: 9007199254740991
+        origin_deliveries:
+          description: Read-only consolidation ID and hashes of the DDT selection and the resulting unnumbered TD24.
+          type: object
+          properties:
+            id:
+              type: string
+              pattern: ^dbi_[0-9A-HJKMNP-TV-Z]{26}$
+            review_sha256:
+              type: string
+              pattern: ^[a-f0-9]{64}$
+            draft_review_hash:
+              type: string
+              pattern: ^[a-f0-9]{64}$
+          required:
+            - id
+            - review_sha256
+            - draft_review_hash
         origin_quote:
           description: Original accepted quote and the review hash at conversion. Compare to the current review_hash to detect subsequent changes. No fiscal status is inferred.
           type: object
@@ -14622,6 +14656,910 @@ components:
                   type: user
                   id: warehouse
                 at: "2026-12-07T08:30:00.000Z"
+    DeliveryBillingPreview:
+      type: object
+      properties:
+        object:
+          type: string
+          const: delivery_billing_preview
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        customer:
+          type: string
+          pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
+        reference:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._/-]{0,47}$
+          description: One unique reference per consolidation. Permanent even after release.
+        notes:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                pattern: ^ddt_[0-9A-HJKMNP-TV-Z]{26}$
+              version:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+              state_sha256:
+                type: string
+                pattern: ^[0-9a-f]{64}$
+              number:
+                type: string
+              date:
+                type: string
+                description: Calendar date YYYY-MM-DD in Europe/Rome.
+                examples:
+                  - "2026-12-01"
+                format: date
+              terms_sha256:
+                type: string
+                pattern: ^[0-9a-f]{64}$
+              dispatch_sha256:
+                type: string
+                pattern: ^[0-9a-f]{64}$
+              lines:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    line:
+                      type: integer
+                      minimum: 1
+                      maximum: 50
+                    quantity:
+                      type: string
+                      description: Non-negative decimal string with up to 8 decimals.
+                      examples:
+                        - "1.00"
+                      pattern: ^\d{1,12}(\.\d{1,8})?$
+                    invoice_line:
+                      type: integer
+                      exclusiveMinimum: 0
+                      maximum: 9007199254740991
+                    remaining_after:
+                      type: string
+                      description: Non-negative decimal string with up to 8 decimals.
+                      examples:
+                        - "1.00"
+                      pattern: ^\d{1,12}(\.\d{1,8})?$
+                  required:
+                    - line
+                    - quantity
+                    - invoice_line
+                    - remaining_after
+            required:
+              - id
+              - version
+              - state_sha256
+              - number
+              - date
+              - terms_sha256
+              - dispatch_sha256
+              - lines
+        date:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        document_total:
+          type: string
+          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        profile_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        customer_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        draft_review_hash:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        document:
+          type: object
+          properties:
+            review_hash:
+              type: string
+              pattern: ^[0-9a-f]{64}$
+              description: Opaque review hash of this derived document, including the buyer, VAT, stamp, series and resolved date. Use expected_review_hash on finalize and send. Independent of the XML artifact hash and the allocated number.
+            type:
+              type: string
+              enum:
+                - invoice
+                - credit_note
+                - debit_note
+            document_type:
+              type: string
+              enum:
+                - TD01
+                - TD02
+                - TD24
+                - TD04
+                - TD05
+            date:
+              type: string
+              pattern: ^\d{4}-\d{2}-\d{2}$
+              description: Data, Europe/Rome.
+            date_source:
+              type: string
+              enum:
+                - input
+                - today
+              description: "`today`: the draft is dated the day it is derived (a draft without a fixed date); finalize fixes it."
+            series:
+              description: "The numbering series code; absent: the company's default series."
+              type: string
+            customer:
+              anyOf:
+                - type: string
+                - $ref: "#/components/schemas/InvoiceParty"
+              description: "As sent: a saved customer's ID, or the inline party."
+            customer_details:
+              description: The frozen snapshot of the customer the invoice was derived for.
+              $ref: "#/components/schemas/InvoiceParty"
+            customer_tax_ids:
+              type: object
+              properties:
+                vat:
+                  type: object
+                  properties:
+                    country:
+                      type: string
+                    id:
+                      type: string
+                      pattern: ^[\x21-\x7E]{1,28}$
+                      description: "IdCodice: 1 to 28 printable ASCII characters (a foreign tax ID may hold `-`, `/` or `.`)."
+                  required:
+                    - country
+                    - id
+                tax_code:
+                  type: string
+            tax_regime:
+              type: string
+              enum:
+                - RF19
+                - RF01
+                - RF11
+                - RF18
+              description: Effective RegimeFiscale of this document. To select an enabled additional regime use operation_regime.
+            operation_regime:
+              type: string
+              enum:
+                - RF11
+                - RF18
+              description: Select an additional tax regime enabled on this company. Omit to use the main regime. RF11 and RF18 support TD01, TD04 and TD05 with explicit 0% VAT, Natura and a legal reference on every line.
+            lines:
+              type: array
+              items:
+                $ref: "#/components/schemas/InvoiceLine"
+            social_security:
+              type: array
+              items:
+                type: object
+                properties:
+                  type:
+                    type: string
+                  rate:
+                    type: string
+                  base:
+                    type: string
+                  amount:
+                    type: string
+                  vat:
+                    type: object
+                    properties:
+                      rate:
+                        type: string
+                        description: "AliquotaIVA: a decimal string."
+                      nature:
+                        type: string
+                      legal_reference:
+                        type: string
+                    required:
+                      - rate
+                  withholding:
+                    type: boolean
+                  encoding:
+                    type: string
+                    enum:
+                      - cassa_block
+                      - line
+                required:
+                  - type
+                  - rate
+                  - base
+                  - amount
+                  - vat
+                  - withholding
+                  - encoding
+            withholding_taxes:
+              type: array
+              items:
+                type: object
+                properties:
+                  type:
+                    type: string
+                  rate:
+                    type: string
+                  base:
+                    type: string
+                  amount:
+                    type: string
+                  causale:
+                    type: string
+                required:
+                  - type
+                  - rate
+                  - base
+                  - amount
+                  - causale
+            stamp_duty:
+              type: object
+              properties:
+                applies:
+                  type: boolean
+                virtual:
+                  type: boolean
+                amount:
+                  type: string
+                threshold:
+                  type: string
+                trigger_base:
+                  type: string
+                charged_to_customer:
+                  type: boolean
+                included_in_total:
+                  type: boolean
+              required:
+                - applies
+                - virtual
+                - amount
+                - threshold
+                - trigger_base
+                - charged_to_customer
+                - included_in_total
+            notes:
+              type: array
+              items:
+                type: object
+                properties:
+                  text:
+                    type: string
+                  derived:
+                    type: boolean
+                  derived_by:
+                    type: string
+                  causale:
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - text
+                  - derived
+                  - causale
+              description: The derived wording first (stripped from every write), then your notes; each with its Causale elements.
+            vat_summary:
+              type: array
+              items:
+                type: object
+                properties:
+                  rate:
+                    type: string
+                  nature:
+                    type: string
+                  esigibilita:
+                    type: string
+                    enum:
+                      - I
+                      - D
+                      - S
+                  taxable_amount:
+                    type: string
+                  vat_amount:
+                    type: string
+                  legal_reference:
+                    type: string
+                required:
+                  - rate
+                  - taxable_amount
+                  - vat_amount
+            totals:
+              type: object
+              properties:
+                lines:
+                  type: string
+                social_security:
+                  type: string
+                stamp_duty_recharge:
+                  type: string
+                taxable:
+                  type: string
+                vat:
+                  type: string
+                document_total:
+                  type: string
+                  description: "ImportoTotaleDocumento: a decimal string."
+                withholding:
+                  type: string
+                amount_payable:
+                  type: string
+                  description: "ImportoPagamento: a decimal string."
+                revenue_effect:
+                  type: string
+                  description: "The signed effect on revenue: + for an invoice or a debit note, − for a credit note (API-03): a decimal string."
+              required:
+                - lines
+                - social_security
+                - stamp_duty_recharge
+                - taxable
+                - vat
+                - document_total
+                - withholding
+                - amount_payable
+                - revenue_effect
+            payment:
+              type: object
+              properties:
+                terms:
+                  type: string
+                method:
+                  type: string
+                due_date:
+                  type: string
+                  pattern: ^\d{4}-\d{2}-\d{2}$
+                iban:
+                  type: string
+                amount:
+                  type: string
+              required:
+                - amount
+            delivery:
+              type: object
+              properties:
+                recipient_code:
+                  type: string
+                pec:
+                  type: string
+                channel:
+                  type: string
+                  enum:
+                    - recipient_code
+                    - pec
+                    - none
+                    - foreign
+                    - pa_office
+                courtesy_copy:
+                  type: boolean
+              required:
+                - recipient_code
+                - channel
+                - courtesy_copy
+            sdi_blocked:
+              type: boolean
+            document_channel:
+              type: string
+              enum:
+                - sdi
+                - paper_health
+            issuer_rea:
+              type: object
+              propertyNames:
+                type: string
+              additionalProperties: {}
+            overrides:
+              type: object
+              properties:
+                stamp_duty:
+                  type: object
+                  properties:
+                    charge_customer:
+                      type: boolean
+                    applies:
+                      type: boolean
+                social_security:
+                  type: object
+                  properties:
+                    recharge:
+                      type: boolean
+                withholding:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                      rate:
+                        type: string
+                      causale:
+                        type: string
+                    required:
+                      - type
+                      - rate
+                      - causale
+            related_document:
+              type: object
+              properties:
+                number:
+                  type: string
+                date:
+                  type: string
+                  pattern: ^\d{4}-\d{2}-\d{2}$
+                sdi_id:
+                  type: string
+              required:
+                - number
+                - date
+            references:
+              type: object
+              propertyNames:
+                type: string
+              additionalProperties: {}
+            altri_dati_gestionali:
+              type: array
+              items:
+                type: object
+                propertyNames:
+                  type: string
+                additionalProperties: {}
+            client_reference_id:
+              type: string
+            metadata:
+              type: object
+              propertyNames:
+                type: string
+              additionalProperties:
+                type: string
+            rules_version:
+              type: string
+              description: The rule pack and the SdI rule set the invoice was derived with (`it-2026.1+sdi-1.8.4`).
+            derivation_fingerprint:
+              type: string
+              description: "What the derivation depended on: a change of profile, customer or rule pack makes a draft `derivation_stale`."
+          required:
+            - review_hash
+            - type
+            - document_type
+            - date
+            - date_source
+            - customer
+            - customer_details
+            - customer_tax_ids
+            - tax_regime
+            - lines
+            - social_security
+            - withholding_taxes
+            - stamp_duty
+            - notes
+            - vat_summary
+            - totals
+            - delivery
+            - sdi_blocked
+            - document_channel
+            - overrides
+            - rules_version
+            - derivation_fingerprint
+      required:
+        - object
+        - company
+        - livemode
+        - customer
+        - reference
+        - notes
+        - date
+        - document_total
+        - profile_version
+        - customer_version
+        - draft_review_hash
+        - review_sha256
+        - document
+      examples:
+        - object: delivery_billing_preview
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          customer: cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          date: "2026-12-07"
+          reference: DEC-1
+          profile_version: 1
+          customer_version: 1
+          document_total: "7.32"
+          draft_review_hash: f168cb8a18dce7317f35af0f336a35a4ee45399476a9469800fe528101dcc0fc
+          notes:
+            - id: ddt_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              version: 3
+              state_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              number: OF-DDT-2026-000001
+              date: "2026-12-07"
+              terms_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+              dispatch_sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+              lines:
+                - line: 1
+                  quantity: "4.00"
+                  invoice_line: 1
+                  remaining_after: "6.00"
+          review_sha256: db6daba48d7229a9d6b3d9b22af1567c3977f2290dc54ef03aaeb1326fda1007
+          document:
+            review_hash: f168cb8a18dce7317f35af0f336a35a4ee45399476a9469800fe528101dcc0fc
+            type: invoice
+            document_type: TD24
+            date: "2026-12-07"
+            date_source: input
+            customer: cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+            customer_details:
+              type: it_business
+              name: Cliente Sintetico S.r.l.
+              vat_number: "12352081991"
+              address:
+                street: Via degli Esempi
+                street_number: "3"
+                postal_code: "20100"
+                city: Milano
+                province: MI
+                country: IT
+              delivery:
+                recipient_code: RC00000
+            customer_tax_ids:
+              vat:
+                country: IT
+                id: "12352081991"
+            tax_regime: RF01
+            lines:
+              - number: 1
+                description: Quaderno A4
+                quantity: "4.00"
+                unit: PZ
+                unit_price: "1.50"
+                vat:
+                  rate: "22.00"
+                vat_source: input
+                kind: standard
+                amount: "6.00"
+                derived: false
+                counts_as_revenue: true
+                withholding: false
+            social_security: []
+            withholding_taxes: []
+            stamp_duty:
+              applies: false
+              virtual: false
+              amount: "0.00"
+              threshold: "77.47"
+              trigger_base: "0.00"
+              charged_to_customer: false
+              included_in_total: false
+            notes: []
+            vat_summary:
+              - rate: "22.00"
+                esigibilita: I
+                taxable_amount: "6.00"
+                vat_amount: "1.32"
+            totals:
+              lines: "6.00"
+              social_security: "0.00"
+              stamp_duty_recharge: "0.00"
+              taxable: "6.00"
+              vat: "1.32"
+              document_total: "7.32"
+              withholding: "0.00"
+              amount_payable: "7.32"
+              revenue_effect: "7.32"
+            delivery:
+              recipient_code: RC00000
+              channel: recipient_code
+              courtesy_copy: false
+            sdi_blocked: false
+            document_channel: sdi
+            issuer_rea:
+              office: RM
+              number: SBX0585443
+              share_capital: "10000.00"
+              sole_shareholder: SM
+              liquidation_status: LN
+            overrides: {}
+            references:
+              delivery_notes:
+                - number: OF-DDT-2026-000001
+                  date: "2026-12-07"
+                  lines:
+                    - 1
+            rules_version: it-2026.1+sdi-1.8.4
+            derivation_fingerprint: fnv1a64:a965ff5ec58dc52d
+    DeliveryBilling:
+      type: object
+      properties:
+        object:
+          type: string
+          const: delivery_billing
+        id:
+          type: string
+          pattern: ^dbi_[0-9A-HJKMNP-TV-Z]{26}$
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        customer:
+          type: string
+          pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
+        reference:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._/-]{0,47}$
+          description: One unique reference per consolidation. Permanent even after release.
+        notes:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                pattern: ^ddt_[0-9A-HJKMNP-TV-Z]{26}$
+              version:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+              state_sha256:
+                type: string
+                pattern: ^[0-9a-f]{64}$
+              number:
+                type: string
+              date:
+                type: string
+                description: Calendar date YYYY-MM-DD in Europe/Rome.
+                examples:
+                  - "2026-12-01"
+                format: date
+              terms_sha256:
+                type: string
+                pattern: ^[0-9a-f]{64}$
+              dispatch_sha256:
+                type: string
+                pattern: ^[0-9a-f]{64}$
+              lines:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    line:
+                      type: integer
+                      minimum: 1
+                      maximum: 50
+                    quantity:
+                      type: string
+                      description: Non-negative decimal string with up to 8 decimals.
+                      examples:
+                        - "1.00"
+                      pattern: ^\d{1,12}(\.\d{1,8})?$
+                    invoice_line:
+                      type: integer
+                      exclusiveMinimum: 0
+                      maximum: 9007199254740991
+                    remaining_after:
+                      type: string
+                      description: Non-negative decimal string with up to 8 decimals.
+                      examples:
+                        - "1.00"
+                      pattern: ^\d{1,12}(\.\d{1,8})?$
+                  required:
+                    - line
+                    - quantity
+                    - invoice_line
+                    - remaining_after
+            required:
+              - id
+              - version
+              - state_sha256
+              - number
+              - date
+              - terms_sha256
+              - dispatch_sha256
+              - lines
+        date:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        document_total:
+          type: string
+          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        profile_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        customer_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        draft_review_hash:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        invoice:
+          type: string
+          pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+        actor:
+          type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - user
+                - api_key
+            id:
+              type: string
+              pattern: ^[A-Za-z0-9_-]{1,128}$
+          required:
+            - type
+            - id
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        status:
+          type: string
+          enum:
+            - committed
+            - released
+          description: Committed includes unnumbered drafts. Always read the invoice itself for the fiscal state.
+        release:
+          anyOf:
+            - type: object
+              properties:
+                reason:
+                  type: string
+                  enum:
+                    - draft_deleted
+                    - invoice_voided
+                at:
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                actor:
+                  type: object
+                  properties:
+                    type:
+                      type: string
+                      enum:
+                        - user
+                        - api_key
+                    id:
+                      type: string
+                      pattern: ^[A-Za-z0-9_-]{1,128}$
+                  required:
+                    - type
+                    - id
+              required:
+                - reason
+                - at
+                - actor
+            - type: "null"
+      required:
+        - object
+        - id
+        - company
+        - livemode
+        - customer
+        - reference
+        - notes
+        - date
+        - document_total
+        - profile_version
+        - customer_version
+        - draft_review_hash
+        - review_sha256
+        - invoice
+        - actor
+        - created
+        - status
+        - release
+      examples:
+        - object: delivery_billing
+          id: dbi_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          customer: cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          date: "2026-12-07"
+          reference: DEC-1
+          profile_version: 1
+          customer_version: 1
+          document_total: "7.32"
+          draft_review_hash: f168cb8a18dce7317f35af0f336a35a4ee45399476a9469800fe528101dcc0fc
+          notes:
+            - id: ddt_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              version: 3
+              state_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              number: OF-DDT-2026-000001
+              date: "2026-12-07"
+              terms_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+              dispatch_sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+              lines:
+                - line: 1
+                  quantity: "4.00"
+                  invoice_line: 1
+                  remaining_after: "6.00"
+          review_sha256: db6daba48d7229a9d6b3d9b22af1567c3977f2290dc54ef03aaeb1326fda1007
+          invoice: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          actor:
+            type: user
+            id: billing
+          created: "2026-12-07T10:00:00.000Z"
+          status: committed
+          release: null
+    DeliveryBillingList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeliveryBilling"
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - data
+        - has_more
+        - next_cursor
+      examples:
+        - object: list
+          data:
+            - object: delivery_billing
+              id: dbi_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              livemode: false
+              customer: cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              date: "2026-12-07"
+              reference: DEC-1
+              profile_version: 1
+              customer_version: 1
+              document_total: "7.32"
+              draft_review_hash: f168cb8a18dce7317f35af0f336a35a4ee45399476a9469800fe528101dcc0fc
+              notes:
+                - id: ddt_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+                  version: 3
+                  state_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                  number: OF-DDT-2026-000001
+                  date: "2026-12-07"
+                  terms_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                  dispatch_sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+                  lines:
+                    - line: 1
+                      quantity: "4.00"
+                      invoice_line: 1
+                      remaining_after: "6.00"
+              review_sha256: db6daba48d7229a9d6b3d9b22af1567c3977f2290dc54ef03aaeb1326fda1007
+              invoice: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              actor:
+                type: user
+                id: billing
+              created: "2026-12-07T10:00:00.000Z"
+              status: committed
+              release: null
+          has_more: false
+          next_cursor: null
     Quote:
       type: object
       properties:
@@ -27459,6 +28397,260 @@ components:
           action: dispatched
           evidence_checked: true
           evidence_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    DeliveryBillingPreviewRequest:
+      type: object
+      properties:
+        reference:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._/-]{0,47}$
+          description: One unique reference per consolidation. Permanent even after release.
+        series:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_-]{0,9}$
+          description: "Numbering series: 1 to 10 letters, digits, `_` or `-`, starting with a letter or digit."
+          examples:
+            - FV
+        payment:
+          type: object
+          properties:
+            terms:
+              type: string
+              enum:
+                - TP01
+                - TP02
+                - TP03
+            method:
+              type: string
+              enum:
+                - MP01
+                - MP02
+                - MP03
+                - MP04
+                - MP05
+                - MP06
+                - MP07
+                - MP08
+                - MP09
+                - MP10
+                - MP11
+                - MP12
+                - MP13
+                - MP14
+                - MP15
+                - MP16
+                - MP17
+                - MP18
+                - MP19
+                - MP20
+                - MP21
+                - MP22
+                - MP23
+            due_date:
+              type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            iban:
+              type: string
+              description: IBAN in electronic format (spaces are removed).
+              examples:
+                - IT60X0542811101000000123456
+          additionalProperties: false
+        notes:
+          minItems: 1
+          maxItems: 20
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                pattern: ^ddt_[0-9A-HJKMNP-TV-Z]{26}$
+              version:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+              state_sha256:
+                type: string
+                pattern: ^[0-9a-f]{64}$
+              lines:
+                minItems: 1
+                maxItems: 50
+                type: array
+                items:
+                  type: object
+                  properties:
+                    line:
+                      type: integer
+                      minimum: 1
+                      maximum: 50
+                    quantity:
+                      type: string
+                      description: Non-negative decimal string with up to 8 decimals.
+                      examples:
+                        - "1.00"
+                      pattern: ^\d{1,12}(\.\d{1,8})?$
+                  required:
+                    - line
+                    - quantity
+                  additionalProperties: false
+            required:
+              - id
+              - version
+              - state_sha256
+              - lines
+            additionalProperties: false
+          description: Distinct dispatched notes for one buyer and calendar month. Select original lines in ascending order, at most 200 lines in all.
+      required:
+        - reference
+        - notes
+      additionalProperties: false
+      examples:
+        - reference: DEC-1
+          notes:
+            - id: ddt_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              version: 3
+              state_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              lines:
+                - line: 1
+                  quantity: "4.00"
+    DeliveryBillingRequest:
+      type: object
+      properties:
+        reference:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._/-]{0,47}$
+          description: One unique reference per consolidation. Permanent even after release.
+        series:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_-]{0,9}$
+          description: "Numbering series: 1 to 10 letters, digits, `_` or `-`, starting with a letter or digit."
+          examples:
+            - FV
+        payment:
+          type: object
+          properties:
+            terms:
+              type: string
+              enum:
+                - TP01
+                - TP02
+                - TP03
+            method:
+              type: string
+              enum:
+                - MP01
+                - MP02
+                - MP03
+                - MP04
+                - MP05
+                - MP06
+                - MP07
+                - MP08
+                - MP09
+                - MP10
+                - MP11
+                - MP12
+                - MP13
+                - MP14
+                - MP15
+                - MP16
+                - MP17
+                - MP18
+                - MP19
+                - MP20
+                - MP21
+                - MP22
+                - MP23
+            due_date:
+              type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            iban:
+              type: string
+              description: IBAN in electronic format (spaces are removed).
+              examples:
+                - IT60X0542811101000000123456
+          additionalProperties: false
+        notes:
+          minItems: 1
+          maxItems: 20
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                pattern: ^ddt_[0-9A-HJKMNP-TV-Z]{26}$
+              version:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+              state_sha256:
+                type: string
+                pattern: ^[0-9a-f]{64}$
+              lines:
+                minItems: 1
+                maxItems: 50
+                type: array
+                items:
+                  type: object
+                  properties:
+                    line:
+                      type: integer
+                      minimum: 1
+                      maximum: 50
+                    quantity:
+                      type: string
+                      description: Non-negative decimal string with up to 8 decimals.
+                      examples:
+                        - "1.00"
+                      pattern: ^\d{1,12}(\.\d{1,8})?$
+                  required:
+                    - line
+                    - quantity
+                  additionalProperties: false
+            required:
+              - id
+              - version
+              - state_sha256
+              - lines
+            additionalProperties: false
+          description: Distinct dispatched notes for one buyer and calendar month. Select original lines in ascending order, at most 200 lines in all.
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        expected_total:
+          type: string
+          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        documents_checked:
+          type: boolean
+          const: true
+      required:
+        - reference
+        - notes
+        - review_sha256
+        - expected_total
+        - documents_checked
+      additionalProperties: false
+      examples:
+        - reference: DEC-1
+          notes:
+            - id: ddt_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              version: 3
+              state_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              lines:
+                - line: 1
+                  quantity: "4.00"
+          review_sha256: db6daba48d7229a9d6b3d9b22af1567c3977f2290dc54ef03aaeb1326fda1007
+          expected_total: "7.32"
+          documents_checked: true
     QuoteCreateRequest:
       type: object
       properties:
@@ -38530,7 +39722,7 @@ paths:
       summary: Update a draft invoice
       tags:
         - Invoices
-      description: "A supplied customer ID needs customer read access. Changes a draft with a JSON Merge Patch (`application/json` or `application/merge-patch+json`) of its canonical input, and derives it again with the profile of today. Send `If-Match` with the `ETag` you read: another version is `412 precondition_failed`. A finalized or voided invoice is `409 invoice_not_draft` (reopen it first). A reopened live invoice whose file was downloaded keeps its date (`422 numbering.date_held`). A patch that changes nothing derived answers the draft as it is."
+      description: "A supplied customer ID needs customer read access. Changes a draft with a JSON Merge Patch (`application/json` or `application/merge-patch+json`) of its canonical input, and derives it again with the profile of today. Send `If-Match` with the `ETag` you read: another version is `412 precondition_failed`. A finalized or voided invoice is `409 invoice_not_draft` (reopen it first). A reopened live invoice whose file was downloaded keeps its date (`422 numbering.date_held`). A draft from delivery notes retains the buyer, date, sales lines, amounts and DDT assignment. A patch that changes nothing derived answers the draft as it is."
       requestBody:
         required: true
         content:
@@ -38601,7 +39793,7 @@ paths:
       summary: Delete a draft invoice
       tags:
         - Invoices
-      description: Deletes a draft and releases its `client_reference_id`. A finalized or voided invoice is `409 invoice_not_draft`; a reopened draft keeps its number, so it is `409 invoice_number_held` (finalize it again, or void it while it holds the highest number). Members delete their own drafts only.
+      description: Deletes a draft and releases its `client_reference_id`. For a managed DDT draft this also requires delivery_notes:write and restores just its reserved quantities. A finalized or voided invoice is `409 invoice_not_draft`; a reopened draft keeps its number, so it is `409 invoice_number_held` (finalize it again, or void it while it holds the highest number). Members delete their own drafts only.
       parameters:
         - schema:
             type: string
@@ -39113,7 +40305,7 @@ paths:
       summary: Void an invoice and release its number
       tags:
         - Invoices
-      description: "Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (a gap would remain: reopen it to correct it instead). The series counter goes back by one in the same transaction, so the next finalize takes the number again. A live invoice whose XML was downloaded may have been sent to SdI by hand, so its number counts as issued and it cannot be voided, even after a reopen: `409 invoice_exported`; one that was sent to SdI, even if rejected and reopened, is never voided either (`409 invoice_sent`). A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:issue`."
+      description: "For a DDT consolidation this also needs delivery_notes:write and releases the reserved quantities. Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (a gap would remain: reopen it to correct it instead). The series counter goes back by one in the same transaction, so the next finalize takes the number again. A live invoice whose XML was downloaded may have been sent to SdI by hand, so its number counts as issued and it cannot be voided, even after a reopen: `409 invoice_exported`; one that was sent to SdI, even if rejected and reopened, is never voided either (`409 invoice_sent`). A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:issue`."
       parameters:
         - schema:
             type: string
@@ -39315,6 +40507,274 @@ paths:
         exercise:
           en: Look up a test reference and follow its status and attempts, including late receipts.
           it: Cerca un riferimento di prova e controlla stato e tentativi anche dopo ricevute tardive.
+  /v1/delivery_billings/preview:
+    post:
+      operationId: previewDeliveryBilling
+      summary: Preview a deferred sale
+      tags:
+        - Invoices
+      description: Check the DDT IDs, current versions, digests and line quantities for one customer and month. See the TD24 dated on the last delivery and remaining quantities before committing. Scoped to one company and mode. Never numbers or sends an invoice.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeliveryBillingPreviewRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Controlla la fattura differita
+      x-openfatture-scopes:
+        - delivery_notes:read
+        - invoices:read
+        - customers:read
+      responses:
+        "200":
+          description: Unreserved selection and resulting invoice.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryBillingPreview"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Inspect each allocation and compare remaining quantities with the two simulated notes.
+          it: Controlla gli utilizzi e confronta le quantità residue sui due DDT di prova.
+  /v1/delivery_billings:
+    post:
+      operationId: createDeliveryBilling
+      summary: Reserve quantities and create a TD24 draft
+      tags:
+        - Invoices
+      description: Submit the identical selection with the reviewed digest and gross total. All source balances, links and the invoice draft commit together. Retry as the same actor with the same body and reference. Deleting the unnumbered draft or validly voiding it requires delivery_notes:write and releases its quantities without reusing its reference. Scoped to one company and mode. Never numbers or sends an invoice.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeliveryBillingRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Impegna le quantità e crea una bozza TD24
+      x-openfatture-scopes:
+        - delivery_notes:write
+        - invoices:write
+        - customers:read
+      responses:
+        "200":
+          description: The original result with its current release status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryBilling"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        "201":
+          description: Reservation and draft link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryBilling"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Location:
+              $ref: "#/components/headers/Location"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: isolated
+        exercise:
+          en: Combine two test deliveries. Retry, inspect one draft, then delete it and verify restored balances.
+          it: Riunisci due DDT di prova. Riprova, verifica che esista una sola bozza, eliminala e controlla i residui.
+  /v1/delivery_billings/{id}:
+    get:
+      operationId: retrieveDeliveryBilling
+      summary: Inspect a delivery reservation
+      tags:
+        - Invoices
+      description: Follow the immutable invoice and DDT line assignments, including any later release. The remaining_after values describe the reservation instant. Read each DDT for current availability. Scoped to one company and mode. Never numbers or sends an invoice.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^dbi_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Controlla le quantità impegnate
+      x-openfatture-scopes:
+        - delivery_notes:read
+        - invoices:read
+      responses:
+        "200":
+          description: One reservation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryBilling"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Inspect each allocation and compare remaining quantities with the two simulated notes.
+          it: Controlla gli utilizzi e confronta le quantità residue sui due DDT di prova.
+  /v1/delivery_notes/{id}/billings:
+    get:
+      operationId: listDeliveryBillings
+      summary: List a delivery note’s reservations
+      tags:
+        - Invoices
+      description: See every reservation for this note, including those released. Each entry identifies all the notes on the same sale. Follow the cursor for older entries. Scoped to one company and mode. Never numbers or sends an invoice.
+      parameters:
+        - schema:
+            default: 10
+            type: integer
+            minimum: 1
+            maximum: 10
+          in: query
+          name: limit
+          required: false
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            pattern: ^ddt_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca le fatture collegate al DDT
+      x-openfatture-scopes:
+        - delivery_notes:read
+        - invoices:read
+      x-openfatture-default-sort: id desc
+      responses:
+        "200":
+          description: Delivery reservation history.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryBillingList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Inspect each allocation and compare remaining quantities with the two simulated notes.
+          it: Controlla gli utilizzi e confronta le quantità residue sui due DDT di prova.
   /v1/delivery_notes:
     get:
       operationId: listDeliveryNotes
