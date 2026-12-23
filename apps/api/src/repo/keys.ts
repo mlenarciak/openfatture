@@ -79,6 +79,13 @@ export const keys = Object.freeze({
   // User partition: memberships in both directions are written in one transaction with MEMBER# (§4.5)
   membership: (sub: string, of: AccountScope | TenantScope): Key => ({ pk: `USER#${subject(sub)}`, sk: `MEMBERSHIP#${'company' in of ? company(of) : account(of)}` }),
   // Mode partition
+  creditLink: (scope: TenantScope, source: string, note: string): Key => ({ pk: partition(scope), sk: ['CLINK', id(source), id(note)].join('#') }),
+  paymentByVersion: (scope: TenantScope, document: string, version: number): Key =>
+    ({ pk: partition(scope), sk: ['CPAY', id(document), padded(version, 12)].join('#') }),
+  paymentReference: (scope: TenantScope, reference: string): Key => ({ pk: partition(scope), sk: 'CREF#' + sha256(part(reference)) }),
+  paymentReversal: (scope: TenantScope, payment: string): Key => ({ pk: partition(scope), sk: 'CREV#' + id(payment) }),
+  collectionChange: (scope: TenantScope, document: string, version: number): Key =>
+    ({ pk: partition(scope), sk: ['CHOLD', id(document), padded(version, 12)].join('#') }),
   installationReference: (scope: TenantScope, reference: string): Key => ({ pk: partition(scope), sk: 'INSREF#' + sha256(part(reference)) }),
   usage: (scope: TenantScope, period: string, created: string, resource: string): Key => ({
     pk: partition(scope), sk: ['USG', part(period), part(created), id(resource)].join('#'),
@@ -196,6 +203,10 @@ export function writeZone(scope: TenantScope, key: Key): WriteZone {
 }
 
 /** Stable table queries also work immediately after a review, without waiting for an index refresh. */
+export const creditLinksQuery = (scope: TenantScope, document: string) =>
+  ({ pk: partition(scope), sk: { prefix: 'CLINK#' + id(document) + '#' }, order: 'asc' as const });
+export const paymentQuery = (scope: TenantScope, document: string) =>
+  ({ pk: partition(scope), sk: { prefix: 'CPAY#' + id(document) + '#' }, order: 'desc' as const });
 export const installationQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'INS#' }, order: 'desc' as const });
 export const usageQuery = (scope: TenantScope, period: string) => ({
   pk: partition(scope), sk: { prefix: 'USG#' + part(period) + '#' }, order: 'asc' as const,

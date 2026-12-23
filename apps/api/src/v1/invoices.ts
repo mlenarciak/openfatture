@@ -31,7 +31,7 @@ import { findSeries } from './numbering.js';
 import type { RequestLease, StoredResult } from '../repo/index.js';
 import { once, retryHeader } from './invoice-idempotency.js';
 import { reviewHash } from './invoice-review.js';
-import { adjustmentInput, adjustmentRequest, checkAdjustment, fenceOriginal, requireOriginal, type AdjustmentType } from './invoice-notes.js';
+import { adjustmentInput, adjustmentRequest, lineOrigins, checkAdjustment, fenceOriginal, requireOriginal, type AdjustmentType } from './invoice-notes.js';
 
 /**
  * Invoices (plan §2.1.4, §2.2, §3.3, §3.8; PR-31): drafts (create, list, retrieve, JSON Merge Patch with `If-Match`,
@@ -47,7 +47,7 @@ export const INVOICE_BODY_LIMIT = INVOICE_LIMITS.max_request_bytes + 64 * 1024;
 /** A stored record must fit a DynamoDB item (400 KB) with its keys, stamp and index attributes. */
 const MAX_RECORD_BYTES = 380 * 1024;
 /** The representation's members a client may send back: ignored on a write. */
-const READ_ONLY = ['object', 'id', 'livemode', 'status', 'number', 'version', 'revision', 'created', 'updated', 'finalized_at', 'exported_at', 'defaults_applied', 'warnings', 'derivation_stale', 'artifacts', 'fiscal_issuance', 'sdi', 'origin_invoice', 'review_hash'];
+const READ_ONLY = ['object', 'id', 'livemode', 'status', 'number', 'version', 'revision', 'created', 'updated', 'finalized_at', 'exported_at', 'defaults_applied', 'warnings', 'derivation_stale', 'artifacts', 'fiscal_issuance', 'sdi', 'origin_invoice', 'origin_lines', 'review_hash'];
 /** Warnings about the request itself, returned with the write but not kept on the invoice. */
 const REQUEST_ONLY = new Set(['line.derived_stripped', 'line.output_field_ignored', 'date.pinned']);
 /** The warnings an invoice keeps: those of the request itself are answered with the write only. */
@@ -165,7 +165,7 @@ export function present(record: InvoiceRecord, locale: Locale, options: { stale?
   return {
     object: 'invoice' as const, id: record.id, livemode: record.livemode, status: record.status, number: record.numbering?.number ?? null,
     version: record.version, revision: record.revision, created: record.created, updated: record.updated, finalized_at: record.finalized_at ?? null,
-    exported_at: record.exported_at ?? null, ...(record.origin_invoice ? { origin_invoice: record.origin_invoice } : {}),
+    exported_at: record.exported_at ?? null, ...(record.origin_invoice ? { origin_invoice: record.origin_invoice, ...(record.origin_lines ? { origin_lines: record.origin_lines } : {}) } : {}),
     fiscal_issuance: record.fiscal_issuance ?? 'not_issued', sdi: presentSdi(record.sdi, locale),
     ...document, review_hash: reviewHash(documentOf(record), record.livemode), ...(record.numbering ? { series: record.numbering.series_code } : {}),
     defaults_applied: ungroup(record.defaults).flatMap(({ group: { occurrences: _at, ...entry }, occurrence }) => presentDefault({ ...entry, pointer: occurrence.pointer }, locale) ?? []),
@@ -200,7 +200,7 @@ function listItem(record: InvoiceRecord) {
   return {
     object: 'invoice' as const, id: record.id, livemode: record.livemode, status: record.status, number: record.numbering?.number ?? null,
     version: record.version, revision: record.revision, created: record.created, updated: record.updated, finalized_at: record.finalized_at ?? null,
-    exported_at: record.exported_at ?? null, ...(record.origin_invoice ? { origin_invoice: record.origin_invoice } : {}),
+    exported_at: record.exported_at ?? null, ...(record.origin_invoice ? { origin_invoice: record.origin_invoice, ...(record.origin_lines ? { origin_lines: record.origin_lines } : {}) } : {}),
     fiscal_issuance: record.fiscal_issuance ?? 'not_issued',
     sdi: record.sdi ? { phase: record.sdi.phase ?? null, best_attempt: record.sdi.best_attempt, sdi_id: record.sdi.sdi_id ?? null, delivered_at: record.sdi.delivered_at ?? null, available_at: record.sdi.available_at ?? null, operator_alarm: record.sdi.operator_alarm } : null,
     type: document.type, document_type: document.document_type, date: document.date, series: record.numbering?.series_code ?? document.series ?? null,
@@ -356,12 +356,13 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     return present(record, locale, { stale });
   }
 
-  async function createDraft(access: CompanyAccess, reply: FastifyReply, locale: Locale, raw: Record<string, unknown>, lease?: RequestLease, adjustment?: { original: InvoiceRecord; type: AdjustmentType }) {
+  async function createDraft(access: CompanyAccess, reply: FastifyReply, locale: Locale, raw: Record<string, unknown>, lease?: RequestLease, adjustment?: { original: InvoiceRecord; type: AdjustmentType; origins?: number[]; copy: boolean }) {
     const { result } = await deriveWrite(access, raw, locale, adjustment);
+    const links = adjustment && lineOrigins(adjustment.original, result.invoice, locale, adjustment.origins, adjustment.copy);
     const stamp = now();
     const record = invoiceRecordSchema.parse({
       object: 'invoice', id: `inv_${ulid(stamp.getTime())}`, livemode: access.mode === 'live', status: 'draft', ...derivedParts(result, raw),
-      ...(adjustment ? { origin_invoice: adjustment.original.id } : {}),
+      ...(adjustment ? { origin_invoice: adjustment.original.id, ...(links ? { origin_lines: links } : {}) } : {}),
       version: 1, revision: 1, created_by: access.actor, created: stamp.toISOString(), updated: stamp.toISOString(),
     });
     fits(record, access.scope, locale);
@@ -399,7 +400,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
         const scope = await scopeOf(access);
         requireOriginal(original, scope.profile);
         const raw = adjustmentInput(original, type, request.body ?? {}, scope.today);
-        return createDraft(access, reply, locale, raw, lease, { original, type });
+        return createDraft(access, reply, locale, raw, lease, { original, type, copy: !request.body?.lines, ...(request.body?.origin_lines ? { origins: request.body.origin_lines } : {}) });
       }, entry => replayDraft(access, reply, locale, entry));
     });
   }
@@ -519,6 +520,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
       const { result } = await deriveWrite(access, merged, locale, original ? {
         original, type: documentOf(current).type === 'credit_note' ? 'credit_note' : 'debit_note',
       } : undefined);
+      if (original && current.origin_lines) lineOrigins(original, result.invoice, locale, current.origin_lines);
       if (current.numbering) requireHeldSeries(result.invoice.series, current.numbering.series_code, locale);
       // A live invoice whose file was handed out keeps its date: after SdI's rejection it is sent again corrected under
       // the same number and date (Circ. AdE 13/E/2018 §1.6), never under its number with another date.

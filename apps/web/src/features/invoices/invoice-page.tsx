@@ -4,7 +4,7 @@
  * then what to do next: send it, send it again, or "Correggi e reinvia" after a rejection, which keeps the number
  * and the date. The page reads the invoice again every 1.5 s while SdI has not answered.
  */
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, CircleDashed, CopyPlus, Download, Printer, FlaskConical, LoaderCircle, PencilLine, X } from 'lucide-react';
@@ -191,8 +191,10 @@ function Adjustments({ company, source }: { company: string; source: Invoice }) 
 }
 
 /** `refresh`: a failed or paused re-read of an invoice in transmission, said without hiding the page. */
+const DocumentBalance = lazy(async () => ({ default: (await import('./balances')).DocumentBalance }));
+
 export function InvoiceDetail({ company, invoice, refresh }: { company: string; invoice: Invoice; refresh?: string }) {
-  const { invoices, issue, send, draft, customers } = useRights();
+  const { invoices, issue, send, draft, customers, collections } = useRights();
   const { live, keys, api, invoiceAt, check } = useBilling(company);
   const [confirm, setConfirm] = useState<Invoice>();
   const i18n = useI18n();
@@ -254,6 +256,9 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
         {alarm && <p className="form-failure">{t('invoices.explain.operator')}</p>}
         {!issue && !draft && !send && <p className="field-hint">{t('invoices.readOnly')}</p>}
         {invoice.status !== 'voided' && invoice.status !== 'draft' && <Timeline invoice={invoice} />}
+        {collections && invoices && !alarm && invoice.sdi && invoice.type !== 'credit_note' && invoice.fiscal_issuance === 'issued' &&
+          (invoice.status === 'delivered' || invoice.status === 'not_delivered') &&
+          <Suspense fallback={null}><DocumentBalance key={invoice.id} company={company} id={invoice.id} inline /></Suspense>}
         {issue && !live && !alarm && invoice.status === 'draft' && (stale ? <section className="next-step">
           <p role="alert">{t('srl.recheck.stale')}</p>
           <Button variant="outline" onClick={() => {

@@ -23,7 +23,7 @@ export const subscriptions = z.array(topic).min(1).max(64).refine(items => new S
 export const resourceAction = (name: Topic) => {
   if (name.startsWith('customer.')) return 'customers.read';
   if (name.startsWith('product.')) return 'products.read';
-  if (name.startsWith('received_invoice.') || name === 'purchase.created') return 'received_invoices.read';
+  if (name.startsWith('received_invoice.') || name === 'purchase.created' || name === 'payable.updated') return 'received_invoices.read';
   return 'invoices.read';
 };
 

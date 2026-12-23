@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { requireReview } from './invoice-review.js';
 import type { WriteOp } from '@openfatture/storage';
 import { once, retryHeader } from './invoice-idempotency.js';
-import { checkAdjustment, creditReservation, fenceOriginal, issuerFingerprint, requireOriginal } from './invoice-notes.js';
+import { lineOrigins, checkAdjustment, creditReservation, fenceOriginal, issuerFingerprint, requireOriginal } from './invoice-notes.js';
 import { MAX_REGISTER_SEQUENCE, requireExpectedDocument } from './numbering.js';
 import { decimalToUnits, invoiceToInput, todayInRome, type DeriveResult, type Invoice, type SeriesContext } from '@openfatture/domain';
 import { TransactionConflictError, when, type Key } from '@openfatture/storage';
@@ -144,6 +144,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     const fail = (result: DeriveResult) => { if (!result.invoice || result.errors.length > 0) throw invalid(result.errors, locale, checked, result.invoice); return result as DeriveResult & { invoice: Invoice }; };
     const dated = fail(deriveInput(checked, derive, customer));
     const original = current.origin_invoice ? requireOriginal(await read(scope, current.origin_invoice), derive.profile) : undefined;
+    if (original && current.origin_lines) lineOrigins(original, dated.invoice, locale, current.origin_lines);
     if (original) checkAdjustment(original, dated.invoice, documentOf(current).type === 'credit_note' ? 'credit_note' : 'debit_note', locale);
     const refused = await refusals(scope, input, dated.invoice, locale, !!original);
     if (refused.length > 0) throw new ProblemError('validation_failed', { errors: refused });

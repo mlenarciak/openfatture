@@ -24,6 +24,7 @@ export const openapiOptions: FastifyDynamicSwaggerOptions = {
     tags: [
       { name: 'Me', description: 'The credential of a request, and the signed-in user\'s accounts and companies.' },
       { name: 'API keys', description: 'Issue, inspect, rotate and revoke scoped credentials. Only the creation and rotation responses include a secret.' },
+      { name: 'Collections', description: 'Cash entries and reversals for issued sales and approved purchases.' },
       { name: 'Apps', description: 'Customer-controlled integration grants and monthly usage.' },
       { name: 'Purchases', description: 'Inspect incoming evidence and record an accounting decision for each eligible body.' },
       { name: 'History', description: 'Bring in historical evidence and retrieve a reproducible manifest without dispatch.' },

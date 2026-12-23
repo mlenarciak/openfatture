@@ -57,3 +57,5 @@ Nel [simulatore](/docs/it/api/operations/simulate-received-invoice/) usa un nuov
 Buste firmate, ZIP, documenti non supportati e prove mancanti o discordanti richiedono un controllo manuale. Le simulazioni mantengono i byte inviati. I file di produzione che non possono essere attribuiti con certezza restano nel flusso riservato agli operatori del canale, fuori dalla posta dell’impresa. Se manca un file, comunica il riferimento della consegna all’assistenza tramite un canale sicuro. Evita allegati via email ordinaria. La posta ricevuta non sostituisce la conservazione a norma.
 
 Con `events:read` e `received_invoices:read` puoi seguire `received_invoice.created`, `received_invoice.reviewed` e `purchase.created`. Le ultime due notifiche includono `body_index`. Usa l’ID per rileggere il file o l’acquisto. Nei webhook richiedi esplicitamente gli eventi che ti servono.
+
+Dopo l’approvazione puoi [registrare un pagamento al fornitore](/docs/it/api/collections/) con l’ID dell’acquisto.

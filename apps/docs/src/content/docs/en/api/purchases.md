@@ -57,3 +57,5 @@ Use [the simulator](/docs/en/api/operations/simulate-received-invoice/) with a f
 Signed envelopes, ZIPs, unsupported documents and missing or mismatched evidence require manual investigation. Simulations retain the supplied bytes. Live files that cannot be safely assigned stay in the restricted gateway workflow. They do not appear in a company's inbox. Contact support with the delivery reference through a secure channel if a file is missing. Do not send an attachment by ordinary email or treat the inbox as statutory preservation.
 
 With `events:read` and `received_invoices:read`, follow `received_invoice.created`, `received_invoice.reviewed` and `purchase.created`. The last two include `body_index`. Fetch the file or purchase using its ID. Subscribe explicitly to the topics you need in webhooks.
+
+After approval, [record a supplier payment](/docs/en/api/collections/) with the purchase ID.

@@ -24,7 +24,7 @@ export const defaults: Settings = {
 export const delegatesKeys = (actions: readonly ManagementScope[]) => actions.includes('keys:create') || actions.includes('keys:rotate');
 export const toggle = <T>(list: T[], value: T): T[] => list.includes(value) ? list.filter(item => item !== value) : [...list, value];
 
-const allowedForAgent = (scope: string) => !scope.startsWith('webhooks:') && !['usage:read', 'received_invoices:review', 'exports:read', 'invoice_imports:write', 'company:write', 'companies:write', 'invoices:issue', 'invoices:send', 'transmissions:write'].includes(scope);
+const allowedForAgent = (scope: string) => !scope.startsWith('webhooks:') && !scope.startsWith('collections:') && !['usage:read', 'received_invoices:review', 'exports:read', 'invoice_imports:write', 'company:write', 'companies:write', 'invoices:issue', 'invoices:send', 'transmissions:write'].includes(scope);
 export function restrictAgent(settings: Settings): Settings {
   return {
     ...settings, agent: true,
@@ -58,7 +58,7 @@ export function prepare(settings: Settings, target: Target, now: number): Policy
   if (target.sandbox && mode === 'live') return 'modeError';
   const scopes = [...permissions, ...(target.owner === 'account' ? settings.companies : [])];
   if (scopes.includes('received_invoices:review') && !scopes.includes('received_invoices:read')) return 'scopeError';
-  if (!scopes.length || scopes.length > 19 || (target.owner === 'account' && scopes.some(scope => scope.startsWith('webhooks:') || scope === 'usage:read' || scope === 'exports:read' || scope === 'invoice_imports:write')) || (scopes.includes('invoice_imports:write') && !scopes.includes('exports:read')) || (agent && !scopes.every(allowedForAgent))) return 'scopeError';
+  if (!scopes.length || scopes.length > 19 || (target.owner === 'account' && scopes.some(scope => scope.startsWith('webhooks:') || scope.startsWith('collections:') || scope === 'usage:read' || scope === 'exports:read' || scope === 'invoice_imports:write')) || (scopes.includes('invoice_imports:write') && !scopes.includes('exports:read')) || (agent && !scopes.every(allowedForAgent))) return 'scopeError';
   return { ...common, scopes, mode, agent };
 }
 

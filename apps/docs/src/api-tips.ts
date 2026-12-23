@@ -146,6 +146,34 @@ const notes: Record<string, [string, string]> = {
     'Usa il mese di Roma. Somma page_units su tutte le pagine. Nessun addebito.',
     'Use the month in Rome. Sum page_units across all pages. No charges.',
   ],
+  listOpenItems: [
+    'Scegli incassi o pagamenti. Segui next_cursor anche dopo una pagina vuota.',
+    'Choose receivables or payables. Follow next_cursor even on an empty page.',
+  ],
+  retrieveOpenItem: [
+    'Prendi balance_token dal saldo corrente. Verifica le note e le sospensioni.',
+    'Take balance_token from the latest balance. Check credits and holds.',
+  ],
+  createCollectionHold: [
+    'Una sospensione blocca i solleciti. Usa null per rimuoverla.',
+    'A hold prevents reminders. Pass null to release it.',
+  ],
+  listInvoicePayments: [
+    'Somma gli incassi e sottrai gli storni.',
+    'Sum receipts and subtract reversals.',
+  ],
+  createInvoicePayment: [
+    'Usa un riferimento univoco. La registrazione non esegue un bonifico.',
+    'Use a unique reference. Recording cash never initiates a bank transfer.',
+  ],
+  listPurchasePayments: [
+    'Rileggi gli storni prima di pagare il fornitore.',
+    'Inspect reversals when reconciling the supplier.',
+  ],
+  createPurchasePayment: [
+    'Registra solo un pagamento già verificato oppure storna una registrazione errata.',
+    'Record a verified outgoing payment or reverse an incorrect entry.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

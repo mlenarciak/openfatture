@@ -14,6 +14,8 @@ export const EVENT_TYPES = [
   'customer.created', 'customer.updated', 'customer.deleted',
   'numbering_series.created', 'invoice_import.created', 'export.created',
   'product.created', 'product.updated', 'product.deleted',
+  'receivable.updated', 'payable.updated',
+  'collection.held', 'collection.released', 'payment.reversed',
   'collection.created', 'collection.deleted', 'payment.created', 'payment.deleted',
   'company.created', 'company.updated', 'company.readiness_changed', 'company.live_activated', 'company.vat_verification_changed',
   'forfettario.threshold_warning', 'forfettario.threshold_exceeded',

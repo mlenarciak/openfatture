@@ -3,7 +3,7 @@
  */
 export const EMPLOYEE_SCOPES = [
   'company:read', 'customers:read', 'customers:write', 'products:read', 'products:write',
-  'invoices:read', 'invoices:write', 'invoices:issue', 'invoices:send', 'received_invoices:read', 'received_invoices:review', 'events:read', 'transmissions:write', 'invoice_submissions:read',
+  'invoices:read', 'invoices:write', 'invoices:issue', 'invoices:send', 'received_invoices:read', 'received_invoices:review', 'events:read', 'transmissions:write', 'invoice_submissions:read', 'collections:read', 'collections:write',
 ] as const;
 export type EmployeeScope = typeof EMPLOYEE_SCOPES[number];
 export const OPERATION_SCOPES = [...EMPLOYEE_SCOPES, 'company:write', 'webhooks:write', 'webhooks:replay', 'exports:read', 'invoice_imports:write', 'usage:read'] as const;
@@ -18,6 +18,7 @@ export const DRAFT_SCOPES = ['company:read', 'customers:read', 'products:read', 
 export const ISSUE_SCOPES = ['company:read', 'customers:write', 'products:read', 'invoices:write', 'invoices:issue'] as const;
 
 export const READ_GRANTS = {
+  'collections:read': ['collections:read', 'collections:write'],
   'company:read': ['company:read', 'company:write'],
   'customers:read': ['customers:read', 'customers:write'],
   'products:read': ['products:read', 'products:write'],
@@ -41,6 +42,7 @@ export const WEBHOOK_TOPICS = [
   'invoice.queued', 'invoice.submitting', 'invoice.submitted', 'invoice.delivered', 'invoice.not_delivered',
   'invoice.rejected', 'invoice.transmission_failed', 'invoice.reconciling', 'sdi_notification.received',
   'transmission_exception.acknowledged',
+  'receivable.updated', 'payable.updated',
   'received_invoice.created', 'received_invoice.reviewed', 'purchase.created', 'numbering_series.created',
   'customer.created', 'customer.updated', 'customer.deleted', 'product.created', 'product.updated', 'product.deleted',
 ] as const;

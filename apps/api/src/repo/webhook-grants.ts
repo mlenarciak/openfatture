@@ -4,7 +4,8 @@ import { activeKey } from './credential-policy.js';
 import { authorize, type AuthzSubject } from '../v1/authz.js';
 import { resourceAction, type Topic, type Endpoint } from './webhooks.js';
 
-export const allowedTopic = (subject: AuthzSubject, type: Topic) => authorize(subject, resourceAction(type)).allowed;
+export const allowedTopic = (subject: AuthzSubject, type: Topic) => authorize(subject, resourceAction(type)).allowed &&
+  (type !== 'receivable.updated' && type !== 'payable.updated' || authorize(subject, 'collections.read').allowed);
 export const canSee = (subject: AuthzSubject, row: Endpoint) =>
   row.enabled_events.every(type => allowedTopic(subject, type));
 
