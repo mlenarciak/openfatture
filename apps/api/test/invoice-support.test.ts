@@ -50,7 +50,7 @@ it.each(Object.keys(support.regimes) as Regime[])('checks every advertised %s co
 }, 30_000);
 
 it('models direct roles, live side effects and read-only callers independently', () => {
-  expect(support.actions).toHaveLength(19);
+  expect(support.actions).toHaveLength(21);
   for (const mode of support.modes) {
     for (const role of support.company_roles) {
       const writable = !['viewer', 'accountant'].includes(role);
@@ -63,6 +63,10 @@ it('models direct roles, live side effects and read-only callers independently',
       }
       expect(decide('firstXml', selection).allowed).toBe(mode === 'test' || writable);
       expect(decide('credit', { ...selection, document: 'TD04' }).allowed).toBe(writable);
+      for (const id of ['historicalCredit', 'updateHistoricalCredit']) {
+        expect(decide(id, { ...selection, document: 'TD04' }).allowed).toBe(['owner', 'admin'].includes(role));
+        expect(decide(id, { ...selection, document: 'TD04', regime: 'RF19' }).allowed).toBe(false);
+      }
       expect(decide('debit', { ...selection, document: 'TD05' }).allowed).toBe(writable);
     }
     for (const action of support.actions) expect(decide(action.id, { mode, role: 'management' }).allowed).toBe(false);
@@ -90,6 +94,9 @@ it('requires every permission group, including conditional customer, note and XM
     expect(decide('finalizeSend', sender).allowed).toBe(false);
     expect(decide('finalizeSend', { role, scopes: ['invoices:issue', 'invoices:send'] }).allowed).toBe(true);
   }
+  const credit = { role: 'key', document: 'TD04', scopes: ['invoices:write', 'invoices:send'] };
+  expect(decide('historicalCredit', credit).missing).toEqual([['exports:read']]);
+  expect(decide('historicalCredit', { ...credit, scopes: [...credit.scopes, 'exports:read'] }).allowed).toBe(true);
   const scopes = ['invoices:issue', 'invoices:send', 'invoices:write'] as const;
   for (const scope of scopes) {
     const valid = validPolicy({ kind: 'operational', agent: true, mode: 'test', scopes: [scope],

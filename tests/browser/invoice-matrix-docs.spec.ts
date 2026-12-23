@@ -8,9 +8,11 @@ test('invoice matrix publishes versioned data from the supported documents and r
   expect(res.headers()['content-type']).toContain('application/json');
   const data = await res.json();
   expect(data.object).toBe('invoice_support.v1');
-  expect(data.actions).toHaveLength(19);
+  expect(data.actions).toHaveLength(21);
   expect(data.documents).toHaveLength(20);
   expect(data.regimes).toMatchObject({ RF11: ['TD01', 'TD04', 'TD05'], RF18: ['TD01', 'TD04', 'TD05'] });
+  const historical = data.actions.find((item: { id: string }) => item.id === 'historicalCredit');
+  expect(historical).toMatchObject({ regime: 'RF01', documents: ['TD04'], live: { roles: ['owner', 'admin'], agent: false } });
   const first = data.actions.find((item: { id: string }) => item.id === 'firstXml');
   expect(first).toMatchObject({ operation: 'retrieveInvoiceXml', method: 'GET', path: '/v1/invoices/{id}/xml' });
   expect(first.test.roles).toContain('accountant');
@@ -37,9 +39,13 @@ for (const locale of ['it', 'en'] as const) test(locale + ' invoice matrix check
   await status('credit', false);
   await select('regime').selectOption('RF11');
   await select('document').selectOption('TD02');
-  await expect(index.locator('.matrix-count')).toContainText('0 / 19');
+  await expect(index.locator('.matrix-count')).toContainText('0 / 21');
   await select('document').selectOption('TD04');
   await status('credit', true);
+  await status('historicalCredit', false);
+  await select('regime').selectOption('RF01');
+  await status('historicalCredit', true);
+  await select('regime').selectOption('RF11');
   await status('compare', false);
   await status('create', false);
   await select('role').selectOption('accountant');
@@ -89,7 +95,7 @@ for (const locale of ['it', 'en'] as const) test(locale + ' invoice matrix check
   await grant('customers:read').check();
   await status('create', true);
   await select('document').selectOption('TD17');
-  await expect(index.locator('.matrix-count')).toContainText('0 / 19');
+  await expect(index.locator('.matrix-count')).toContainText('0 / 21');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(api).toEqual([]);
   expect(violations).toEqual([]);

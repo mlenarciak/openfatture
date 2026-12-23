@@ -79,7 +79,7 @@ describe('the committed /v1 OpenAPI document', () => {
       '/v1/companies', '/v1/companies/{company}/access_events', '/v1/companies/{company}/invitations', '/v1/companies/{company}/invitations/{invitation}', '/v1/companies/{company}/members', '/v1/companies/{company}/members/{subject}', '/v1/companies/{id}', '/v1/company', '/v1/company/profile', '/v1/company/profile/test/reset_from_live', '/v1/company/vat_review', '/v1/company/vat_review/uploads', '/v1/customers', '/v1/customers/{id}',
       '/v1/events', '/v1/events/{id}', '/v1/events/{id}/redeliver',
       '/v1/exports', '/v1/exports/{id}',
-      '/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/invoice_imports', '/v1/invoice_imports/{id}', '/v1/invoice_imports/{id}/credit_basis', '/v1/invoice_imports/{id}/credit_reviews', '/v1/invoice_imports/{id}/files/{index}', '/v1/invoice_submissions/preview', '/v1/invoices', '/v1/invoices/preview', '/v1/invoices/summary', '/v1/invoices/validate', '/v1/invoices/{id}',
+      '/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/invoice_imports', '/v1/invoice_imports/{id}', '/v1/invoice_imports/{id}/credit_basis', '/v1/invoice_imports/{id}/credit_note', '/v1/invoice_imports/{id}/credit_reviews', '/v1/invoice_imports/{id}/files/{index}', '/v1/invoice_submissions/preview', '/v1/invoices', '/v1/invoices/preview', '/v1/invoices/summary', '/v1/invoices/validate', '/v1/invoices/{id}',
       '/v1/invoices/{id}/communications', '/v1/invoices/{id}/communications/preview', '/v1/invoices/{id}/communications/{message}/draft', '/v1/invoices/{id}/communications/{message}/observations',
       '/v1/invoices/{id}/credit_note', '/v1/invoices/{id}/debit_note', '/v1/invoices/{id}/finalize', '/v1/invoices/{id}/payments', '/v1/invoices/{id}/pdf', '/v1/invoices/{id}/proforma.pdf', '/v1/invoices/{id}/reopen', '/v1/invoices/{id}/send', '/v1/invoices/{id}/transmissions', '/v1/invoices/{id}/transmissions/{attempt}/files/{kind}', '/v1/invoices/{id}/void', '/v1/invoices/{id}/xml', '/v1/lookups/vat', '/v1/me', '/v1/me/consents', '/v1/me/invitations', '/v1/me/invitations/{invitation}/accept', '/v1/me/invitations/{invitation}/decline', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/meta/sandbox',
       '/v1/numbering_openings', '/v1/numbering_openings/{id}', '/v1/numbering_openings/{id}/approve', '/v1/numbering_series',
@@ -96,6 +96,7 @@ describe('the committed /v1 OpenAPI document', () => {
     // customers or products also reads them).
     const scopes: Record<string, string[]> = {
       'post /v1/invoice_imports': ['exports:read', 'invoice_imports:write'], 'get /v1/invoice_imports': ['exports:read'],
+      'post /v1/invoice_imports/{id}/credit_note': ['exports:read', 'invoices:read', 'invoices:write', 'invoices:send'],
       'get /v1/invoice_imports/{id}/credit_basis': ['exports:read', 'invoices:read'],
       'get /v1/invoice_imports/{id}/credit_reviews': ['exports:read', 'invoices:read'], 'post /v1/invoice_imports/{id}/credit_reviews': [],
       'get /v1/invoice_imports/{id}': ['exports:read'], 'get /v1/invoice_imports/{id}/files/{index}': ['exports:read'],
@@ -201,7 +202,7 @@ describe('the committed /v1 OpenAPI document', () => {
       'Communication', 'CommunicationDraft', 'CommunicationList', 'CommunicationObservationRequest', 'CommunicationPrepareRequest', 'CommunicationPreview', 'CommunicationPreviewRequest', 'Company', 'CompanyCreateRequest', 'CompanyList', 'CompanyMember', 'CompanyMemberList', 'CompanyPatchRequest', 'ConsentRequest', 'ConsentStatus', 'CreateNumberingSeriesRequest', 'Customer', 'CustomerCreateRequest', 'CustomerList', 'CustomerPatchRequest', 'DeletedObject',
       'Event', 'EventList',
       'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'FiscalProfile', 'FiscalProfilePatchRequest',
-      'HistoricalCreditBasis', 'HistoricalCreditReview', 'HistoricalCreditReviewList', 'HistoricalCreditReviewRequest',
+      'HistoricalCreditBasis', 'HistoricalCreditRequest', 'HistoricalCreditReview', 'HistoricalCreditReviewList', 'HistoricalCreditReviewRequest',
       'HistoryExport', 'HistoryExportRequest', 'HistoryManifest',
       'InvitationCreated', 'InvitationInbox', 'InviteMemberRequest', 'Invoice', 'InvoiceAdjustmentRequest', 'InvoiceCreateRequest', 'InvoiceDefaultApplied', 'InvoiceFinalizeRequest', 'InvoiceImport', 'InvoiceImportFile', 'InvoiceImportList', 'InvoiceImportRequest', 'InvoiceLine', 'InvoiceList', 'InvoiceListItem', 'InvoiceParty', 'InvoicePatchRequest', 'InvoicePdfLink', 'InvoicePreview', 'InvoicePreviewRequest', 'InvoiceReopenRequest', 'InvoiceSdi', 'InvoiceSendRequest', 'InvoiceSendResult', 'InvoiceSubmissionPreview', 'InvoiceSubmissionPreviewRequest', 'InvoiceSummary', 'InvoiceValidation', 'InvoiceWarning',
       'Me', 'NumberingOpening', 'NumberingOpeningApprovalRequest', 'NumberingOpeningList', 'NumberingOpeningRequest',

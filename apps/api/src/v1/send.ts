@@ -8,6 +8,7 @@ import { isSdiErrorCode } from '@openfatture/fatturapa/sdi-codes';
 import { canSendAgain, deriveTransmission, newAttempt, type TransmissionAttempt } from '@openfatture/providers/attempts';
 import { parseTestScenario, TestScenarioError } from '@openfatture/providers/sandbox/scenario';
 import { recordUsage } from '../repo/usage.js';
+import { guardHistorical } from './historical-credit-source.js';
 import { when } from '@openfatture/storage';
 import {
   documentOf, fenceDirectBinding, INVOICE_STATUSES, invoiceItem, invoiceRecordSchema, jobItem, jobKey, keys, MAX_ATTEMPTS, transitionEvents, transmissionItem, transmissionSummary,
@@ -257,6 +258,7 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
           checkAdjustment(original, documentOf(current), documentOf(current).type === 'credit_note' ? 'credit_note' : 'debit_note', locale);
           fenceOriginal(unit, access.scope, original);
         }
+        const historicalReview = await guardHistorical(repository, options.artifacts, access.scope, unit, current, current, snapshot.profileVersion, 'send');
         if (bound) fenceDirectBinding(unit, access.scope, bound);
         unit.put(invoiceItem(access.scope, updated), { when: when.eq('version', current.version), label: 'version' });
         // A concurrent send numbers its attempt the same: one of the two commits, the other reads again (and is refused).
@@ -272,7 +274,7 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
             invoice_status: updated.status, issued: finalizedVersion !== undefined,
           }, now().getTime(), finalizedVersion),
           event: (types.length ? types : ['invoice.updated' as const]).map(type => ({ type, object: eventObject(updated) })),
-          audit: { action: 'invoice.send', target: current.id, details: { attempt: number, adapter: attempt.adapter, ...(test_scenario ? { test_scenario: { ...test_scenario } } : {}) } },
+          audit: { action: 'invoice.send', target: current.id, details: { attempt: number, adapter: attempt.adapter, ...(historicalReview ? { review_sha256: historicalReview } : {}), ...(test_scenario ? { test_scenario: { ...test_scenario } } : {}) } },
         }).catch(historyConflict);
         return { record: updated, job: queued, attempt };
       });

@@ -484,6 +484,13 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Come titolare, riconcilia un registro simulato completo. Ritira la verifica con la sua impronta.',
     },
   },
+  {
+    ids: ['createHistoricalCreditNote'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Use a reconciled test sale, a checked buyer and positive lines with the original VAT. Inspect the remaining balance before and after numbering.',
+      it: 'Usa una vendita di prova riconciliata, cliente verificato e righe positive con la stessa IVA. Controlla il residuo prima e dopo la numerazione.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

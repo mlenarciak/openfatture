@@ -4,6 +4,7 @@ import type { CompanyAccess } from './auth.js';
 import { damaged } from './collections-balance.js';
 import { ProblemError } from './errors/problem.js';
 import { blocked, changed, reconcile } from './historical-credit-evidence.js';
+import { fencePool, inspectPool } from './historical-credit-pool.js';
 import { basis, review, type Review, type ReviewCommand } from './historical-credit-schema.js';
 import { currentImports } from './history-journal.js';
 import { zero } from './history-schema.js';
@@ -56,6 +57,8 @@ export async function inspectBasis(ports: PurchasePorts, ctx: CompanyAccess, id:
   const checked = identity.vat_number !== entry.company_vat_number || tax_regime !== 'RF01' ||
       (entry.supplier?.tax_code && identity.tax_code !== entry.supplier.tax_code)
     ? blocked('issuer_changed') : await reconcile(ports, ctx, entry, records);
+  const ledger = await inspectPool(repo, scope, original_sha256, checked.available_after_imports);
+  if (!checked.blocked_by && !ledger.available) checked.blocked_by = 'excess_credit';
   const snapshot = {
     company: scope.company, livemode: scope.mode === 'live', source: id, original_sha256,
     history_entries: root.entries, history_sha256: root.root_sha256, profile_version: profile.version,
@@ -65,10 +68,11 @@ export async function inspectBasis(ports: PurchasePorts, ctx: CompanyAccess, id:
   const approved = latest?.action === 'approve' && latest.reconciliation_sha256 === reconciliation_sha256;
   const view = basis.parse({
     object: 'historical_credit_basis', ...snapshot, latest, external_evidence_verified: false,
-    review_token: checksum([reconciliation_sha256, latest?.record_sha256 ?? zero]),
+    notes: ledger.notes, available_for_new_notes: checked.blocked_by || !approved ? [] : ledger.available ?? [],
+    review_token: checksum([reconciliation_sha256, latest?.record_sha256 ?? zero, ledger.version]),
     status: checked.blocked_by ? 'blocked' : approved ? 'approved' : 'review',
   });
-  return { view, reconciliation_sha256 };
+  return { view, reconciliation_sha256, poolVersion: ledger.version };
 }
 
 export async function decide(ports: PurchasePorts, ctx: CompanyAccess, id: string, command: ReviewCommand) {
@@ -109,7 +113,7 @@ export async function decide(ports: PurchasePorts, ctx: CompanyAccess, id: strin
     const { record_sha256, ...rest } = latest;
     data = seal({ ...rest, ...common, sequence: latest.sequence + 1, previous_sha256: record_sha256 });
   } else {
-    const { view, reconciliation_sha256 } = await inspectBasis(ports, ctx, id);
+    const { view, reconciliation_sha256, poolVersion } = await inspectBasis(ports, ctx, id);
     if (view.status !== 'review' || !view.original || view.review_token !== command.review_token ||
         hash !== command.original_sha256 || checksum(command.expected_prior_credits) !== checksum(view.prior_credits.map(c => c.source)) ||
         [view.original, ...view.prior_credits].some(p => [p.original_sha256, p.receipt_sha256].includes(command.evidence_sha256))) {
@@ -119,6 +123,7 @@ export async function decide(ports: PurchasePorts, ctx: CompanyAccess, id: strin
     }
     unit.check(keys.profile(scope), when.eq('version', view.profile_version), 'profile');
     fenceHistory(unit, scope, view);
+    fencePool(unit, scope, hash, poolVersion);
     data = seal({
       ...common, company: scope.company, livemode: scope.mode === 'live', source: id, original_sha256: hash,
       sequence: (view.latest?.sequence ?? 0) + 1, previous_sha256: view.latest?.record_sha256 ?? zero,

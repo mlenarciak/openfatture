@@ -12,7 +12,7 @@ Per le aziende abilitate leggi [fatture e ricevute live via SdICoop](/docs/it/ap
 
 ## Recuperare una risposta persa
 
-Prima di ogni `POST /v1/invoices`, `/{id}/credit_note`, `/{id}/debit_note`, `/{id}/finalize` o `/{id}/send`, genera una `Idempotency-Key` casuale (da 1 a 255 caratteri). Salvala insieme alla richiesta. L’intestazione è facoltativa. Usa una chiave diversa per ogni nuova operazione e un `client_reference_id` stabile per identificare il documento nel gestionale.
+Prima di ogni `POST /v1/invoices`, `/v1/invoice_imports/{id}/credit_note`, `/{id}/credit_note`, `/{id}/debit_note`, `/{id}/finalize` o `/{id}/send`, genera una `Idempotency-Key` casuale (da 1 a 255 caratteri). Salvala insieme alla richiesta. L’intestazione è facoltativa. Usa una chiave diversa per ogni nuova operazione e un `client_reference_id` stabile per identificare il documento nel gestionale.
 
 Se cade la connessione durante la numerazione e la messa in coda, ripeti la richiesta con la versione **originale**. Per l’esempio usa una chiave di test e una bozza della stessa azienda.
 
@@ -122,6 +122,8 @@ Consulta le [prove con il simulatore](/docs/it/api/sandbox/) e la [guida agli sc
 Se il cliente in rubrica o il profilo cambiano durante la generazione dell’XML, la finalizzazione ripete il calcolo e controlla di nuovo i dati approvati prima di assegnare un numero. Una fattura riaperta mantiene il sezionale originario anche con `series: null`. Il salvataggio rifiuta un altro sezionale. Con `finalize: true`, una modifica concorrente dopo la numerazione può dare `412`. Rileggi la fattura prima di proseguire. Potrebbe avere già un numero.
 
 ## Rettifica una fattura emessa
+
+Per una vendita importata segui la [verifica dello storico](/docs/it/api/history/) e usa l’operazione dedicata alla bozza. L’originale non ha un ID fattura di OpenFatture.
 
 Leggi l’originale e conserva il suo `ETag`. Scegli [credit_note](/docs/it/api/operations/create-credit-note/) per ridurre l’importo o [debit_note](/docs/it/api/operations/create-debit-note/) per aumentarlo. Per entrambe le operazioni una chiave aziendale deve avere `invoices:write` e `invoices:send`. Per finalizzare occorre il permesso di emissione. Correggi uno scarto (NS) sulla stessa fattura.
 

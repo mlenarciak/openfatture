@@ -12,7 +12,7 @@ For activated companies, see [live invoices and receipts via SdICoop](/docs/en/a
 
 ## Recover a lost response
 
-Before each `POST /v1/invoices`, `/{id}/credit_note`, `/{id}/debit_note`, `/{id}/finalize` or `/{id}/send`, generate an opaque `Idempotency-Key` (1–255 characters). Save it alongside the intended request. Clients can still omit the header. Use a separate key for each new action and a stable `client_reference_id` for the business record.
+Before each `POST /v1/invoices`, `/v1/invoice_imports/{id}/credit_note`, `/{id}/credit_note`, `/{id}/debit_note`, `/{id}/finalize` or `/{id}/send`, generate an opaque `Idempotency-Key` (1–255 characters). Save it alongside the intended request. Clients can still omit the header. Use a separate key for each new action and a stable `client_reference_id` for the business record.
 
 Suppose the connection drops while numbering and queuing an invoice. Run the exact request again with the **original** version. Use a test key and a draft from the same company.
 
@@ -122,6 +122,8 @@ See the [simulator walkthrough](/docs/en/api/sandbox/) and [SdI rejection refere
 If a saved customer or profile changes while the XML is being rendered, finalization repeats the calculation and checks your approval again before consuming a number. For a reopened invoice the original series remains fixed, even with `series: null`. A different series is refused when saving. With `finalize: true`, a concurrent change after numbering can return `412`. Read the invoice before taking any further action. A number may already be assigned.
 
 ## Correct an issued invoice
+
+For an imported sale, use [historical credit review](/docs/en/api/history/) and its dedicated draft endpoint. The original does not have an OpenFatture invoice ID.
 
 Read the original and retain its `ETag`. Choose [credit_note](/docs/en/api/operations/create-credit-note/) to reduce the amount or [debit_note](/docs/en/api/operations/create-debit-note/) to increase it. Both routes require `invoices:write` and `invoices:send` on a company key. Use separate issue access for finalization. A rejected file (NS) needs correction on the same invoice.
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { amountSchema, civilDateSchema } from '@openfatture/domain';
+import { INVOICE_ID, INVOICE_STATUSES } from '../repo/index.js';
 import { importId, zero } from './history-schema.js';
 import { digest } from './invoice-files.js';
 
@@ -50,10 +51,19 @@ export const reviewPage = z.object({
   object: z.literal('list'), data: z.array(review), has_more: z.boolean(), next_cursor: z.string().nullable(),
 }).meta({ id: 'HistoricalCreditReviewList', examples: [{ object: 'list', data: [], has_more: false, next_cursor: null }] });
 
+export const noteLimit = 64;
+export const linkedNote = z.object({
+  id: z.string().regex(INVOICE_ID), source: importId, review_sha256: digest, status: z.enum(INVOICE_STATUSES),
+  number: z.string().nullable(), date: civilDateSchema, version: z.int().positive(),
+  reserved: z.boolean(), rows: z.array(row).min(1).max(4),
+});
+export type LinkedNote = z.output<typeof linkedNote>;
 export const basis = z.object({
   object: z.literal('historical_credit_basis'), ...snapshot,
   original: proof.nullable(), prior_credits: z.array(proof).max(limit), available_after_imports: z.array(row).max(4),
   status: z.enum(['blocked', 'review', 'approved']), blocked_by: block.nullable(), related_import: importId.nullable(),
+  notes: z.array(linkedNote).max(noteLimit).optional().describe('OpenFatture notes linked to the exact original, including unnumbered drafts.'),
+  available_for_new_notes: z.array(row).max(4).optional().describe('After both prior imports and current reservations. Empty when a review or reconciliation is needed.'),
   review_token: digest, latest: review.nullable(), external_evidence_verified: z.literal(false),
 }).meta({ id: 'HistoricalCreditBasis', examples: [{
   ...header, object: 'historical_credit_basis', original: example.original, prior_credits: [], available_after_imports: sampleRows,

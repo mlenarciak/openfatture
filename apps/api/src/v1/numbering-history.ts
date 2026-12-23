@@ -14,6 +14,7 @@ export function fenceNumber(unit: UnitOfWork, scope: TenantScope, vat: string, y
 }
 
 export function historyConflict(error: unknown): never {
+  if (error instanceof UnitOfWorkConflict && error.labels.includes('history')) throw new ProblemError('historical_credit_changed');
   if (error instanceof UnitOfWorkConflict && error.labels.includes('imported')) throw new ProblemError('numbering_history_conflict');
   throw error;
 }

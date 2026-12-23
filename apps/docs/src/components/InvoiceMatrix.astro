@@ -1,5 +1,5 @@
 ---
-import { scopeOptions, support } from '../invoice-support';
+import { scenarioPolicies, scopeOptions, support } from '../invoice-support';
 import type { Locale } from '@openfatture/domain/codes';
 interface Props { locale: Locale }
 const { locale } = Astro.props;
@@ -25,7 +25,7 @@ const reasons = {
   activate: copy('Prima attiva l’azienda.', 'Activate the company first.'),
   bind: copy('Serve un collegamento SdICoop attivo e verificato.', 'A verified, active SdICoop binding is required.'),
 };
-const client = { regimes: support.regimes, actions: support.actions.map(({ id, documents, test, live }) => ({ id, documents, test, live })),
+const client = { regimes: support.regimes, actions: scenarioPolicies,
   reasons, yes: copy('Previsto', 'Supported'), no: copy('Non disponibile', 'Unavailable'), or: copy(' oppure ', ' or '),
   count: copy('Operazioni previste', 'Supported actions'), scopes: copy('Permessi', 'Permissions') };
 ---

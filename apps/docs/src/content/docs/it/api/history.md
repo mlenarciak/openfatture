@@ -80,3 +80,35 @@ Conserva in privato il registro completo, gli originali, le ricevute e il riscon
 4. Con la sessione del titolare diretto e le intestazioni esplicite `OpenFatture-Company` e `OpenFatture-Mode`, [registra la verifica](/docs/it/api/operations/record-historical-credit-review/). Invia `review_token` e `original_sha256` correnti, l’impronta `evidence_sha256` del riscontro indipendente, gli ID delle importazioni in ordine in `expected_prior_credits`, `action: "approve"` e le tre conferme. Una nuova importazione o una modifica del profilo richiede una nuova verifica. In caso di 409 ricontrolla i dati. Una ripetizione identica restituisce la voce precedente anche dopo il ritiro. Rileggi sempre il riepilogo aggiornato.
 
 Per ritirare la verifica invia `action: "withdraw"` e `record_sha256` dell’ultima approvazione allo stesso indirizzo con l’ID dell’importazione approvata. [Tutte le verifiche](/docs/it/api/operations/list-historical-credit-reviews/) seguono gli stessi byte anche dopo una revisione. L’approvazione da sola non assegna numeri, non crea bozze e non invia file. L’importazione mantiene `credit_allowed: false`.
+
+## Preparare la nota
+
+Rileggi il riepilogo. Procedi solo con `status: "approved"`. Controlla `available_for_new_notes` e le note già presenti in `notes`. La [richiesta della nota su una vendita importata](/docs/it/api/operations/create-historical-credit-note/) usa `POST /v1/invoice_imports/{id}/credit_note`. Usa la sessione del titolare o dell’amministratore, oppure una chiave operativa aziendale con `exports:read`, `invoices:write` e `invoices:send`. La scrittura delle fatture include la lettura. Per ripetere la stessa richiesta riusa la stessa `Idempotency-Key`.
+
+Per una vendita di **prova** corrispondente sostituisci `REVIEW_DIGEST` con `latest.record_sha256`. Inserisci il cliente dell’originale, incluso il codice fiscale se presente. Conferma separatamente indirizzo attuale, recapito, motivo, data e importi. Usa righe positive con aliquote esplicite. Sono esclusi sconti, ritenute, trattamenti IVA speciali e scadenze di pagamento.
+
+```json
+{
+  "review_sha256": "REVIEW_DIGEST",
+  "date": "2026-12-07",
+  "customer": {
+    "type": "it_business",
+    "vat_number": "73635221994",
+    "name": "Cliente Sandbox SRL",
+    "address": {
+      "street": "Via di Prova", "street_number": "7",
+      "city": "Milano", "postal_code": "20121", "province": "MI"
+    },
+    "delivery": { "recipient_code": "SBX0000" }
+  },
+  "lines": [
+    { "description": "Storno parziale", "unit_price": "100.00", "vat": { "rate": "22.00" } }
+  ],
+  "expected_total": "122.00",
+  "buyer_and_reason_checked": true
+}
+```
+
+La bozza riporta `origin_import` e `related_document`. XML originale, ricevuta e importazione restano invariati. Solo la [finalizzazione](/docs/it/api/invoices/) riserva gli importi insieme al numero. Due note su sezionali diversi utilizzano lo stesso residuo. Si possono collegare fino a 64 note per originale, incluse bozze e note annullate. Puoi eliminare una bozza senza numero. Lo scarto mantiene la riserva fino alla riapertura consentita. Ricontrolla il residuo dopo una riapertura, un annullamento, un’importazione o una rettifica.
+
+Se il titolare ritira la verifica o cambia lo storico, si bloccano la numerazione, la messa in coda e la prima esportazione manuale del file in produzione prima dell’invio. Ripeti prima la riconciliazione. Un invio già in coda o un download eseguito non si possono richiamare da qui. L’impronta dell’approvazione iniziale rimane sulla bozza anche dopo il rinnovo sugli stessi byte. I controlli successivi usano sempre la decisione corrente. Il riepilogo del periodo conserva il collegamento `origin_import` e segnala lo storno in `unallocated_credit` per la riconciliazione con il credito esterno. Non registra movimenti di denaro.
