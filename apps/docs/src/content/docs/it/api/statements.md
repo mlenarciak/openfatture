@@ -47,6 +47,32 @@ Un nuovo movimento restituisce 201 e un identificativo `stm_…`. A parità di c
 - [Elenca il mese](/docs/it/api/operations/list-statement-movements/) con `GET /v1/statement_movements?period=2026-12&account=main&direction=credit&state=unmatched`. Il mese segue la data contabile. L’ordine è decrescente per ID di importazione. Mantieni i filtri e segui tutti i cursori anche dopo una pagina vuota.
 - Una nuova voce parte da `matched: "0.00"` e ha l’intero importo in `remaining`. Confronta il numero di movimenti e i totali con la fonte, separando entrate e uscite. Un’importazione parziale non dimostra la completezza del conto. Se perdi una risposta, ripeti gli stessi movimenti.
 
+## Controlla un CSV senza connessione
+
+Scarica [il programma di importazione](/docs/examples/statement-import.mts), [il modulo di lettura](/docs/examples/statement-file.mts) e un [CSV fittizio](/docs/examples/statement-example.csv) nella stessa cartella privata. Usa Node 22.24 o una versione con supporto integrato alla rimozione dei tipi TypeScript. Sostituisci prima l’identificativo dell’azienda. L’anteprima funziona senza chiave e senza rete.
+
+```sh
+export OF_COMPANY='cmp_REPLACE_ME'
+export OF_MODE='test'
+node --experimental-strip-types statement-import.mts preview main statement-example.csv
+```
+
+Il risultato atteso è di **tre movimenti, 74,00 € in entrata e 40,50 € in uscita**. Verifica azienda, modalità, codice del conto e impronta del file. I totali comprendono anche le eventuali righe già importate. Copia l’impronta `confirmation` in una variabile della shell chiamata `CONFIRMATION`. La conferma lega i byte del file e i movimenti letti alla destinazione scelta. Anche una variazione dei fine riga richiede una nuova verifica.
+
+Per importare, imposta `OF_API_KEY` in modo riservato con una chiave aziendale che abbia i quattro permessi per l’importazione. Imposta `OF_ORIGIN` su `https://api.openfatture.com` oppure non definire la variabile. Un indirizzo HTTP locale su `127.0.0.1` è ammesso solo in test. Usa i dati di esempio solo in test.
+
+```sh
+node --experimental-strip-types statement-import.mts import main statement-example.csv "$CONFIRMATION"
+```
+
+Per ogni riga verificata il programma indica numero di riga, ID salvato e se la voce è nuova. Il riepilogo distingue le righe nuove, quelle già presenti e quelle con prova da un file precedente. Il programma si ferma in caso di conflitto o risposta non verificabile. Controlla quella riga e, risolta la discrepanza, ripeti lo stesso file. Se il file cambia serve una nuova anteprima. Le righe precedenti restano registrate.
+
+### Prepara il tuo file
+
+Usa un file riservato in UTF-8 con l’intestazione esatta `reference,date,direction,amount,currency`. Separa i campi con la virgola o usa sempre il punto e virgola. Nel secondo caso puoi usare la virgola decimale. Indica date ISO, `credit` o `debit`, importi positivi con due decimali ed `EUR`. Evita righe vuote, virgolette, separatori delle migliaia, totali, causali e colonne aggiuntive. Inserisci ciascun ID una sola volta, senza spazi, iniziando con una lettera o cifra. Sono ammessi fino a 96 caratteri tra lettere ASCII, cifre e `._:/-`. Il limite è di 500 movimenti e 512 KiB per file.
+
+Se converti un estratto della banca, conserva entrambi i file in modo riservato. L’impronta identifica esattamente il CSV che hai verificato. La conversione non dimostra l’autenticità o completezza dell’estratto. Il modulo calcola l’impronta del riferimento in locale e invia solo codice del conto, data, verso, importo, valuta e impronte.
+
 ## Abbina incassi e pagamenti già registrati
 
 L’abbinamento spiega una registrazione esistente senza crearne una nuova. Per ogni rettifica servono insieme `statements:write`, `collections:write`, `invoices:read` e `received_invoices:read`. La chiave che può solo importare non può decidere gli abbinamenti.
