@@ -171,6 +171,8 @@ test('an S.r.l. drafter can price and select a series without profile access, th
   const response = await sent;
   expect(response.request().postDataJSON()).toEqual(expected);
   expect(response.status(), await response.text()).toBe(200);
+  // Finish the post-send reads before the isolated API and Playwright's request context close.
+  await Promise.all([page, reviewer, dispatcher].map(browser => browser.unrouteAll({ behavior: 'wait' })));
 });
 
 test('a drafter without directory access can save an inline party, an issuer can number and a dispatcher can submit by ID', async ({ team, page, context }) => {
