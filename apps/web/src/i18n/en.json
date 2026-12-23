@@ -2977,6 +2977,14 @@
     "sandboxNotice": "This company is test only. Team invitations and access changes take effect immediately.",
     "sharedNotice": "Membership and invitations apply to both test and production."
   },
+  "liveTeam": {
+    "enter": "Open production workspace",
+    "choice": "Check your role for {name}. Work in production uses the company’s actual records. Your selection lasts until reload.",
+    "identity": "A production confirmation needs the issuer and invoice details. Ask an owner for company and invoice read permissions to review them here.",
+    "stored": "Review this saved draft. Numbering fixes the document. Sending is a separate action.",
+    "resume": "Reopen this business in production",
+    "workspace": "Production"
+  },
   "developers": {
     "title": "Developers",
     "keys": "API keys",

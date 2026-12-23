@@ -2977,6 +2977,14 @@
     "sandboxNotice": "Questa azienda è solo di prova. Gli inviti e le modifiche agli accessi hanno effetto immediato.",
     "sharedNotice": "Ruoli e inviti valgono sia in prova sia in produzione."
   },
+  "liveTeam": {
+    "enter": "Apri in produzione",
+    "choice": "Controlla il tuo ruolo per {name}. In produzione lavori sui documenti effettivi dell’azienda. La scelta vale fino alla ricarica della pagina.",
+    "identity": "La conferma in produzione richiede i dati di chi emette la fattura e del documento. Per verificarli qui chiedi al titolare di abilitare la lettura del profilo aziendale e delle fatture.",
+    "stored": "Controlla la bozza salvata. Con la numerazione il documento diventa definitivo. L’invio è un passaggio separato.",
+    "resume": "Riapri l’attività in produzione",
+    "workspace": "In produzione"
+  },
   "developers": {
     "title": "Sviluppatori",
     "keys": "Chiavi API",

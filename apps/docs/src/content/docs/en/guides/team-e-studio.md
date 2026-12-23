@@ -42,6 +42,14 @@ Standard company roles can consult both outgoing invoices and incoming files. Fo
 
 The hosted API can send real invoices only for verified, enabled companies. A developer sandbox has test data only. Give a service a [scoped API key](/docs/en/api/keys/) when you want access to one environment.
 
+### Work in production as a team
+
+On Home, check the business name, ID, role and expiry. Choose **Open production workspace** for the selected business. This is available to a signed-in colleague with at least one readable section once the business has a verified, active direct mandate. A sandbox has no production area. An owner goes straight to the active workspace.
+
+After a reload or a change to your grant, check the business again. The app asks before reopening a production section. A link without a current business selection grants no access. Each request still needs permission. Preparation, numbering and transmission remain separate.
+
+For example, one employee can work only on supplier files with `received_invoices:read`. Add `received_invoices:review` to allow purchase decisions. No sales or tax profile access is necessary. For an accountant, use the read-only **Accountant** role and set an assignment end date where appropriate.
+
 ### Invite a group
 
 Open **Team → Group invitations**. Enter one email address per line. Only businesses you manage can be selected. Choose the businesses, one role, any employee permissions and the end date. Each address receives a separate invitation to every selected business. Choose a smaller group when the assignments differ. The app starts with read access to company, customers, catalogue and invoices. You can assign billing, a narrower employee role, an accountant or a viewer. Handle administrator and owner changes individually.
@@ -69,6 +77,8 @@ Use **People → Edit access** to keep an existing term or set a new date. An ex
 | Dispatcher | **Dispatch only** | Enter a numbered invoice ID on Home and confirm the test submission. Include invoice read access if the person also needs the invoice list and timeline |
 
 Writing includes reading the same resource. Issuance includes reading invoices. An invoice reader sees the recipient on that invoice. Address-book access is separate. An employee can delete only their own unnumbered drafts. A colleague with just **Catalogue → Write** can maintain prices independently. Existing invoice lines keep their saved prices. These permissions support a handoff, with no automatic second-person approval rule.
+
+For a **production** handoff, the assistant can use `invoices:write` alone for a basic draft. Give the issuer `company:read` and `invoices:issue`. Give the dispatcher `company:read`, `invoices:read` and `invoices:send`. The browser requires a readable issuer and document for both confirmations. The ID-only dispatch shortcut above is for Test. A send-only API grant remains distinct from this browser flow.
 
 ## Review or end access
 

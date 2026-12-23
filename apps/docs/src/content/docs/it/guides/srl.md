@@ -102,6 +102,10 @@ Il titolare di una S.r.l. o S.r.l.s. con delega verificata e canale diretto atti
 3. Con **Finalizza…** controlla il numero esatto. **Assegna il numero** verifica il profilo, la versione corrente, il documento, la data, il totale e il numero atteso. Se un altro utente ha già utilizzato il numero, chiudi la finestra e controlla quello nuovo. **Controlla e invia…** richiede una decisione distinta sul documento definitivo. Se perdi la risposta, controlla prima i tentativi in **Fatture**.
 4. Per rettificare una vendita confermata aprila e scegli **Rettifica questa fattura** per preparare una TD04 o TD05 collegata. Per le vendite precedenti riconcilia prima l’originale in [Storico](/docs/it/api/history/). Conferma riferimento, importi e motivo di ogni rettifica.
 
+### Dividi i compiti
+
+Dopo l’attivazione [invita il team](/docs/it/guides/team-e-studio/) e assegna a ciascuno i soli permessi necessari. Il collaboratore sceglie **Apri in produzione** per l’attività e vede le sezioni autorizzate. Prima di finalizzare controlla la bozza salvata, l’emittente, il numero e l’importo. Prima dell’invio riapri la fattura numerata e verifica il recapito. Mantieni separati i due passaggi quando se ne occupano persone diverse.
+
 ## Consulta i dati reali dopo il passaggio
 
 Se hai accesso alla consultazione, scegli l’azienda nella pagina iniziale, apri **Consulta SdI in produzione** e controlla l’ID azienda. La consultazione è esclusa per le sandbox. L’area di lavoro resta in Test. I dati reali vengono richiesti solo al tuo comando.

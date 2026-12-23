@@ -42,6 +42,14 @@ I ruoli aziendali standard possono consultare sia le fatture attive sia i file r
 
 Solo le aziende verificate e abilitate possono inviare fatture reali dall’API ospitata. Una sandbox per sviluppatori ha solo dati di prova. Per limitare un’integrazione a un ambiente, usa una [chiave API con permessi specifici](/docs/it/api/keys/).
 
+### Lavora in produzione con il team
+
+Nella pagina iniziale controlla nome e codice dell’attività, ruolo e scadenza. Scegli **Apri in produzione** per l’attività selezionata. Può farlo chi ha effettuato l’accesso e può consultare almeno una sezione, quando la delega è verificata e il canale diretto è attivo. Un’attività di sola prova non ha un’area di produzione. Il titolare entra direttamente nell’attività abilitata.
+
+Dopo una ricarica della pagina o una modifica dei permessi, ricontrolla l’attività. L’app chiede conferma prima di riaprire una sezione in produzione. Un collegamento senza attività selezionata non concede l’accesso. L’API verifica i permessi a ogni richiesta. Preparazione, numerazione e invio restano passaggi distinti.
+
+Con `received_invoices:read` un collaboratore può consultare soltanto le fatture ricevute. Aggiungi `received_invoices:review` per consentire anche le decisioni sugli acquisti. Non serve l’accesso alle vendite o al profilo fiscale. Per il commercialista scegli il ruolo **Commercialista** in sola lettura e, se serve, imposta la fine dell’incarico.
+
 ### Invita un gruppo
 
 Apri **Persone → Inviti di gruppo**. Inserisci un indirizzo email per riga. Puoi scegliere solo le attività che amministri. Seleziona le attività, un ruolo, gli eventuali permessi per i collaboratori e la scadenza. Ogni indirizzo riceve un invito separato per ciascuna attività selezionata. Crea gruppi distinti se gli incarichi sono diversi. All’inizio sono selezionati i permessi di lettura per attività, clienti, catalogo e fatture. Puoi scegliere fatturazione, singoli permessi per i collaboratori, commercialista o lettore. Gestisci amministratori e titolari una persona alla volta.
@@ -69,6 +77,8 @@ In **Persone → Modifica accesso** puoi mantenere la scadenza attuale o sceglie
 | Addetto all’invio | **Solo invio** | Inserisce l’ID di una fattura numerata in **Inizio** e conferma l’invio simulato. Aggiungi la lettura delle fatture se deve consultare anche elenco e cronologia |
 
 La modifica include la lettura della stessa risorsa. L’emissione permette di leggere le fatture. Chi legge una fattura vede anche il destinatario indicato nel documento. L’accesso alla rubrica è separato. Un collaboratore può eliminare solo le proprie bozze senza numero. Con il solo permesso **Catalogo → Modifica** può aggiornare i prezzi senza cambiare le righe già inserite nelle fatture. La divisione dei compiti è una scelta organizzativa. Il sistema non impone una seconda approvazione.
+
+Per dividere i compiti **in produzione** basta `invoices:write` per preparare una bozza ordinaria. Assegna `company:read` e `invoices:issue` a chi numera, e `company:read`, `invoices:read` e `invoices:send` a chi invia. Per entrambe le conferme nell’app occorre poter leggere i dati dell’emittente e della fattura. L’invio tramite il solo ID descritto sopra è disponibile nell’area di prova. Il permesso di solo invio via API resta distinto.
 
 ## Controlla o termina un accesso
 
