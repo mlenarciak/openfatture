@@ -97,6 +97,18 @@ For a fixed assignment add `"access_expires_at": "2030-07-01T00:00:00+02:00"` to
 - Read the current role, complete scopes and version. For version 3, send `If-Match: "3"` and the full role and scopes with `PATCH /v1/companies/{company}/members/{subject}`. Supply a future deadline to renew or `null` to make access ongoing. A wildcard or missing version for either operation yields `412`. Omitting the field preserves the current deadline. An expired grant requires explicit renewal or removal. Remove the old membership before issuing a fresh invitation to the same person.
 - Clear cached company data when the deadline arrives. Reload the company list and drop pending edits if access changed. Acceptance, changes and removal enter the access log. The clock reaching the deadline does not generate another event.
 
+## Review access before removing someone
+
+Use `GET /v1/companies/{company}/access_report` in a company or account administrator’s session, including owners. API keys cannot read this report. Omit the mode header to review both environments for a real company. A sandbox or `OpenFatture-Mode: test` covers test operations only. The team, pending invitations and management grants are shared. Check `coverage.modes` and `coverage.account_keys` first. Only account administrators can see account credentials. `not_authorized` means an account administrator still needs to check them.
+
+1. Find the person by `subject`. Read `company_status` alongside `account_role`. An expired or missing company role leaves independent account access intact. For the names behind IDs, consult the current [team roster](/docs/en/guides/team-e-studio/) separately.
+2. Follow `created_by` to active keys and installations. Trace `parent_key` and `installation` to their children and `owner` to webhook endpoints. A creator’s departure does not end organizational credentials. Rotation can leave a second secret valid until `previous_expires_at` or `previous_until`. Review who may hold copies, even for credentials created by someone else.
+3. Check `grant_active` separately from a webhook’s configured `status`. A subscription may remain enabled after its owner loses authorization. Pending invitations have the same authority check, with additional checks when accepted. Already accepted roles are independent.
+4. Save the private snapshot only when needed. For integrity, remove `sha256` and encode compact JSON in UTF-8 with object keys sorted recursively and arrays in their original order. Compare its SHA-256 with the returned value. Anyone with the file can recompute it. Keep the expected digest separately if comparing evidence later.
+5. Make the reviewed changes through the existing team, key, webhook and installation controls. Fetch a fresh report and verify again. The report neither changes access nor freezes it.
+
+Two strongly consistent readings must agree on the reported fields. A concurrent change can produce `409 access_changed`. Refresh after checking your permissions. A pass exceeding 5,000 rows or 12 MiB of sources, or a response over 3 MiB, returns `422 access_report_too_large`. Use the individual lists and follow all cursors. The report omits email addresses, integration labels, callback URLs and credentials. Treat the remaining IDs and grants as confidential.
+
 ## Follow a list
 
 The default limit is 25 items. Choose 1 to 100. Keep the same filters and headers and send `next_cursor` as `cursor` while `has_more` is true. Filtered pages may be short or empty. Encode the query once. On `invalid_cursor` restart from the first page and deduplicate by ID.

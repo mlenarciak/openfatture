@@ -274,6 +274,10 @@ const notes: Record<string, [string, string]> = {
     'Usa la verifica corrente del titolare. Specifica cliente verificato, aliquota per riga e totale atteso. La numerazione riserva gli importi.',
     'Use the current owner approval, checked buyer, per-line VAT and expected gross amount. Numbering reserves the credit.',
   ],
+  retrieveAccessReport: [
+    'Verifica coverage, anche per le chiavi dell’account. La revoca di un ruolo personale può lasciare attive le chiavi e le app.',
+    'Check coverage, including account keys. A person’s removal may leave keys and installations active.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

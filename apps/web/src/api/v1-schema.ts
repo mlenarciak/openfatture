@@ -161,6 +161,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/companies/{company}/access_report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review access before offboarding
+         * @description Owner or administrator session only. Shared team, management grants and applications, operational keys and webhooks in the covered modes. Default covers both modes for a real company. A sandbox or an explicit test selection limits mode-specific data to test. Only account administrators see account keys. Compare coverage, grant status, parent links and role expiry. No email, key fragments, webhook URLs or secrets. Two consistent reads must agree. On 409 refresh. Over 5,000 rows, 12 MiB of sources or 3 MiB of output returns 422 without partial results.
+         */
+        get: operations["retrieveAccessReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/companies/{company}/invitations": {
         parameters: {
             query?: never;
@@ -2328,6 +2348,160 @@ export type components = {
             next_cursor: string | null;
             /** @constant */
             object: "list";
+        };
+        /**
+         * @description Point-in-time access review. Compare both role columns. Credentials and installed applications outlive their creators’ membership.
+         * @example {
+         *       "object": "access_report",
+         *       "account": "acct_01JF9B6Z3V8Q4W2N7R5T0YXKCA",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD",
+         *       "as_of": "2026-12-07T10:00:00.000Z",
+         *       "reviewed_by": "giulia",
+         *       "coverage": {
+         *         "modes": [
+         *           "test"
+         *         ],
+         *         "account_keys": "not_authorized"
+         *       },
+         *       "people": [
+         *         {
+         *           "subject": "giulia",
+         *           "company_role": "owner",
+         *           "account_role": null,
+         *           "company_status": "active",
+         *           "version": 1,
+         *           "scopes": null,
+         *           "access_expires_at": null
+         *         }
+         *       ],
+         *       "invitations": [],
+         *       "installations": [],
+         *       "keys": [],
+         *       "webhooks": [],
+         *       "sha256": "fd6d4891120250faa1533d561da30a49d3767bf8f90904079a79826a22df9a73"
+         *     }
+         */
+        AccessReport: {
+            account: string;
+            /** Format: date-time */
+            as_of: string;
+            company: string;
+            coverage: {
+                /** @enum {string} */
+                account_keys: "included" | "not_authorized";
+                modes: ("test" | "live")[];
+            };
+            installations: {
+                /** Format: date-time */
+                created: string;
+                created_by: string;
+                expires_at: string | null;
+                id: string;
+                /** @enum {string} */
+                mode: "test" | "live";
+                revoked_at: string | null;
+                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+                /** @enum {string} */
+                status: "active" | "expired" | "revoked";
+                version: number;
+            }[];
+            invitations: {
+                access_expires_at: string | null;
+                /** Format: date-time */
+                created: string;
+                /** Format: date-time */
+                expires_at: string;
+                /** @description The original authority remains valid. The recipient still needs to satisfy every acceptance check. */
+                grant_active: boolean;
+                grantor: {
+                    id: string;
+                    /** @constant */
+                    type: "api_key";
+                } | {
+                    id: string;
+                    /** @constant */
+                    type: "user";
+                };
+                id: string;
+                /** @enum {string} */
+                role: "admin" | "member" | "approver" | "accountant" | "viewer";
+                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
+            }[];
+            keys: {
+                agent: boolean;
+                /** Format: date-time */
+                created: string;
+                created_by: {
+                    id: string;
+                    /** @constant */
+                    type: "api_key";
+                } | {
+                    id: string;
+                    /** @constant */
+                    type: "user";
+                };
+                expires_at: string | null;
+                grantable_modes: ("test" | "live")[];
+                grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+                id: string;
+                installation: string | null;
+                /** @enum {string} */
+                kind: "operational" | "management";
+                mode: ("test" | "live") | null;
+                /** @enum {string} */
+                owner: "account" | "company";
+                parent_key: string | null;
+                previous_expires_at: string | null;
+                revoked_at: string | null;
+                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+                /**
+                 * @description Recorded grant state. A disabled key has lost its parent or installation authority. Possession of credentials is unknown.
+                 * @enum {string}
+                 */
+                status: "active" | "revoked" | "expired" | "disabled";
+                version: number;
+            }[];
+            /** @constant */
+            object: "access_report";
+            people: {
+                access_expires_at: string | null;
+                account_role: ("account_owner" | "account_admin") | null;
+                company_role: ("owner" | "admin" | "member" | "approver" | "accountant" | "viewer") | null;
+                /** @enum {string} */
+                company_status: "none" | "active" | "expired";
+                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
+                subject: string;
+                version: number | null;
+            }[];
+            reviewed_by: string;
+            /** @description SHA-256 of the UTF-8 compact report excluding sha256, with object keys sorted recursively. */
+            sha256: string;
+            webhooks: {
+                /** Format: date-time */
+                created: string;
+                disabled_reason: ("gone" | "failed" | "grant_revoked") | null;
+                enabled_events: ("invoice.created" | "invoice.updated" | "invoice.deleted" | "invoice.finalized" | "invoice.reopened" | "invoice.voided" | "invoice.queued" | "invoice.submitting" | "invoice.submitted" | "invoice.delivered" | "invoice.not_delivered" | "invoice.rejected" | "invoice.transmission_failed" | "invoice.reconciling" | "sdi_notification.received" | "transmission_exception.acknowledged" | "receivable.updated" | "payable.updated" | "received_invoice.created" | "received_invoice.reviewed" | "purchase.created" | "numbering_series.created" | "customer.created" | "customer.updated" | "customer.deleted" | "product.created" | "product.updated" | "product.deleted")[];
+                /** @description Current owner authority for all topics, independent of the configured endpoint status. */
+                grant_active: boolean;
+                id: string;
+                installation: string | null;
+                /** @enum {string} */
+                mode: "test" | "live";
+                owner: {
+                    id: string;
+                    /** @constant */
+                    type: "api_key";
+                } | {
+                    id: string;
+                    /** @constant */
+                    type: "user";
+                };
+                previous_until: string | null;
+                secret_version: number;
+                /** @enum {string} */
+                status: "enabled" | "paused" | "disabled";
+                version: number;
+            }[];
         };
         /**
          * @example {
@@ -14348,6 +14522,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccessEventList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveAccessReport: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                /** @description The company whose access to review. */
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Access inventory and checksum. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReport"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

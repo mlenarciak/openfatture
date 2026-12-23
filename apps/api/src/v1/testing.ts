@@ -491,6 +491,13 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Usa una vendita di prova riconciliata, cliente verificato e righe positive con la stessa IVA. Controlla il residuo prima e dopo la numerazione.',
     },
   },
+  {
+    ids: ['retrieveAccessReport'], partition: 'conditional', test_effect: 'read',
+    exercise: {
+      en: 'Use an administrator session to compare company and inherited access. Test mode includes shared team and management grants. It excludes live keys, apps and webhooks.',
+      it: 'Con una sessione amministrativa confronta gli accessi diretti e quelli ereditati. In prova trovi anche il team e le deleghe di gestione condivise. Restano esclusi chiavi operative, app e webhook di produzione.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

@@ -37,6 +37,11 @@ export function keyOf(scope: TenantScope | AccountScope, item: Item): Credential
   return parsed;
 }
 
+/** One delegation rule for authorization and offline projections of a company’s access graph. */
+export function delegatedBy(record: CredentialRecord, parent: CredentialRecord | undefined, now: number) {
+  return !!(parent?.kind === 'management' && activeKey(parent, now) && manageableChild(managementOf(parent), record));
+}
+
 export class CredentialReader {
   constructor(private readonly kv: KeyValueStore) {}
 
@@ -60,8 +65,7 @@ export class CredentialReader {
     }
     if (!record.parent_key) return true;
     if (!('company' in scope)) return false;
-    const parent = await this.get(scope, record.parent_key);
-    return !!(parent?.kind === 'management' && activeKey(parent, now) && manageableChild(managementOf(parent), record));
+    return delegatedBy(record, await this.get(scope, record.parent_key), now);
   }
 
   /** Best effort under concurrent use. The condition makes a warm burst cost at most one successful write a minute.
