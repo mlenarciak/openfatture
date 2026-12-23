@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { errorMessage, LocalizedError, useI18n } from '@/i18n';
 import { assertCurrent, useBilling } from './billing';
 import { canConfirm, sameDecision, sameDocument, type DirectAction } from './direct-action';
-import { ifMatch, type Invoice, type Preview } from './model';
+import { actionHeaders, type Invoice, type Preview } from './model';
 import { euro } from './money';
 
 export function DirectSend({ company, invoice }: { company: string; invoice: Invoice }) {
@@ -63,7 +63,7 @@ export function DirectConfirm({ company, invoice, action, expected, onClose }: {
       ]);
       if (signal.aborted) return;
       if (!sameDecision(invoice, current, action)) throw new LocalizedError('direct.changed');
-      const params = { path, header: ifMatch(invoice.version) };
+      const params = { path, header: actionHeaders(invoice) };
       const body = { expected_total: amount };
       writing = true;
       if (numbering) {

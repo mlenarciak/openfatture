@@ -12,7 +12,7 @@ export type Locale = 'en' | 'it';
 export interface BilingualText { readonly en: string; readonly it: string }
 export interface CatalogEntry {
   readonly status: number;
-  /** True when the same request can succeed later without changes (5xx, 429). */
+  /** True when the same request can succeed later without changes, including an in-flight duplicate. */
   readonly retryable: boolean;
   readonly title: BilingualText;
   readonly detail: BilingualText;
@@ -294,10 +294,16 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Validation failed', it: 'Validazione non superata' },
     detail: { en: 'Some fields of the request body are not valid; they are listed in errors.', it: 'Alcuni campi del corpo della richiesta non sono validi; sono elencati in errors.' },
   },
+  idempotency_request_in_progress: {
+    status: 409, retryable: true,
+    title: { en: 'Request in progress', it: 'Richiesta in corso' },
+    detail: { en: 'A request with this key is still in progress. Retry with the same key and request after the indicated delay.',
+      it: 'Una richiesta con questa chiave è ancora in corso. Ripeti la stessa richiesta con la stessa chiave dopo il tempo indicato.' },
+  },
   idempotency_key_reused: {
     status: 422, retryable: false,
     title: { en: 'Idempotency key reused', it: 'Chiave di idempotenza già usata' },
-    detail: { en: 'This Idempotency-Key was used with a different request body. Use a new key for a new request.', it: 'Questa Idempotency-Key è stata usata con un corpo della richiesta diverso. Usa una nuova chiave per una nuova richiesta.' },
+    detail: { en: 'This Idempotency-Key was used with a different request body or If-Match header. Use a new key for a new request.', it: 'Questa Idempotency-Key è stata usata con un corpo della richiesta o un’intestazione If-Match diversi. Usa una nuova chiave per una nuova richiesta.' },
   },
   rate_limited: {
     status: 429, retryable: true,

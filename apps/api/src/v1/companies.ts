@@ -190,7 +190,7 @@ function attested<P extends { cockpit?: { startup_attestation?: unknown } }>(pro
 }
 
 /** The `Idempotency-Key` header, when sent: 1 to 255 characters (§2.2 "Idempotency"). */
-function idempotencyKey(request: FastifyRequest): string | undefined {
+export function idempotencyKey(request: FastifyRequest): string | undefined {
   const value = request.headers['idempotency-key'];
   if (value === undefined) return undefined;
   if (typeof value !== 'string' || value.length < 1 || value.length > 255) throw new ProblemError('invalid_request', { errors: [{ parameter: 'Idempotency-Key', code: 'invalid', detail: request.locale === 'it' ? 'Da 1 a 255 caratteri.' : '1 to 255 characters.' }] });

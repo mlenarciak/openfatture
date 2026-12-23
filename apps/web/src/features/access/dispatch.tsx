@@ -12,6 +12,7 @@ export function Dispatch({ company }: { company: Membership }) {
   const { t } = useI18n();
   const [id, setId] = useState('');
   const [queued, setQueued] = useState('');
+  const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Error>();
   async function submit(event: FormEvent) {
@@ -19,8 +20,8 @@ export function Dispatch({ company }: { company: Membership }) {
     if (busy || !window.confirm([t('workspace.test.title'), company.display_name, id.trim(), t('invoices.send.button')].join('\n'))) return;
     setBusy(true); setFailure(undefined); setQueued('');
     try {
-      await unwrap(boundV1(company.id, 'test').POST('/v1/invoices/{id}/send', { params: { path: { id: id.trim() } }, body: {} }));
-      setQueued(id.trim()); setId('');
+      await unwrap(boundV1(company.id, 'test').POST('/v1/invoices/{id}/send', { params: { path: { id: id.trim() }, header: { 'Idempotency-Key': requestKey } }, body: {} }));
+      setQueued(id.trim()); setId(''); setRequestKey(crypto.randomUUID());
     } catch (error) { setFailure(error as Error); }
     finally { setBusy(false); }
   }

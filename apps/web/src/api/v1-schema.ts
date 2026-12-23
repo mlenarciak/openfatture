@@ -8683,7 +8683,7 @@ export type components = {
     parameters: {
         /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
         AcceptLanguage: string;
-        /** @description For `POST /v1/companies` only. Choose a unique key of 1 to 255 characters for each new company, for example a UUID. The same key and body replay the creation with `Idempotent-Replayed: true` for 72 hours. A different body returns `422 idempotency_key_reused`. Required with a live account key (`400 idempotency_key_required`). */
+        /** @description Use a unique value per intended operation (1–255 characters, for example a UUID). For invoice creation, linked notes, finalize and send, retry with the same credential, company, mode, path, body and If-Match for up to 72 hours. A completed retry sets Idempotent-Replayed: true. A concurrent request returns 409 idempotency_request_in_progress with Retry-After. A different body or version returns 422 idempotency_key_reused. Company creation requires this header with live account keys. Key creation and rotation protect one-time secrets and never replay them. */
         IdempotencyKey: string;
         /** @description The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version. */
         IfMatch: string;
@@ -8783,7 +8783,7 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
-                /** @description For `POST /v1/companies` only. Choose a unique key of 1 to 255 characters for each new company, for example a UUID. The same key and body replay the creation with `Idempotent-Replayed: true` for 72 hours. A different body returns `422 idempotency_key_reused`. Required with a live account key (`400 idempotency_key_required`). */
+                /** @description Use a unique value per intended operation (1–255 characters, for example a UUID). For invoice creation, linked notes, finalize and send, retry with the same credential, company, mode, path, body and If-Match for up to 72 hours. A completed retry sets Idempotent-Replayed: true. A concurrent request returns 409 idempotency_request_in_progress with Retry-After. A different body or version returns 422 idempotency_key_reused. Company creation requires this header with live account keys. Key creation and rotation protect one-time secrets and never replay them. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
@@ -8930,7 +8930,7 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
-                /** @description For `POST /v1/companies` only. Choose a unique key of 1 to 255 characters for each new company, for example a UUID. The same key and body replay the creation with `Idempotent-Replayed: true` for 72 hours. A different body returns `422 idempotency_key_reused`. Required with a live account key (`400 idempotency_key_required`). */
+                /** @description Use a unique value per intended operation (1–255 characters, for example a UUID). For invoice creation, linked notes, finalize and send, retry with the same credential, company, mode, path, body and If-Match for up to 72 hours. A completed retry sets Idempotent-Replayed: true. A concurrent request returns 409 idempotency_request_in_progress with Retry-After. A different body or version returns 422 idempotency_key_reused. Company creation requires this header with live account keys. Key creation and rotation protect one-time secrets and never replay them. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                 /** @description The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version. */
                 "If-Match"?: components["parameters"]["IfMatch"];
@@ -9030,7 +9030,7 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
-                /** @description For `POST /v1/companies` only. Choose a unique key of 1 to 255 characters for each new company, for example a UUID. The same key and body replay the creation with `Idempotent-Replayed: true` for 72 hours. A different body returns `422 idempotency_key_reused`. Required with a live account key (`400 idempotency_key_required`). */
+                /** @description Use a unique value per intended operation (1–255 characters, for example a UUID). For invoice creation, linked notes, finalize and send, retry with the same credential, company, mode, path, body and If-Match for up to 72 hours. A completed retry sets Idempotent-Replayed: true. A concurrent request returns 409 idempotency_request_in_progress with Retry-After. A different body or version returns 422 idempotency_key_reused. Company creation requires this header with live account keys. Key creation and rotation protect one-time secrets and never replay them. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
@@ -10372,6 +10372,8 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Use a unique value per intended operation (1–255 characters, for example a UUID). For invoice creation, linked notes, finalize and send, retry with the same credential, company, mode, path, body and If-Match for up to 72 hours. A completed retry sets Idempotent-Replayed: true. A concurrent request returns 409 idempotency_request_in_progress with Retry-After. A different body or version returns 422 idempotency_key_reused. Company creation requires this header with live account keys. Key creation and rotation protect one-time secrets and never replay them. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
@@ -10393,6 +10395,7 @@ export interface operations {
                 headers: {
                     "Content-Language": components["headers"]["ContentLanguage"];
                     ETag: components["headers"]["ETag"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
                     Location: components["headers"]["Location"];
                     "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
                     "Request-Id": components["headers"]["RequestId"];
@@ -10573,6 +10576,8 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Use a unique value per intended operation (1–255 characters, for example a UUID). For invoice creation, linked notes, finalize and send, retry with the same credential, company, mode, path, body and If-Match for up to 72 hours. A completed retry sets Idempotent-Replayed: true. A concurrent request returns 409 idempotency_request_in_progress with Retry-After. A different body or version returns 422 idempotency_key_reused. Company creation requires this header with live account keys. Key creation and rotation protect one-time secrets and never replay them. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                 /** @description The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version. */
                 "If-Match"?: components["parameters"]["IfMatch"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
@@ -10599,6 +10604,7 @@ export interface operations {
                 headers: {
                     "Content-Language": components["headers"]["ContentLanguage"];
                     ETag: components["headers"]["ETag"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
                     Location: components["headers"]["Location"];
                     "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
                     "Request-Id": components["headers"]["RequestId"];
@@ -10628,6 +10634,8 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Use a unique value per intended operation (1–255 characters, for example a UUID). For invoice creation, linked notes, finalize and send, retry with the same credential, company, mode, path, body and If-Match for up to 72 hours. A completed retry sets Idempotent-Replayed: true. A concurrent request returns 409 idempotency_request_in_progress with Retry-After. A different body or version returns 422 idempotency_key_reused. Company creation requires this header with live account keys. Key creation and rotation protect one-time secrets and never replay them. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                 /** @description The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version. */
                 "If-Match"?: components["parameters"]["IfMatch"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
@@ -10654,6 +10662,7 @@ export interface operations {
                 headers: {
                     "Content-Language": components["headers"]["ContentLanguage"];
                     ETag: components["headers"]["ETag"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
                     Location: components["headers"]["Location"];
                     "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
                     "Request-Id": components["headers"]["RequestId"];
@@ -10683,6 +10692,8 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Use a unique value per intended operation (1–255 characters, for example a UUID). For invoice creation, linked notes, finalize and send, retry with the same credential, company, mode, path, body and If-Match for up to 72 hours. A completed retry sets Idempotent-Replayed: true. A concurrent request returns 409 idempotency_request_in_progress with Retry-After. A different body or version returns 422 idempotency_key_reused. Company creation requires this header with live account keys. Key creation and rotation protect one-time secrets and never replay them. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                 /** @description The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version. */
                 "If-Match"?: components["parameters"]["IfMatch"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
@@ -10709,6 +10720,7 @@ export interface operations {
                 headers: {
                     "Content-Language": components["headers"]["ContentLanguage"];
                     ETag: components["headers"]["ETag"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
                     "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
                     "Request-Id": components["headers"]["RequestId"];
                     [name: string]: unknown;
@@ -10925,6 +10937,8 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Use a unique value per intended operation (1–255 characters, for example a UUID). For invoice creation, linked notes, finalize and send, retry with the same credential, company, mode, path, body and If-Match for up to 72 hours. A completed retry sets Idempotent-Replayed: true. A concurrent request returns 409 idempotency_request_in_progress with Retry-After. A different body or version returns 422 idempotency_key_reused. Company creation requires this header with live account keys. Key creation and rotation protect one-time secrets and never replay them. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                 /** @description The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version. */
                 "If-Match"?: components["parameters"]["IfMatch"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
@@ -10949,6 +10963,7 @@ export interface operations {
             /** @description The send, queued. */
             200: {
                 headers: {
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
                     "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
                     "Request-Id": components["headers"]["RequestId"];
                     [name: string]: unknown;

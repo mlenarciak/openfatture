@@ -14,6 +14,7 @@ import {
   type Account, type AccountRole, type ApiKeyLookup, type Company, type CompanyRole, type FiscalProfileRecord, type Membership,
 } from './entities.js';
 import { ACCOUNT_COMPANY_PREFIX, accountCreationGuardKey, accountPartition, creationIdempotencyKey, MEMBERSHIP_PREFIX, userPartition, type CreationOwner } from './creation-keys.js';
+import { RequestLeases } from './request-leases.js';
 import { keys, readable, type PartitionType } from './keys.js';
 import { ACCOUNT_ID, assertIssued, COMPANY_ID, OBJECT_ID, owns, type AccountScope, type TenantScope } from './scope.js';
 import { readAttempts, transmissionOf, type StoredAttempt } from './transmissions.js';
@@ -28,6 +29,7 @@ export * from './entities.js';
 export * from './guards.js';
 export * from './invoices.js';
 export * from './keys.js';
+export type { RequestLease, StoredResult } from './request-leases.js';
 export * from './outbox.js';
 export * from './scope.js';
 export * from './sdi-binding.js';
@@ -47,12 +49,14 @@ export class Repository {
   readonly #kv: KeyValueStore;
   readonly team: TeamReader;
   readonly credentials: CredentialReader;
+  readonly requests: RequestLeases;
   readonly #options: Omit<UnitOfWorkOptions, 'administer' | 'sandbox'>;
   /** Options for every unit of work (clock, IDs); a capability or the sandbox flag is never one of them, only per unit. */
   constructor(kv: KeyValueStore, options: Omit<UnitOfWorkOptions, 'administer' | 'sandbox'> = {}) {
     this.#kv = kv;
     this.team = new TeamReader(kv);
     this.credentials = new CredentialReader(kv);
+    this.requests = new RequestLeases(kv);
     const { administer: _ignored, sandbox: _sandbox, ...rest } = options as UnitOfWorkOptions;
     this.#options = rest;
   }

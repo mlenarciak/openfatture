@@ -161,7 +161,7 @@ function Adjustments({ company, source }: { company: string; source: Invoice }) 
       let id: string;
       try {
         const created = await unwrap(api.POST(`/v1/invoices/{id}/${type}`, {
-          params: { path: { id: source.id }, header: ifMatch(source.version) }, body: { client_reference_id },
+          params: { path: { id: source.id }, header: { ...ifMatch(source.version), 'Idempotency-Key': client_reference_id } }, body: { client_reference_id },
         }));
         cache.setQueryData(keys.invoice(company, created.id), check(created));
         id = created.id;

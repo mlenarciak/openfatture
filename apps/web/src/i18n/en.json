@@ -1629,7 +1629,7 @@
       "apiSettings": "The draft uses additional settings. Preview and finalization preserve API fields you leave unchanged here.",
       "dateHeldFailed": "The file had not reached SdI: the invoice keeps its number and date.",
       "stale": "The profile, customer or rules changed since you saved. Check the updated preview and save the draft again.",
-      "checkDrafts": "Check Invoices for a saved draft before trying again. A second attempt could create a duplicate."
+      "checkDrafts": "You can retry here without changing the draft. If you have closed or reloaded the page, check the invoice list first."
     },
     "preview": {
       "title": "Preview",

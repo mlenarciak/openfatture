@@ -10,6 +10,29 @@ For a company billing across several activities, [try the S.r.l. examples](/docs
 
 For activated companies, see [live invoices and receipts via SdICoop](/docs/en/api/sdicoop/) before exporting a file.
 
+## Recover a lost response
+
+Before each `POST /v1/invoices`, `/{id}/credit_note`, `/{id}/debit_note`, `/{id}/finalize` or `/{id}/send`, generate an opaque `Idempotency-Key` (1–255 characters). Save it alongside the intended request. Clients can still omit the header. Use a separate key for each new action and a stable `client_reference_id` for the business record.
+
+Suppose the connection drops while numbering and queuing an invoice. Run the exact request again with the **original** version. Use a test key and a draft from the same company.
+
+```sh
+# Generate once for this action and persist before calling the API.
+action_id=$(node -p 'crypto.randomUUID()')
+# Repeat only this curl command after a timeout.
+curl -i -X POST "https://openfatture.com/v1/invoices/$INVOICE_ID/send" \
+  -H "Authorization: Bearer $TEST_KEY" \
+  -H "Idempotency-Key: $action_id" -H 'If-Match: "1"' \
+  -H 'Content-Type: application/json' -d '{"finalize":true,"expected_total":"122.00"}'
+```
+
+Retry with the same API key ID or signed-in user, company, mode, invoice, action, JSON and `If-Match`. Access is checked again. For 72 hours after success, a repeat returns `Idempotent-Replayed: true` and the original HTTP status. Creation and finalization return the current document and ETag. A deleted draft returns `404`. A send returns its original queue acknowledgement, even if delivery has since finished. Read the invoice and its transmissions for current status.
+
+- On `409 idempotency_request_in_progress`, wait for `Retry-After` and repeat unchanged. An interrupted worker holds the request for at most 60 seconds.
+- On `422 idempotency_key_reused`, compare the saved body and version before doing anything else. A new key represents a new action.
+- If numbering succeeded but queuing stopped, retrying can queue only the numbered version. A subsequent edit or reopening requires fresh review. On `412`, reread the document and its attempts.
+- After 72 hours, or if you lost the key, check the reference, number and transmission history before deciding whether to submit anything. Keep unresolved deliveries on hold.
+
 ## One input for three checks
 
 Replace `cus_…` with your customer ID and choose an unused external reference. An inline customer stays on the document without requiring a saved address book entry. Use decimal amounts and let the profile supply calculated items.

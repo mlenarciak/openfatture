@@ -17,7 +17,8 @@ const it = locale === 'it';
 const base = '/docs/' + locale + '/api/';
 const note = tip(op.id, locale);
 const related = operations.filter(entry => entry.group === op.group && entry.id !== op.id);
-const condition = ['OpenFatture-Company', 'OpenFatture-Mode', 'Idempotency-Key'];
+const condition = ['OpenFatture-Company', 'OpenFatture-Mode'];
+if (op.id === 'createCompany') condition.push('Idempotency-Key');
 const inputs = { path: it ? 'percorso' : 'path', query: 'query', header: it ? 'intestazione' : 'header' };
 const auth = op.auth.length ? op.auth.join(' / ') : op.group === 'Session'
   ? (it ? 'Accesso PKCE' : 'PKCE sign-in')

@@ -38,10 +38,11 @@ Consulta la [guida ai codici di scarto SdI](/docs/it/reference/scarti/) per i da
 | Operazione | Protezione da usare |
 | --- | --- |
 | `POST /v1/companies` | Conserva una `Idempotency-Key` da 1 a 255 caratteri, per esempio un UUID, insieme al corpo. Stessa chiave e stesso corpo entro 72 ore restituiscono l’attività con `201` e `Idempotent-Replayed: true`. Un corpo diverso dà `422 idempotency_key_reused`. |
-| Creazione di cliente o fattura | Usa un `client_reference_id` stabile nel corpo. Con `409 duplicate_client_reference` o risposta persa, cerca quel riferimento nella stessa attività, modalità e raccolta. Confronta i dati prima di riutilizzare l’ID. |
+| Creazione di fattura o nota collegata, finalizzazione o invio | Conserva `Idempotency-Key`, corpo e `If-Match` originale per ciascuna azione. [Ripeti in sicurezza](/docs/it/api/invoices/) entro 72 ore. Con `409 idempotency_request_in_progress` rispetta `Retry-After`. |
+| Ricerca di cliente o fattura | Usa un `client_reference_id` stabile nel corpo. Con `409 duplicate_client_reference` o risposta persa, cerca quel riferimento nella stessa attività, modalità e raccolta. Confronta i dati prima di riutilizzare l’ID. |
 | Creazione di prodotto | Non dispone di queste due garanzie di creazione. Verifica le voci già salvate prima di ripetere una richiesta incerta. |
 | Modifica del profilo o della fattura | Invia l’ultimo `ETag` tra virgolette in `If-Match`. Con `412 precondition_failed` rileggi, confronta e riapplica la modifica con la nuova versione. |
-| Finalizzazione, riapertura, annullamento, invio | Conserva versione, ID e totale confermato. Se perdi la risposta, rileggi il documento e i tentativi prima di decidere se serve un’altra azione. |
+| Riapertura, annullamento o scrittura senza chiave di idempotenza | Conserva versione, ID e totale confermato. Se perdi la risposta, rileggi il documento e i tentativi prima di decidere se serve un’altra azione. |
 
 Non presumere che `Idempotency-Key` protegga ogni POST. Controlla i parametri della singola [operazione](/docs/it/api/reference/). Quando una lista non mostra subito il dato atteso, attendi il breve ritardo dell’indice. Evita di cambiare il riferimento esterno per superare un conflitto.
 

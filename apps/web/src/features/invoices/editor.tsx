@@ -109,6 +109,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   const register = useInvoiceSeries(company, draft.date, choices.series, hasRegister);
   const nextNumber = invoice?.number ?? register.selected?.next_number ?? undefined;
   const registerReady = !hasRegister || !!invoice?.number || (register.series.isSuccess && register.series.fetchStatus === 'idle' && !!nextNumber);
+  const [creationKey] = useState(() => crypto.randomUUID());
   const [base, setBase] = useState(invoice?.version);
   const [clean, setClean] = useState(() => JSON.stringify(bodyOf(draft)));
   const dirty = useRef(false);
@@ -241,7 +242,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
       const patch = bodyOf(draft, { patch: true, iban });
       const saved = invoice
         ? await unwrap(api.PATCH('/v1/invoices/{id}', { params: { path: { id: invoice.id }, header: ifMatch(base ?? invoice.version) }, body: (keepLink ? { ...patch, customer: undefined } : patch) as never }))
-        : await unwrap(api.POST('/v1/invoices', { body }));
+        : await unwrap(api.POST('/v1/invoices', { params: { header: { 'Idempotency-Key': creationKey } }, body }));
       if (!mounted.current) return;
       invoiceAt(saved, invoice?.id ?? saved.id);
       setBase(saved.version); setClean(sent); dirty.current = false;
@@ -351,7 +352,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
           {shown('notes') && <p id="invoice-notes-error" className="field-error">{shown('notes')}</p>}
         </div>
         {!live && (invoice ? <ApiSnippet method="PATCH" path={`/v1/invoices/${invoice.id}`} headers={ifMatch(base ?? invoice.version)} body={bodyOf(keepLink ? { ...draft, customer: undefined } : draft, { patch: true, iban })} company={company} />
-          : <ApiSnippet method="POST" path="/v1/invoices" body={body} company={company} />)}
+          : <ApiSnippet method="POST" path="/v1/invoices" headers={{ 'Idempotency-Key': creationKey }} body={body} company={company} />)}
         <div className="onboarding-actions">
           <Button type="button" variant="outline" onClick={() => void save()} disabled={busy !== undefined || !profileReady || !registerReady || customerDirty}>{busy === 'save' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Save data-icon="inline-start" aria-hidden="true" />}{t('invoices.editor.save')}</Button>
           <Button type="button" className="only-narrow" onClick={toPreview}>{t('invoices.editor.toPreview')}<ArrowRight data-icon="inline-end" aria-hidden="true" /></Button>

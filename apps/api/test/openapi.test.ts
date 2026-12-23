@@ -73,6 +73,14 @@ describe('the committed /v1 OpenAPI document', () => {
       expect(document.paths[path][method].parameters).toEqual(expect.arrayContaining([{ $ref: '#/components/parameters/OpenFattureCompany' }, { $ref: '#/components/parameters/OpenFattureMode' }]));
     }
     // The company routes' headers: Idempotency-Key in, Location, Idempotent-Replayed and Link out; merge patches.
+    for (const [path, status] of Object.entries({
+      '/v1/invoices': '201', '/v1/invoices/{id}/credit_note': '201', '/v1/invoices/{id}/debit_note': '201',
+      '/v1/invoices/{id}/finalize': '200', '/v1/invoices/{id}/send': '200',
+    })) {
+      const command = document.paths[path].post;
+      expect(command.parameters, path).toContainEqual({ $ref: '#/components/parameters/IdempotencyKey' });
+      expect(Object.keys(command.responses[status].headers), path).toContain('Idempotent-Replayed');
+    }
     const create = document.paths['/v1/companies'].post;
     expect(create.parameters).toContainEqual({ $ref: '#/components/parameters/IdempotencyKey' });
     expect(Object.keys(create.responses['201'].headers)).toEqual(expect.arrayContaining(['Location', 'Idempotent-Replayed']));

@@ -2,6 +2,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { requireReview } from './invoice-review.js';
+import type { WriteOp } from '@openfatture/storage';
+import { once, retryHeader } from './invoice-idempotency.js';
 import { checkAdjustment, creditReservation, fenceOriginal, issuerFingerprint, requireOriginal } from './invoice-notes.js';
 import { MAX_REGISTER_SEQUENCE, requireExpectedDocument } from './numbering.js';
 import { decimalToUnits, invoiceToInput, todayInRome, type DeriveResult, type Invoice, type SeriesContext } from '@openfatture/domain';
@@ -35,6 +37,7 @@ export interface LifecycleHelpers {
   derivedParts(result: DeriveResult & { invoice: Invoice }, raw: unknown): Pick<InvoiceRecord, 'document' | 'defaults' | 'warnings'>;
   fits(record: InvoiceRecord, scope: TenantScope, locale: Locale): void;
   matches(request: FastifyRequest, record: InvoiceRecord): void;
+  staleness(access: CompanyAccess, record: InvoiceRecord): Promise<boolean>;
   tagged(reply: FastifyReply, record: InvoiceRecord, locale: Locale): FastifyReply;
 }
 export interface LifecycleOptions extends InvoiceOptions {
@@ -47,6 +50,7 @@ export interface LifecycleOptions extends InvoiceOptions {
 /** ARCH-05 step 5: a finalize whose number another one took first tries again, at most this many times in all. */
 export const FINALIZE_ATTEMPTS = 5;
 /** These optimistic checks apply only to the current request and never set the allocated number. */
+export type FinalizeMarker = (record: InvoiceRecord) => WriteOp | undefined;
 export type FinalizeChecks = z.output<typeof finalizeRequestSchema>;
 /** No new attempt starts after this long, so a finalize ends well within the API Lambda's 29-second timeout. */
 const FINALIZE_BUDGET_MS = 12_000;
@@ -124,7 +128,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
    * series and year read consistently; render and validate it with that number in the fatturapa worker; store the
    * canonical render; commit the invoice, the counter and the number guard in one transaction.
    */
-  async function finalizeOnce(access: CompanyAccess, request: FastifyRequest, locale: Locale, checks: FinalizeChecks = {}) {
+  async function finalizeOnce(access: CompanyAccess, request: FastifyRequest, locale: Locale, checks: FinalizeChecks = {}, marker?: FinalizeMarker) {
     const scope = access.scope;
     const current = await read(scope, (request.params as { id: string }).id);
     matches(request, current);
@@ -199,7 +203,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     // A floating date fixed today moves the customer index entry; the reference guard stays.
     const { others } = invoiceIndexOps(scope, current, record);
     if (others.length) unit.include(others, 'index');
-    await unit.commit({ event: { type: 'invoice.finalized', object: eventObject(record) }, audit: { action: 'invoice.finalize', target: record.id, details: { number, series: numbering.series_code, year, revision: record.revision, sha256: stored.sha256 } } });
+    await unit.commit({ idempotency: marker?.(record), event: { type: 'invoice.finalized', object: eventObject(record) }, audit: { action: 'invoice.finalize', target: record.id, details: { number, series: numbering.series_code, year, revision: record.revision, sha256: stored.sha256 } } });
     return { record, warnings: [...result.warnings, ...check.warnings].map(issue => notice(issue, locale, input, result.invoice)) };
   }
 
@@ -207,7 +211,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     schema: {
       operationId: 'finalizeInvoice', summary: 'Finalize an invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Finalizza una fattura' } },
       description: 'Numbers a draft and fixes it (ARCH-05): it is derived again as of today (a draft without a fixed date takes today\'s), given the next number of its series and year, rendered as FatturaPA and validated in the fatturapa worker, and its canonical XML is stored. The number, the series counter and the invoice commit together: two finalizes never take one number and leave no gap. It is derived with the company\'s profile as it is now: when the draft says `derivation_stale`, the finalized totals differ from the draft\'s. The date is fixed from then on (`date_source: input`). A date earlier than the last finalized one of the series is allowed with a `numbering.date_order` warning; a date in another year than the number\'s (`numbering.date_other_year`), in the future (`date.in_future`), or in a year before the company was created here (`numbering.year_not_open`: its numbers were given elsewhere) is `422`, like every derivation or file error; the problem lists the first 20 errors (`validate` says whether there are more). A reopened draft keeps its number. An optional `expected_total` is checked in that derivation: a different total is `422` (`total_mismatch`, with the computed total and its parts) and nothing is numbered. In live mode the company must have activated live mode (`403 live_mode_not_activated`). When other finalizes keep taking the number, the answer after five attempts is `503 service_unavailable`: retry. Owners, admins, members and approvers, or keys with `invoices:issue`.',
-      security, 'x-openfatture-scopes': ['invoices:issue'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 200: ['ETag'] }, headers: ifMatchHeaders, params: idParams,
+      security, 'x-openfatture-scopes': ['invoices:issue'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 200: ['ETag', 'Idempotent-Replayed'] }, headers: ifMatchHeaders.extend(retryHeader), params: idParams,
       // No body at all is fine (Fastify passes `null` for an empty POST): the check is optional.
       body: finalizeRequestSchema.nullish(), 'x-openfatture-optional-body': true,
       response: { 200: json('The finalized invoice, with its warnings.', invoiceSchema), ...problemResponses },
@@ -216,17 +220,26 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     const access = await authorized(request, 'invoices.finalize');
     requireLiveActivated(access.company, access.mode);
     const locale = request.locale!;
-    const { record, warnings } = await finalizeWithRetries(access, request, locale, request.body ?? {});
-    tagged(reply, record, locale);
-    return present(record, locale, { warnings });
+    return once(repository, now, request, access, `/v1/invoices/${request.params.id}/finalize`, async lease => {
+      const { record, warnings } = await finalizeWithRetries(access, request, locale, request.body ?? {},
+        item => lease?.finish({ status: 200, resource_id: item.id, version: item.version }, now().getTime()));
+      tagged(reply, record, locale);
+      return present(record, locale, { warnings });
+    }, async entry => {
+      if (entry.status !== 200 || entry.resource_id !== request.params.id) throw new ProblemError('service_unavailable');
+      const record = await read(access.scope, entry.resource_id);
+      const stale = await helpers.staleness(access, record);
+      tagged(reply, record, locale).header('Idempotent-Replayed', 'true');
+      return present(record, locale, { stale });
+    });
   });
 
   /** ARCH-05 step 5: attempts until one takes a number, at most five, never one that could outlast the API's 29 seconds. */
-  async function finalizeWithRetries(access: CompanyAccess, request: FastifyRequest, locale: Locale, checks: FinalizeChecks = {}) {
+  async function finalizeWithRetries(access: CompanyAccess, request: FastifyRequest, locale: Locale, checks: FinalizeChecks = {}, marker?: FinalizeMarker) {
     const started = performance.now();
     for (let attempt = 1; ; attempt++) {
       try {
-        return await finalizeOnce(access, request, locale, checks);
+        return await finalizeOnce(access, request, locale, checks, marker);
       } catch (error) {
         // Another finalize took the number, or another write changed the draft: read everything again.
         const retry = (error instanceof UnitOfWorkConflict && (error.labels.includes('number') || error.labels.includes('version'))) || error instanceof TransactionConflictError;

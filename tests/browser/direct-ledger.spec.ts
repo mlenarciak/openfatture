@@ -66,6 +66,10 @@ test('RF19 owner numbers a draft and enqueues it once with the local API and XML
     expect(created.status(), await created.text()).toBe(201);
     const draft = await created.json();
     const path = '/v1/invoices/' + draft.id;
+    const keys: string[] = [];
+    page.on('request', request => {
+      if (request.method() === 'POST' && request.url().includes(path + '/')) keys.push(request.headers()['idempotency-key']);
+    });
     const writes = await connect(page, api);
     await page.goto('/');
     await expect(page.locator('.direct-bar')).toContainText('Invio SdI attivo');
@@ -108,6 +112,8 @@ test('RF19 owner numbers a draft and enqueues it once with the local API and XML
     expect(await (await request.get(api + path, { headers })).json()).toMatchObject({
       version: queued.version, status: 'submitting', sdi: { attempts: 1 }, artifacts: { canonical: { downloaded_at: null } },
     });
+    expect(keys).toEqual([expect.stringContaining(draft.id), expect.stringContaining(draft.id)]);
+    expect(new Set(keys).size).toBe(2);
     expect(writes.filter(item => item.path.startsWith(path))).toEqual([
       { method: 'PATCH', path, mode: 'live' },
       { method: 'POST', path: path + '/finalize', mode: 'live' },

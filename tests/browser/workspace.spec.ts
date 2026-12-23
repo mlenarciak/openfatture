@@ -327,6 +327,39 @@ test('calculate an RF19 price from an agreed total, handle the stamp gap and app
   await expect(open).toHaveCount(0);
 });
 
+test('a lost draft response and a manual retry return one new draft with the same key', async ({ setup, page, request }) => {
+  test.setTimeout(60_000);
+  const studio = await setup('Studio Ripresa Bozza');
+  const customer = await studio.customer(7);
+  const original = await studio.draft(customer.id, 7);
+  await studio.create('invoices/' + original.id + '/finalize', {});
+  await start(page, studio.company);
+  await navigation(page)('/fatture');
+  await page.locator('.invoice-row').first().click();
+  await page.getByRole('link', { name: 'Usa come modello' }).click();
+  await expect(page.getByText(/Nuova bozza da salvare/)).toBeVisible();
+  const results: { key: string; id: string; replay?: string }[] = [];
+  await page.route(origin + '/v1/invoices', async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const response = await route.fetch({ url: studio.api + '/v1/invoices' });
+    expect(response.status()).toBe(201);
+    results.push({ key: route.request().headers()['idempotency-key'], id: (await response.json()).id,
+      replay: response.headers()['idempotent-replayed'] });
+    if (results.length === 1) return route.abort('connectionreset');
+    await route.fulfill({ response });
+  });
+  const save = page.getByRole('button', { name: 'Salva la bozza', exact: true });
+  await save.click();
+  await expect(page.getByText(/Puoi riprovare a salvare da questa pagina/)).toBeVisible();
+  expect(results).toHaveLength(1);
+  expect(results[0].key).toMatch(/^[a-f0-9-]{36}$/);
+  await save.click();
+  await expect(page).toHaveURL(origin + '/fatture/' + results[0].id);
+  expect(results).toEqual([results[0], { ...results[0], replay: 'true' }]);
+  const list = await request.get(studio.api + '/v1/invoices', { headers: studio.headers });
+  expect((await list.json()).data.map((item: { id: string }) => item.id).sort()).toEqual([original.id, results[0].id].sort());
+});
+
 test('a disconnect after the server commits a send triggers a read and no second send', async ({ setup, page }) => {
   test.setTimeout(60_000);
   const studio = await setup('Studio Ripresa');
@@ -340,6 +373,7 @@ test('a disconnect after the server commits a send triggers a read and no second
   const sends: number[] = [];
   await page.route(origin + path + '/send', async route => {
     const response = await route.fetch({ url: studio.api + path + '/send' });
+    expect(route.request().headers()['idempotency-key']).toContain(draft.id);
     sends.push(response.status());
     // Drop only the acknowledgement. The real provider worker completes the accepted job.
     await route.abort('connectionreset');

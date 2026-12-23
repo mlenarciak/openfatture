@@ -22,7 +22,8 @@ import { requireReview } from './invoice-review.js';
 import { requireExpectedDocument } from './numbering.js';
 import { eventObject, idParams, presentSdiError, totalBreakdown } from './invoices.js';
 import { absolutePath } from './fatturapa.js';
-import type { FinalizeChecks, LifecycleHelpers, LifecycleOptions } from './invoice-lifecycle.js';
+import { once, retryHeader } from './invoice-idempotency.js';
+import type { FinalizeChecks, FinalizeMarker, LifecycleHelpers, LifecycleOptions } from './invoice-lifecycle.js';
 import { json, problemResponses } from './schemas.js';
 
 /**
@@ -152,7 +153,7 @@ function totalMatches(expected: string, totals: ReturnType<typeof documentOf>['t
   throw new ProblemError('validation_failed', { errors: [{ pointer: '/expected_total', code: 'total_mismatch', detail, fatturapa_path: absolutePath(DOMAIN_ISSUES.total_mismatch.fatturapa_path ?? '') }] });
 }
 
-export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, helpers: Pick<LifecycleHelpers, 'read' | 'matches' | 'scopeOf'> & { finalize: (access: CompanyAccess, request: FastifyRequest, locale: Locale, checks?: FinalizeChecks) => Promise<{ record: InvoiceRecord }> }) {
+export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, helpers: Pick<LifecycleHelpers, 'read' | 'matches' | 'scopeOf'> & { finalize: (access: CompanyAccess, request: FastifyRequest, locale: Locale, checks?: FinalizeChecks, marker?: FinalizeMarker) => Promise<{ record: InvoiceRecord }> }) {
   const { storage, now } = options;
   const repository = storage.repository;
   const api = app.withTypeProvider<ZodTypeProvider>();
@@ -174,7 +175,8 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
       operationId: 'sendInvoice', summary: 'Send an invoice to SdI', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Invia una fattura allo SdI' } },
       description: 'Queues a finalized invoice for SdI: a new transmission attempt and its job are saved with the invoice, now `submitting` (`sdi.phase: queued`), and the provider worker takes it from there. The answer names the invoice, its status and the new attempt, and nothing of the invoice\'s content (`invoices:send` reads nothing); read the invoice, or wait for `invoice.delivered`, `invoice.rejected`, …, for the outcome. In test mode the provider is the sandbox, which simulates SdI with real codes and receipts and never reaches it: choose the outcome with a magic recipient code or `test_scenario`. A rejected invoice, or one whose transmission failed, is sent again as a new attempt; anything still in transmission is `409 transmission_in_progress`, an issued one `409 invoice_already_issued` (in test mode it may be sent again with a `test_scenario`, to rehearse a resubmission). `finalize: true` finalizes a draft first (it also needs `invoices:issue`). `If-Match` is for callers who read the invoice (a send-only key has no ETag to send); `expected_total` refuses the send when the total differs (with `finalize: true`, in finalize\'s derivation as of today, before a number is taken), with the breakdown only for callers who read invoices. Live mode needs an activated company (`403 live_mode_not_activated`), a verified VAT number and an active direct SdICoop connection (`409 live_transmission_unavailable`). A live XML already downloaded for manual delivery cannot be queued (`409 invoice_exported`). A timeout after handoff requires reconciliation before another send. Owners and admins, members and approvers, or keys with `invoices:send` (an agent key needs an approval: `403 approval_required`).',
       security, 'x-openfatture-scopes': ['invoices:send'],
-      headers: headers.extend({ 'if-match': z.string().optional() }), params: idParams, body: sendRequestSchema.nullish(), 'x-openfatture-optional-body': true,
+      'x-openfatture-response-headers': { 200: ['Idempotent-Replayed'] },
+      headers: headers.extend({ 'if-match': z.string().optional(), ...retryHeader }), params: idParams, body: sendRequestSchema.nullish(), 'x-openfatture-optional-body': true,
       response: { 200: json('The send, queued.', sendResultSchema), ...problemResponses },
     },
   }, async (request, reply) => {
@@ -194,74 +196,93 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
       return bound;
     };
     await binding();
-    let finalizedVersion: number | undefined;
-    const draft = body.finalize === true ? await read(access.scope, request.params.id) : undefined;
-    if (draft?.status === 'draft') {
-      // Finalizing is its own permission (§5.2), which also reads invoices. `expected_total` joins finalize's derivation
-      // as of today, so a draft whose total moved since its last write (a profile change) is refused before any
-      // number is read or taken, exactly as `POST …/finalize` with `expected_total` (FinalizeChecks).
-      requirePermission(access.subject, 'invoices.finalize');
-      const completed = await helpers.finalize(access, request, locale, body);
-      finalizedVersion = completed.record.version;
-    }
-    const { record, job, attempt } = await withRetries(async () => {
-      const current = await read(access.scope, request.params.id);
-      // `If-Match` names the version the client read: the draft's when this request finalized it.
-      // A concurrent reopen and refinalize can keep the number and amount. Queue only this exact version.
-      if (finalizedVersion === undefined) matches(request, current);
-      else if (current.version !== finalizedVersion) throw new ProblemError('precondition_failed');
-      if (current.status === 'draft' || current.status === 'voided' || !current.numbering || !current.artifacts?.canonical) throw new ProblemError('invoice_not_finalized');
-      // A finalized invoice's totals are fixed: they are checked as stored (this request's finalize checked them already).
-      requireExpectedDocument(body, current.numbering.number, documentOf(current).date, locale);
-      requireReview(body.expected_review_hash, documentOf(current), current.livemode, locale);
-      if (body.expected_total !== undefined) totalMatches(body.expected_total, documentOf(current).totals, locale, reads);
-      const bound = await binding();
-      if (bound && current.artifacts.canonical.downloaded_at) throw new ProblemError('invoice_exported');
-      const attempts = (await repository.transmissions(access.scope, current.id)).map(entry => entry.attempt);
-      const allowed = canSendAgain(attempts, { mode: access.mode, ...(test_scenario ? { test_scenario } : {}) });
-      if (!allowed.ok) throw new ProblemError(allowed.reason === 'already_issued' ? 'invoice_already_issued' : allowed.reason === 'awaiting_operator' ? 'transmission_awaiting_operator' : 'transmission_in_progress');
-      // SEC-03: an attempt failed closed with an operator alarm (the last-line invariant): no send until an operator decides.
-      if (attempts.some(attempt => attempt.operator_alarm)) throw new ProblemError('transmission_awaiting_operator');
-      const number = Math.max(0, ...attempts.map(attempt => attempt.number)) + 1;
-      if (number > MAX_ATTEMPTS) throw new ProblemError('transmission_attempts_exhausted');
-      const stamp = now();
-      const attempt = newAttempt({ invoice_id: current.id, number, adapter: bound ? 'sdi-direct' : SEND_ATTEMPT_ADAPTER, now: stamp, ...(test_scenario ? { test_scenario } : {}) });
-      const before = deriveTransmission(attempts);
-      const after = deriveTransmission([...attempts, attempt])!;
-      const updated = invoiceRecordSchema.parse({ ...current, ...transmissionSummary(after, [...attempts, attempt], current.sdi, stamp), version: current.version + 1, updated: stamp.toISOString() });
-      const queued: JobRecord = { object: 'job', id: `job_${ulid(stamp.getTime())}`, kind: 'send', invoice: current.id, attempt: number, state: 'queued', fence: 0, next_attempt_at: stamp.toISOString(), created: stamp.toISOString(), updated: stamp.toISOString() };
-      const unit = repository.unitOfWork(access.scope, access.actor, access.company.sandbox_only ? { sandbox: true } : {});
-      // Direct binding fences its own profile. Use the same version condition in the sandbox.
-      const snapshot = bound ? { profile: bound.profile.profile, profileVersion: bound.profile.version } : await helpers.scopeOf(access);
-      const { profile } = snapshot;
-      if (!bound) unit.check(keys.profile(access.scope), when.eq('version', snapshot.profileVersion), 'version');
-      if (!isInvoiceRegimeAllowed(profile, documentOf(current)) ||
-        (current.issuer_fingerprint !== undefined && current.issuer_fingerprint !== issuerFingerprint(profile))) {
-        throw new ProblemError('validation_failed', { errors: [{ pointer: '/tax_regime', code: 'invoice.issuer_changed',
-          detail: locale === 'it' ? 'Verifica l’identità e il regime fiscale dell’emittente prima dell’invio.'
-            : 'Check the issuer identity and enabled tax regimes before sending.' }] });
+    return once(repository, now, request, access, `/v1/invoices/${request.params.id}/send`, async lease => {
+      let finalizedVersion = lease?.checkpoint?.version;
+      if (finalizedVersion !== undefined) requirePermission(access.subject, 'invoices.finalize');
+      const draft = body.finalize === true ? await read(access.scope, request.params.id) : undefined;
+      if (finalizedVersion === undefined && draft?.status === 'draft') {
+        // Finalizing is its own permission (§5.2), which also reads invoices. `expected_total` joins finalize's derivation
+        // as of today, so a draft whose total moved since its last write (a profile change) is refused before any
+        // number is read or taken, exactly as `POST …/finalize` with `expected_total` (FinalizeChecks).
+        requirePermission(access.subject, 'invoices.finalize');
+        const completed = await helpers.finalize(access, request, locale, body,
+          item => lease?.numbered(item.id, item.version, now().getTime()));
+        finalizedVersion = completed.record.version;
       }
-      if (current.origin_invoice) {
-        const original = requireOriginal(await helpers.read(access.scope, current.origin_invoice), profile);
-        checkAdjustment(original, documentOf(current), documentOf(current).type === 'credit_note' ? 'credit_note' : 'debit_note', locale);
-        fenceOriginal(unit, access.scope, original);
-      }
-      if (bound) fenceDirectBinding(unit, access.scope, bound);
-      unit.put(invoiceItem(access.scope, updated), { when: when.eq('version', current.version), label: 'version' });
-      // A concurrent send numbers its attempt the same: one of the two commits, the other reads again (and is refused).
-      unit.put(transmissionItem(access.scope, attempt, 1), { when: when.itemAbsent, label: 'version' });
-      unit.put(jobItem(access.scope, queued), { when: when.itemAbsent, label: 'job' });
-      const states = [before && { status: before.status, phase: before.phase }, { status: after.status, phase: after.phase }];
-      // A rehearsal on an issued invoice (test mode) changes no status: `invoice.updated` reports the new attempt.
-      const types = transitionEvents(states);
-      await unit.commit({
-        event: (types.length ? types : ['invoice.updated' as const]).map(type => ({ type, object: eventObject(updated) })),
-        audit: { action: 'invoice.send', target: current.id, details: { attempt: number, adapter: attempt.adapter, ...(test_scenario ? { test_scenario: { ...test_scenario } } : {}) } },
+      const { record, job, attempt } = await withRetries(async () => {
+        const current = await read(access.scope, request.params.id);
+        // `If-Match` names the version the client read: the draft's when this request finalized it.
+        // A concurrent reopen and refinalize can keep the number and amount. Queue only this exact version.
+        if (finalizedVersion === undefined) matches(request, current);
+        else if (current.version !== finalizedVersion) throw new ProblemError('precondition_failed');
+        if (current.status === 'draft' || current.status === 'voided' || !current.numbering || !current.artifacts?.canonical) throw new ProblemError('invoice_not_finalized');
+        // A finalized invoice's totals are fixed: they are checked as stored (this request's finalize checked them already).
+        requireExpectedDocument(body, current.numbering.number, documentOf(current).date, locale);
+        requireReview(body.expected_review_hash, documentOf(current), current.livemode, locale);
+        if (body.expected_total !== undefined) totalMatches(body.expected_total, documentOf(current).totals, locale, reads);
+        const bound = await binding();
+        if (bound && current.artifacts.canonical.downloaded_at) throw new ProblemError('invoice_exported');
+        const attempts = (await repository.transmissions(access.scope, current.id)).map(entry => entry.attempt);
+        const allowed = canSendAgain(attempts, { mode: access.mode, ...(test_scenario ? { test_scenario } : {}) });
+        if (!allowed.ok) throw new ProblemError(allowed.reason === 'already_issued' ? 'invoice_already_issued' : allowed.reason === 'awaiting_operator' ? 'transmission_awaiting_operator' : 'transmission_in_progress');
+        // SEC-03: an attempt failed closed with an operator alarm (the last-line invariant): no send until an operator decides.
+        if (attempts.some(attempt => attempt.operator_alarm)) throw new ProblemError('transmission_awaiting_operator');
+        const number = Math.max(0, ...attempts.map(attempt => attempt.number)) + 1;
+        if (number > MAX_ATTEMPTS) throw new ProblemError('transmission_attempts_exhausted');
+        const stamp = now();
+        const attempt = newAttempt({ invoice_id: current.id, number, adapter: bound ? 'sdi-direct' : SEND_ATTEMPT_ADAPTER, now: stamp, ...(test_scenario ? { test_scenario } : {}) });
+        const before = deriveTransmission(attempts);
+        const after = deriveTransmission([...attempts, attempt])!;
+        const updated = invoiceRecordSchema.parse({ ...current, ...transmissionSummary(after, [...attempts, attempt], current.sdi, stamp), version: current.version + 1, updated: stamp.toISOString() });
+        const queued: JobRecord = { object: 'job', id: `job_${ulid(stamp.getTime())}`, kind: 'send', invoice: current.id, attempt: number, state: 'queued', fence: 0, next_attempt_at: stamp.toISOString(), created: stamp.toISOString(), updated: stamp.toISOString() };
+        const unit = repository.unitOfWork(access.scope, access.actor, access.company.sandbox_only ? { sandbox: true } : {});
+        // Direct binding fences its own profile. Use the same version condition in the sandbox.
+        const snapshot = bound ? { profile: bound.profile.profile, profileVersion: bound.profile.version } : await helpers.scopeOf(access);
+        const { profile } = snapshot;
+        if (!bound) unit.check(keys.profile(access.scope), when.eq('version', snapshot.profileVersion), 'version');
+        if (!isInvoiceRegimeAllowed(profile, documentOf(current)) ||
+          (current.issuer_fingerprint !== undefined && current.issuer_fingerprint !== issuerFingerprint(profile))) {
+          throw new ProblemError('validation_failed', { errors: [{ pointer: '/tax_regime', code: 'invoice.issuer_changed',
+            detail: locale === 'it' ? 'Verifica l’identità e il regime fiscale dell’emittente prima dell’invio.'
+              : 'Check the issuer identity and enabled tax regimes before sending.' }] });
+        }
+        if (current.origin_invoice) {
+          const original = requireOriginal(await helpers.read(access.scope, current.origin_invoice), profile);
+          checkAdjustment(original, documentOf(current), documentOf(current).type === 'credit_note' ? 'credit_note' : 'debit_note', locale);
+          fenceOriginal(unit, access.scope, original);
+        }
+        if (bound) fenceDirectBinding(unit, access.scope, bound);
+        unit.put(invoiceItem(access.scope, updated), { when: when.eq('version', current.version), label: 'version' });
+        // A concurrent send numbers its attempt the same: one of the two commits, the other reads again (and is refused).
+        unit.put(transmissionItem(access.scope, attempt, 1), { when: when.itemAbsent, label: 'version' });
+        unit.put(jobItem(access.scope, queued), { when: when.itemAbsent, label: 'job' });
+        const states = [before && { status: before.status, phase: before.phase }, { status: after.status, phase: after.phase }];
+        // A rehearsal on an issued invoice (test mode) changes no status: `invoice.updated` reports the new attempt.
+        const types = transitionEvents(states);
+        await unit.commit({
+          idempotency: lease?.finish({
+            status: 200, resource_id: updated.id, version: updated.version, attempt: attempt.number,
+            invoice_status: updated.status, issued: finalizedVersion !== undefined,
+          }, now().getTime(), finalizedVersion),
+          event: (types.length ? types : ['invoice.updated' as const]).map(type => ({ type, object: eventObject(updated) })),
+          audit: { action: 'invoice.send', target: current.id, details: { attempt: number, adapter: attempt.adapter, ...(test_scenario ? { test_scenario: { ...test_scenario } } : {}) } },
+        });
+        return { record: updated, job: queued, attempt };
       });
-      return { record: updated, job: queued, attempt };
+      options.dispatchJob?.(jobKey(access.scope, job));
+      return { object: 'invoice_send' as const, invoice: record.id, livemode: record.livemode, status: record.status, transmission: { number: attempt.number, state: attempt.state } };
+    }, async entry => {
+      // Return the original acknowledgement. A send-only key cannot poll the invoice or
+      // discover later outcomes by replaying a successful request.
+      if (entry.status !== 200 || entry.resource_id !== request.params.id || !entry.attempt) throw new ProblemError('service_unavailable');
+      if (entry.issued) requirePermission(access.subject, 'invoices.finalize');
+      const acknowledgement = sendResultSchema.parse({
+        object: 'invoice_send', invoice: entry.resource_id, livemode: access.mode === 'live',
+        status: entry.invoice_status, transmission: { number: entry.attempt, state: 'queued' },
+      });
+      reply.header('Idempotent-Replayed', 'true');
+      return acknowledgement;
     });
-    options.dispatchJob?.(jobKey(access.scope, job));
-    return { object: 'invoice_send' as const, invoice: record.id, livemode: record.livemode, status: record.status, transmission: { number: attempt.number, state: attempt.state } };
   });
 
   api.get('/invoices/:id/transmissions', {

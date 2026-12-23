@@ -10,6 +10,29 @@ Per una società con più attività [prova gli esempi per le S.r.l.](/docs/it/gu
 
 Per le aziende abilitate leggi [fatture e ricevute live via SdICoop](/docs/it/api/sdicoop/) prima di esportare il file.
 
+## Recuperare una risposta persa
+
+Prima di ogni `POST /v1/invoices`, `/{id}/credit_note`, `/{id}/debit_note`, `/{id}/finalize` o `/{id}/send`, genera una `Idempotency-Key` casuale (da 1 a 255 caratteri). Salvala insieme alla richiesta. L’intestazione è facoltativa. Usa una chiave diversa per ogni nuova operazione e un `client_reference_id` stabile per identificare il documento nel gestionale.
+
+Se cade la connessione durante la numerazione e la messa in coda, ripeti la richiesta con la versione **originale**. Per l’esempio usa una chiave di test e una bozza della stessa azienda.
+
+```sh
+# Genera una sola volta e conserva il valore prima della chiamata.
+action_id=$(node -p 'crypto.randomUUID()')
+# In caso di timeout ripeti solo il comando curl.
+curl -i -X POST "https://openfatture.com/v1/invoices/$INVOICE_ID/send" \
+  -H "Authorization: Bearer $TEST_KEY" \
+  -H "Idempotency-Key: $action_id" -H 'If-Match: "1"' \
+  -H 'Content-Type: application/json' -d '{"finalize":true,"expected_total":"122.00"}'
+```
+
+Ripeti con lo stesso ID di chiave API o utente, azienda, modalità, fattura, operazione, JSON e `If-Match`. Il servizio ricontrolla i permessi. Per 72 ore dal completamento, una ripetizione restituisce `Idempotent-Replayed: true` e lo stato HTTP originale. Creazione e finalizzazione restituiscono il documento attuale e il relativo ETag. Una bozza eliminata restituisce `404`. L’invio restituisce la conferma originale di messa in coda anche a consegna conclusa. Per l’esito attuale consulta la fattura e i tentativi di trasmissione.
+
+- Con `409 idempotency_request_in_progress` rispetta `Retry-After` e ripeti senza modifiche. Se l’elaborazione si interrompe, la prenotazione scade entro 60 secondi.
+- Con `422 idempotency_key_reused` confronta il corpo e la versione salvati prima di proseguire. Una nuova chiave identifica una nuova operazione.
+- Se il servizio ha già assegnato il numero, può mettere in coda solo quella versione. Dopo una riapertura o modifica serve una nuova verifica. Con `412` rileggi documento e tentativi.
+- Dopo 72 ore o se hai perso la chiave, verifica riferimento, numero e tentativi di trasmissione prima di decidere come procedere. Sospendi gli invii con esito incerto.
+
 ## Un solo input per tre controlli
 
 Sostituisci `cus_…` con l’ID del cliente e scegli un riferimento esterno libero. Un cliente incorporato nel corpo resta sul documento e non richiede un salvataggio in rubrica. Usa importi decimali e lascia al profilo le voci calcolate.

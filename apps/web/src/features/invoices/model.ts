@@ -42,6 +42,11 @@ export const directKeys = partitionKeys('live');
 /** `If-Match` for a write after reading `version` (the API's `ETag`). */
 export const ifMatch = (version: number) => ({ 'If-Match': `"${version}"` });
 
+/** The server scopes this to the caller, company, mode and action URL. Keep the same key on a manual retry. */
+export const actionHeaders = ({ id, version }: Pick<Invoice, 'id' | 'version'>) => ({
+  ...ifMatch(version), 'Idempotency-Key': `ui_${id}_${version}`,
+});
+
 /** Statuses while the transmission is open: the page polls the invoice. */
 export const IN_FLIGHT: readonly Status[] = ['submitting', 'submitted'];
 

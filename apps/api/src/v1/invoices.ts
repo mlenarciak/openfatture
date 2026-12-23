@@ -28,6 +28,8 @@ import { json, problemResponses } from './schemas.js';
 import { invoiceLifecycleRoutes, requireHeldSeries, type LifecycleOptions } from './invoice-lifecycle.js';
 import { callWorker } from './worker.js';
 import { findSeries } from './numbering.js';
+import type { RequestLease, StoredResult } from '../repo/index.js';
+import { once, retryHeader } from './invoice-idempotency.js';
 import { reviewHash } from './invoice-review.js';
 import { adjustmentInput, adjustmentRequest, checkAdjustment, fenceOriginal, requireOriginal, type AdjustmentType } from './invoice-notes.js';
 
@@ -306,7 +308,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
   };
 
   /** Commits a create, an update or a delete of a draft, with its guard, index moves and event (§4.4). */
-  async function commit(access: CompanyAccess, locale: Locale, before: InvoiceRecord | undefined, after: InvoiceRecord | undefined, original?: InvoiceRecord) {
+  async function commit(access: CompanyAccess, locale: Locale, before: InvoiceRecord | undefined, after: InvoiceRecord | undefined, original?: InvoiceRecord, lease?: RequestLease) {
     const scope = access.scope;
     const record = (after ?? before)!;
     const unit = repository.unitOfWork(scope, access.actor, access.company.sandbox_only ? { sandbox: true } : {});
@@ -321,9 +323,11 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     try {
       // A delete is a version too, so a consumer that drops stale deliveries by `version` keeps it (§2.2).
       const object = after ?? { ...record, version: record.version + 1, updated: now().toISOString() };
-      await unit.commit({ event: { type, object: eventObject(object) }, audit: { action, target: record.id, details: { status: record.status, revision: record.revision, ...(record.origin_invoice ? { origin_invoice: record.origin_invoice } : {}) } } });
+      await unit.commit({
+        idempotency: lease?.finish({ status: 201, resource_id: record.id, version: record.version }, now().getTime()),
+        event: { type, object: eventObject(object) }, audit: { action, target: record.id, details: { status: record.status, revision: record.revision, ...(record.origin_invoice ? { origin_invoice: record.origin_invoice } : {}) } } });
     } catch (error) {
-      if (error instanceof UnitOfWorkConflict && !error.labels.includes('version')) {
+      if (error instanceof UnitOfWorkConflict && !error.labels.includes('version') && !error.labels.includes('idempotency')) {
         if (!error.labels.includes('client_reference_id')) throw new ProblemError('concurrent_modification');
         throw new ProblemError('duplicate_client_reference', { errors: [{ pointer: '/client_reference_id', code: 'duplicate_client_reference', detail: locale === 'it' ? 'Un’altra fattura di questa azienda e modalità ha questo `client_reference_id`.' : 'Another invoice of this company and mode has this `client_reference_id`.' }] });
       }
@@ -344,7 +348,15 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
   // `writable()` refuses a body that is not an object.
   const rawBody = { validatorCompiler: (route: { schema: unknown; httpPart?: string }) => (route.httpPart === 'body' ? (data: unknown) => ({ value: data }) : validatorCompiler(route as never)) };
 
-  async function createDraft(access: CompanyAccess, reply: FastifyReply, locale: Locale, raw: Record<string, unknown>, adjustment?: { original: InvoiceRecord; type: AdjustmentType }) {
+  async function replayDraft(access: CompanyAccess, reply: FastifyReply, locale: Locale, entry: StoredResult) {
+    if (entry.status !== 201) throw new ProblemError('service_unavailable');
+    const record = await read(access.scope, entry.resource_id);
+    const stale = await staleness(access, record);
+    tagged(reply, record, locale).code(201).header('Location', `/v1/invoices/${record.id}`).header('Idempotent-Replayed', 'true');
+    return present(record, locale, { stale });
+  }
+
+  async function createDraft(access: CompanyAccess, reply: FastifyReply, locale: Locale, raw: Record<string, unknown>, lease?: RequestLease, adjustment?: { original: InvoiceRecord; type: AdjustmentType }) {
     const { result } = await deriveWrite(access, raw, locale, adjustment);
     const stamp = now();
     const record = invoiceRecordSchema.parse({
@@ -353,9 +365,10 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
       version: 1, revision: 1, created_by: access.actor, created: stamp.toISOString(), updated: stamp.toISOString(),
     });
     fits(record, access.scope, locale);
-    await withRetries(() => commit(access, locale, undefined, record, adjustment?.original));
+    await withRetries(() => commit(access, locale, undefined, record, adjustment?.original, lease));
     tagged(reply, record, locale).header('Location', `/v1/invoices/${record.id}`);
-    return reply.code(201).send(present(record, locale, { warnings: result.warnings.map(issue => notice(issue, locale, raw, result.invoice)) }));
+    reply.code(201);
+    return present(record, locale, { warnings: result.warnings.map(issue => notice(issue, locale, raw, result.invoice)) });
   }
 
   function allowNotes(access: CompanyAccess) {
@@ -372,19 +385,22 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
       schema: {
         operationId, summary, tags: ['Invoices'], 'x-i18n': { it: { summary: it } },
         description: 'Create a draft from an issued invoice with a confirmed RC or MC in this company and mode. The ID in the path and If-Match refer to the original. The returned draft freezes its buyer, operation, number and date link. It has a new ID and requires separate finalization and sending. Credits reserve the remaining original balance at finalization. Requires invoice write and send permissions.',
-        security, 'x-openfatture-scopes': ['invoices:write', 'invoices:send'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 201: ['Location', 'ETag'] },
-        headers: ifMatchHeaders, params: idParams, body: adjustmentRequest.nullish(), 'x-openfatture-optional-body': true,
+        security, 'x-openfatture-scopes': ['invoices:write', 'invoices:send'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 201: ['Location', 'ETag', 'Idempotent-Replayed'] },
+        headers: ifMatchHeaders.extend(retryHeader), params: idParams, body: adjustmentRequest.nullish(), 'x-openfatture-optional-body': true,
         response: { 201: json('The linked draft. No number has been allocated.', invoiceSchema), ...problemResponses },
       },
     }, async (request, reply) => {
       const access = await authorized(request, 'drafts.write');
       allowNotes(access);
-      const original = await read(access.scope, request.params.id);
-      matches(request, original);
-      const scope = await scopeOf(access);
-      requireOriginal(original, scope.profile);
-      const raw = adjustmentInput(original, type, request.body ?? {}, scope.today);
-      return createDraft(access, reply, request.locale!, raw, { original, type });
+      const locale = request.locale!;
+      return once(repository, now, request, access, `/v1/invoices/${request.params.id}/${type}`, async lease => {
+        const original = await read(access.scope, request.params.id);
+        matches(request, original);
+        const scope = await scopeOf(access);
+        requireOriginal(original, scope.profile);
+        const raw = adjustmentInput(original, type, request.body ?? {}, scope.today);
+        return createDraft(access, reply, locale, raw, lease, { original, type });
+      }, entry => replayDraft(access, reply, locale, entry));
     });
   }
 
@@ -393,7 +409,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     schema: {
       operationId: 'createInvoice', summary: 'Create a draft invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Crea una bozza di fattura' } },
       description: 'Supplying a saved customer ID also requires customer read access. Creates a draft in the mode of the credential, derived with the company\'s fiscal profile of that mode (regime defaults, stamp duty, social security, wording: `defaults_applied` says which). Nothing is numbered until `finalize`. The body is the canonical input or an `Invoice` sent back. A derivation error is `422 validation_failed`, each item at the request member; a `client_reference_id` another invoice of the mode holds is `409 duplicate_client_reference`. Use the credit_note or debit_note action on the issued original for corrections. Owners, admins, members and approvers, or keys with `invoices:write`.',
-      security, 'x-openfatture-scopes': ['invoices:write'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 201: ['Location', 'ETag'] }, headers, body: invoiceRequestSchema,
+      security, 'x-openfatture-scopes': ['invoices:write'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 201: ['Location', 'ETag', 'Idempotent-Replayed'] }, headers: headers.extend(retryHeader), body: invoiceRequestSchema,
       response: { 201: json('The draft, with its warnings.', invoiceSchema), ...problemResponses },
     },
   }, async (request, reply) => {
@@ -401,7 +417,9 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     const locale = request.locale!;
     const raw = writable(request.body, locale);
     checkCustomerReference(access, raw);
-    return createDraft(access, reply, locale, raw);
+    return once(repository, now, request, access, '/v1/invoices',
+      lease => createDraft(access, reply, locale, raw, lease),
+      entry => replayDraft(access, reply, locale, entry));
   });
 
   api.get('/invoices', {
@@ -615,7 +633,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
   });
 
   // Finalize, reopen, void, the XML artifact and the summary (PR-31b), with the same reads, derivation and refusals.
-  invoiceLifecycleRoutes(app, options, { authorized, read, scopeOf, customerRecordOf, seriesOf, refusals, derivedParts, fits, matches, tagged });
+  invoiceLifecycleRoutes(app, options, { authorized, read, scopeOf, customerRecordOf, seriesOf, refusals, derivedParts, fits, matches, tagged, staleness });
   return { authorized, read, scopeOf, matches, staleness };
 }
 

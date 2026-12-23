@@ -13218,7 +13218,7 @@ components:
       name: Idempotency-Key
       in: header
       required: false
-      description: "For `POST /v1/companies` only. Choose a unique key of 1 to 255 characters for each new company, for example a UUID. The same key and body replay the creation with `Idempotent-Replayed: true` for 72 hours. A different body returns `422 idempotency_key_reused`. Required with a live account key (`400 idempotency_key_required`)."
+      description: "Use a unique value per intended operation (1–255 characters, for example a UUID). For invoice creation, linked notes, finalize and send, retry with the same credential, company, mode, path, body and If-Match for up to 72 hours. A completed retry sets Idempotent-Replayed: true. A concurrent request returns 409 idempotency_request_in_progress with Retry-After. A different body or version returns 422 idempotency_key_reused. Company creation requires this header with live account keys. Key creation and rotation protect one-time secrets and never replay them."
       schema:
         type: string
         minLength: 1
@@ -16406,6 +16406,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureCompany"
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
       security:
@@ -16436,6 +16437,8 @@ paths:
               $ref: "#/components/headers/Location"
             ETag:
               $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
         default:
           description: A problem (RFC 9457). See the `code` and the docs page at `type`.
           content:
@@ -16472,6 +16475,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureCompany"
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
       security:
@@ -16502,6 +16506,8 @@ paths:
               $ref: "#/components/headers/Location"
             ETag:
               $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
         default:
           description: A problem (RFC 9457). See the `code` and the docs page at `type`.
           content:
@@ -16531,6 +16537,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/OpenFattureCompany"
         - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
       security:
@@ -16560,6 +16567,8 @@ paths:
               $ref: "#/components/headers/Location"
             ETag:
               $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
         default:
           description: A problem (RFC 9457). See the `code` and the docs page at `type`.
           content:
@@ -17001,6 +17010,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureCompany"
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
       security:
@@ -17028,6 +17038,8 @@ paths:
               $ref: "#/components/headers/ContentLanguage"
             ETag:
               $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
         default:
           description: A problem (RFC 9457). See the `code` and the docs page at `type`.
           content:
@@ -17064,6 +17076,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureCompany"
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
       security:
@@ -17087,6 +17100,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             OpenFatture-Version:
               $ref: "#/components/headers/OpenFattureVersion"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
         default:
           description: A problem (RFC 9457). See the `code` and the docs page at `type`.
           content:
