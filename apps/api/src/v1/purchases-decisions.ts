@@ -55,7 +55,15 @@ export async function decide(ports: PurchasePorts, access: CompanyAccess, id: st
   if (action === 'approve') {
     const claim = claims[index - 1];
     if (!body?.eligible || !body.payable || !data.metadata || !data.supplier || !claim || !expected_amount ||
-        decimalToUnits(expected_amount, 'amount') !== decimalToUnits(body.payable, 'amount')) throw conflict();
+        decimalToUnits(expected_amount, 'amount') !== decimalToUnits(body.payable, 'amount')) {
+      // The independent review and supplier-claim reads can straddle the other approval's commit.
+      // An exact repeat recovers that review. A different actor, amount, file or body still conflicts.
+      if (body?.possible_duplicate) {
+        const repeated = await retry();
+        if (repeated) return repeated;
+      }
+      throw conflict();
+    }
     if (scope.mode === 'live') {
       if (!binding) throw conflict();
       fenceDirectBinding(unit, scope, binding);
