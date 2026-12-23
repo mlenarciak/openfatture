@@ -176,7 +176,9 @@ export const invoiceListSchema = z.object({ object: z.literal('list'), data: z.a
  * refused until they are typed, SEC-03). At run time the handler hands the raw body to `derive()`, which also accepts
  * an `Invoice` sent back (PR-09): its output-only members are dropped, and its derived lines with a warning.
  */
-const { fatturapa_overrides: _overrides, ...requestShape } = invoiceInputSchema.shape;
+const { fatturapa_overrides: _overrides, ...previewShape } = invoiceInputSchema.shape;
+// Only the delivery workflow may reserve DDT quantities for a persisted document.
+const requestShape = { ...previewShape, references: previewShape.references.unwrap().omit({ delivery_notes: true }).optional() };
 const REQUEST_TEXT = 'An invoice as you write it (the canonical input), or an `Invoice` representation sent back: its output-only members (totals, summaries, `customer_details`, …) are ignored and its derived lines and notes dropped, with a `line.derived_stripped` warning (API-02). An RF01 S.r.l. can enable additional activities on its profile. Set operation_regime on each affected invoice. TD02 is for ordinary advances only. Amounts are decimal strings. At most 500 lines and 256 KB (`invoice_too_large`). `expected_total` is a check: another computed total is `422` with the breakdown.';
 export const invoiceRequestSchema = z.strictObject(requestShape).meta({ id: 'InvoiceCreateRequest', description: REQUEST_TEXT, examples: [EXAMPLE_INPUT] });
 export const invoicePatchSchema = z.record(z.string(), z.unknown()).meta({
@@ -184,7 +186,7 @@ export const invoicePatchSchema = z.record(z.string(), z.unknown()).meta({
   description: 'A JSON Merge Patch (RFC 7396) of the draft\'s canonical input: members replace, `null` removes, arrays (`lines`, `notes`) are replaced whole. The full `Invoice` sent back works too: its read-only and output-only members are ignored and its derived lines dropped, so a round trip never duplicates the stamp-duty line.',
   examples: [{ lines: [{ description: 'Consulenza di dicembre', unit_price: '1200.00' }] }, { date: null }],
 });
-export const previewRequestSchema = z.strictObject({ ...requestShape, target_total: z.string().optional().describe('Solves the unit price of a single-line invoice so that ImportoTotaleDocumento equals this amount (\"Calcola dal totale\").') })
+export const previewRequestSchema = z.strictObject({ ...previewShape, target_total: z.string().optional().describe('Solves the unit price of a single-line invoice so that ImportoTotaleDocumento equals this amount (\"Calcola dal totale\").') })
   .meta({ id: 'InvoicePreviewRequest', description: `${REQUEST_TEXT} Nothing is stored.`, examples: [{ ...EXAMPLE_INPUT, target_total: '1000.00' }] });
 
 export const invoicePreviewSchema = z.object({

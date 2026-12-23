@@ -109,6 +109,12 @@ export async function definition(input: PdfRequest): Promise<TDocumentDefinition
     if (value) rows.push(note([label + ' ' + value.id, value.date && when(value.date), value.cig && 'CIG ' + value.cig, value.cup && 'CUP ' + value.cup].filter(Boolean).join(' · ')));
   }
 
+  for (const delivery of ref?.delivery_notes ?? []) {
+    const lines = delivery.lines.length === invoice.lines.length ? l('tutte le righe', 'all lines')
+      : (delivery.lines.length === 1 ? l('riga ', 'line ') : l('righe ', 'lines ')) + delivery.lines.join(', ');
+    rows.push(note([l('DDT n. ', 'DDT no. ') + delivery.number, when(delivery.date), lines].join(' · ')));
+  }
+
   function table(names: string[], widths: (number | '*')[], body: TableCell[][], numericFrom: number): Content {
     const head: TableCell[] = names.map((value, i) => ({ text: value, alignment: i >= numericFrom ? 'right' : 'left',
       color: ACCENT, bold: true, fillColor: LIGHT, fontSize: 8.5 }));

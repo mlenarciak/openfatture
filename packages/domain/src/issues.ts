@@ -144,6 +144,7 @@ export const DOMAIN_ISSUES = Object.freeze({
   // Invoices (PR-09): input
   invoice_too_large: issue('Il documento è troppo grande: al massimo 500 righe e 256 KB.', 'The document is too large: at most 500 lines and 256 KB.'),
   invalid_customer_reference: issue('Riferimento cliente non valido: usa l\'ID di un cliente salvato (cus_...) oppure i dati completi del cliente.', 'Invalid customer reference: use a saved customer ID (cus_...) or the full customer details.'),
+  invalid_delivery_notes: issue('Usa una TD24 del mese di consegna. Collega ogni riga una sola volta ai DDT controllati, con date non successive alla fattura.', 'Use a TD24 dated in the delivery month. Link each line exactly once to the reviewed delivery notes dated on or before the invoice.'),
   invalid_document_reference: issue('Riferimento al documento non valido: al massimo 20 caratteri senza accenti.', 'Invalid document reference: at most 20 characters without accents.', { source_url: XSD }),
   invalid_altri_dati_gestionali: issue('Tipo dato non valido: al massimo 10 caratteri senza accenti.', 'Invalid data type: at most 10 characters without accents.', { source_url: XSD }),
   invalid_item_code: issue('Codice articolo non valido: al massimo 35 caratteri, senza accenti né spazi.', 'Invalid article code: at most 35 characters, with no accents or spaces.', { source_url: XSD }),

@@ -123,6 +123,20 @@ export const GOLDEN_CASES: readonly GoldenCase[] = [
 ];
 
 /** Derives a golden case. Throws when the derivation has errors (a golden case must not). */
+/** One delivery supplies two distinct rows. The second refers only to the last row. */
+export function deliveryCase() {
+  const base = GOLDEN_CASES.find(row => row.name === 'srl-22')!;
+  return {
+    ...base, name: 'deferred-supplies',
+    input: { ...base.input, document_type: 'TD24', date: TODAY, lines: [
+      fee('1.50', { description: 'Quaderno' }), fee('0.50', { description: 'Penna' }), fee('2.00', { description: 'Album' }),
+    ], references: {
+      purchase_order: { id: 'OD-1' },
+      delivery_notes: [{ number: 'DDT & 61', date: TODAY, lines: [1, 2] }, { number: 'DDT/62', date: TODAY, lines: [3] }],
+    } },
+  };
+}
+
 export function deriveCase(entry: GoldenCase) {
   const context: DeriveContext = { profile: entry.profile, customer: business(), rules: rulePackFor(TODAY), today: TODAY, ...entry.context };
   const result = derive(entry.input, context);

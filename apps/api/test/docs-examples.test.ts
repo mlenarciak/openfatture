@@ -173,7 +173,16 @@ it.each(['it', 'en'])('%s docs — S.r.l. activities, advance and separate trave
     expect(updated.json().profile.tax_regime).toBe('RF01');
     const buyer = await api.call({ method: 'POST', url: '/v1/customers', headers, payload: customer });
     expect(buyer.statusCode, buyer.body).toBe(201);
-    expect(inputs).toHaveLength(3);
+    expect(inputs).toHaveLength(4);
+    const checked = inputs.pop()!;
+    expect(checked.customer).toBe('cus_…');
+    const transport = { ...checked, customer: buyer.json().id };
+    const preview = await api.call({ method: 'POST', url: '/v1/invoices/preview', headers, payload: transport });
+    expect(preview.statusCode, preview.body).toBe(200);
+    expect(preview.json()).toMatchObject({ document_type: 'TD24', references: checked.references, totals: { document_total: '48.80' } });
+    const direct = await api.call({ method: 'POST', url: '/v1/invoices', headers, payload: transport });
+    expect(direct.statusCode, direct.body).toBe(422);
+    expect(direct.json().errors[0].code).toBe('delivery_notes.requires_consolidation');
     const totals = ['171.00', '600.50', '120.00'];
     for (const [i, sample] of inputs.entries()) {
       expect(sample.customer).toBe('cus_…');
