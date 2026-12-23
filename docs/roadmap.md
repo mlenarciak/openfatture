@@ -1100,6 +1100,7 @@ All sources (Aruba push, Aruba poll, sandbox, manual import, PEC) produce `Provi
   - `sdi_notification.received`, `transmission_exception.acknowledged`. Taking responsibility for a specific pair of invoice and attempt versions records follow-up without changing transmission evidence, fiscal issuance or an operator alarm.
   - `customer.{created, updated, deleted}`;
   - `product.{created, updated, deleted}` (amended in PR-28: the catalogue's writes, like every business write, commit with an event);
+  - `purchase.{created, classified}` (classification version and body reference for internal cost review),
   - `collection.{created, deleted, held, released}`, `payment.{created, deleted, reversed}`,
   - `communication.{prepared, observed}` (internal only, no recipient or message content);
   - `company.{created, updated, readiness_changed, live_activated, vat_verification_changed}`;

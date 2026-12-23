@@ -284,6 +284,11 @@ it('the published Node example independently checks cash, linked credits, aging 
     await t.post(open + '/' + vendor.id + '/holds', { balance_token: (await t.balance(vendor.id)).balance_token, reason: 'review' });
     t.advance(6);
     const previous = await close(t);
+    const allocation = await t.post(purchasePath + '/' + vendor.id + '/classifications', {
+      source_sha256: vendor.sha256, review: vendor.review, body_index: 1, previous_sha256: null, version: 0,
+      category: 'services', action: 'assign', reason: 'initial',
+    });
+    expect(allocation.statusCode).toBe(201);
     const from = join(folder, 'first.json');
     await writeFile(from, JSON.stringify(previous));
     const paid = await t.post(t.doc(id) + '/payments', payment('one', '61.00', (await t.balance(id)).balance_token));
@@ -294,6 +299,17 @@ it('the published Node example independently checks cash, linked credits, aging 
     const { stdout } = await invoke(file, current.sha256, from);
     expect(JSON.parse(stdout)).toMatchObject({ totals: current.totals,
       change: { from: previous.id, receivable: '-61.00', payable: '0.00' } });
+    expect(JSON.parse(stdout)).toMatchObject({
+      purchase_costs: { services: { count: 1, document_total: '122.00', tax: '22.00' } },
+      change: { purchase_gross: { unclassified: '-122.00', services: '122.00' } },
+    });
+    const tampered = structuredClone(current);
+    tampered.report.classifications![0]!.category = 'other';
+    tampered.sha256 = sha256(canonical(tampered.report));
+    tampered.bytes = Buffer.byteLength(canonical(tampered.report));
+    const broken = join(folder, 'broken.json');
+    await writeFile(broken, JSON.stringify(tampered));
+    await expect(invoke(broken)).rejects.toThrow(/category digest/);
     expect(stdout).not.toContain('Fornitore');
     await expect(invoke(file, 'f'.repeat(64))).rejects.toThrow(/independently retained digest/);
     current.report.totals.payable.closing_net = '0.01';

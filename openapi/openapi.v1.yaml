@@ -3821,6 +3821,437 @@ components:
               uncertainty: U-02
               message: "A fiscal choice to confirm with the commercialista (U-02: Natura of the stamp-duty recharge line): OpenFatture used a conservative default; this route always applies it (a company chooses its value in its settings)."
           changes: []
+    Payment:
+      type: object
+      properties:
+        object:
+          type: string
+          const: payment
+        id:
+          type: string
+          pattern: ^pay_[0-9A-HJKMNP-TV-Z]{26}$
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        document:
+          type: string
+          pattern: ^(inv|pur)_[0-9A-HJKMNP-TV-Z]{26}$
+        side:
+          type: string
+          enum:
+            - receivable
+            - payable
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        actor:
+          type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - user
+                - api_key
+            id:
+              type: string
+              pattern: ^[A-Za-z0-9_-]{1,128}$
+          required:
+            - type
+            - id
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        action:
+          type: string
+          enum:
+            - record
+            - reverse
+        method:
+          type: string
+          enum:
+            - transfer
+            - card
+            - cash
+            - direct_debit
+            - other
+        amount:
+          type: string
+          description: Positive EUR amount. Subtract reversals from cash.
+        date:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        reference:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$
+          description: Opaque unique reference, also for a reversal. Never use bank details or a secret.
+        reversed_by:
+          description: On a list, the posting that reversed this entry, when present.
+          type: string
+          pattern: ^pay_[0-9A-HJKMNP-TV-Z]{26}$
+        reverses:
+          anyOf:
+            - type: string
+              pattern: ^pay_[0-9A-HJKMNP-TV-Z]{26}$
+            - type: "null"
+        reason:
+          anyOf:
+            - type: string
+              enum:
+                - duplicate
+                - returned
+                - wrong_document
+                - correction
+            - type: "null"
+        balance_after:
+          type: string
+      required:
+        - object
+        - id
+        - company
+        - livemode
+        - document
+        - side
+        - version
+        - actor
+        - created
+        - action
+        - method
+        - amount
+        - date
+        - reference
+        - reverses
+        - reason
+        - balance_after
+      examples:
+        - object: payment
+          id: pay_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          document: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          side: receivable
+          livemode: false
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          version: 1
+          actor:
+            type: user
+            id: owner
+          created: "2026-12-01T10:00:00.000Z"
+          action: record
+          method: transfer
+          amount: "40.00"
+          date: "2026-12-01"
+          reference: deposit-001
+          reverses: null
+          reason: null
+          balance_after: "82.00"
+    CollectionHold:
+      type: object
+      properties:
+        object:
+          type: string
+          const: collection_hold
+        document:
+          type: string
+          pattern: ^(inv|pur)_[0-9A-HJKMNP-TV-Z]{26}$
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        actor:
+          type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - user
+                - api_key
+            id:
+              type: string
+              pattern: ^[A-Za-z0-9_-]{1,128}$
+          required:
+            - type
+            - id
+        reason:
+          anyOf:
+            - type: string
+              enum:
+                - dispute
+                - missing_evidence
+                - agreed_pause
+                - review
+            - type: "null"
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+      required:
+        - object
+        - document
+        - version
+        - created
+        - actor
+        - reason
+        - company
+        - livemode
+      examples:
+        - object: collection_hold
+          document: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          version: 2
+          created: "2026-12-01T10:00:00.000Z"
+          reason: dispute
+          actor:
+            type: user
+            id: owner
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+    OpenItem:
+      type: object
+      properties:
+        object:
+          type: string
+          const: open_item
+        id:
+          type: string
+          pattern: ^(inv|pur)_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        side:
+          type: string
+          enum:
+            - receivable
+            - payable
+        number:
+          type: string
+        counterparty:
+          type: string
+        date:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        due_date:
+          anyOf:
+            - type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            - type: "null"
+        source_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        balance_token:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        delivery:
+          type: string
+          enum:
+            - delivered
+            - not_delivered
+            - received
+        currency:
+          type: string
+          const: EUR
+        payable:
+          type: string
+        credited:
+          type: string
+        paid:
+          type: string
+        remaining:
+          type: string
+        excess:
+          type: string
+        status:
+          type: string
+          enum:
+            - unpaid
+            - partial
+            - settled
+            - excess
+        overdue_days:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        credits:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+              status:
+                type: string
+              date:
+                type: string
+                description: Calendar date YYYY-MM-DD in Europe/Rome.
+                examples:
+                  - "2026-12-01"
+                format: date
+              number:
+                type: string
+              version:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+              amount:
+                type: string
+              applied:
+                type: boolean
+              origin_lines:
+                anyOf:
+                  - type: array
+                    items:
+                      type: integer
+                      exclusiveMinimum: 0
+                      maximum: 9007199254740991
+                  - type: "null"
+            required:
+              - id
+              - status
+              - date
+              - number
+              - version
+              - amount
+              - applied
+              - origin_lines
+        credit_review:
+          type: boolean
+        hold:
+          anyOf:
+            - type: string
+              enum:
+                - dispute
+                - missing_evidence
+                - agreed_pause
+                - review
+            - type: "null"
+        reminder_eligible:
+          type: boolean
+      required:
+        - object
+        - id
+        - livemode
+        - company
+        - side
+        - number
+        - counterparty
+        - date
+        - due_date
+        - source_version
+        - version
+        - balance_token
+        - delivery
+        - currency
+        - payable
+        - credited
+        - paid
+        - remaining
+        - excess
+        - status
+        - overdue_days
+        - credits
+        - credit_review
+        - hold
+        - reminder_eligible
+      examples:
+        - object: open_item
+          id: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          side: receivable
+          number: "1"
+          counterparty: Example
+          date: "2026-12-01"
+          due_date: null
+          source_version: 6
+          version: 1
+          balance_token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          currency: EUR
+          delivery: delivered
+          payable: "122.00"
+          credited: "0.00"
+          paid: "40.00"
+          remaining: "82.00"
+          excess: "0.00"
+          status: partial
+          overdue_days: 0
+          credits: []
+          credit_review: false
+          hold: null
+          reminder_eligible: false
+    OpenItemList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpenItem"
+      required:
+        - object
+        - has_more
+        - next_cursor
+        - data
+      examples:
+        - object: list
+          has_more: false
+          next_cursor: null
+          data: []
+    PaymentList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Payment"
+      required:
+        - object
+        - has_more
+        - next_cursor
+        - data
+      examples:
+        - object: list
+          has_more: false
+          next_cursor: null
+          data: []
     InvoiceImport:
       type: object
       properties:
@@ -5275,6 +5706,158 @@ components:
           data: []
           has_more: false
           next_cursor: null
+    PurchaseClassification:
+      type: object
+      properties:
+        object:
+          type: string
+          const: purchase_classification
+        purchase:
+          type: string
+          pattern: ^pur_[0-9A-HJKMNP-TV-Z]{26}$
+        received_invoice:
+          type: string
+          pattern: ^rin_[0-9A-HJKMNP-TV-Z]{26}$
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 999999999999
+        source_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        review:
+          type: string
+          pattern: ^prv_[0-9A-HJKMNP-TV-Z]{26}$
+        body_index:
+          type: integer
+          minimum: 1
+          maximum: 50
+        action:
+          type: string
+          enum:
+            - assign
+            - reopen
+        reason:
+          type: string
+          enum:
+            - initial
+            - correction
+            - reallocation
+            - reviewed
+            - missing_evidence
+            - needs_review
+        category:
+          anyOf:
+            - type: string
+              enum:
+                - goods
+                - services
+                - travel
+                - accommodation
+                - transport
+                - commissions
+                - software
+                - professional_services
+                - equipment
+                - rent
+                - utilities
+                - office
+                - other
+            - type: "null"
+        previous_sha256:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: "null"
+        actor:
+          type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - user
+                - api_key
+            id:
+              type: string
+              pattern: ^[0-9A-Za-z_-]{1,128}$
+          required:
+            - type
+            - id
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        record_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+        - object
+        - purchase
+        - received_invoice
+        - company
+        - livemode
+        - version
+        - source_sha256
+        - review
+        - body_index
+        - action
+        - reason
+        - category
+        - previous_sha256
+        - actor
+        - created
+        - record_sha256
+      description: Immutable internal cost allocation. Reopening concerns only the category. It leaves supplier approval, payable, tax and cash intact.
+      examples:
+        - object: purchase_classification
+          purchase: pur_01JF9B6Z3V8Q4W2N7R5T0YXKCC
+          received_invoice: rin_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          source_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          review: prv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          body_index: 1
+          action: assign
+          reason: initial
+          category: transport
+          previous_sha256: null
+          version: 1
+          actor:
+            type: user
+            id: operator
+          created: "2026-12-07T10:00:00.000Z"
+          record_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    PurchaseClassificationList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/PurchaseClassification"
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - data
+        - has_more
+        - next_cursor
+      examples:
+        - object: list
+          data: []
+          has_more: false
+          next_cursor: null
     PreservationRecord:
       type: object
       properties:
@@ -5771,437 +6354,6 @@ components:
           allowed_actions:
             - submitted
             - receipt
-    Payment:
-      type: object
-      properties:
-        object:
-          type: string
-          const: payment
-        id:
-          type: string
-          pattern: ^pay_[0-9A-HJKMNP-TV-Z]{26}$
-        company:
-          type: string
-          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
-        livemode:
-          type: boolean
-        document:
-          type: string
-          pattern: ^(inv|pur)_[0-9A-HJKMNP-TV-Z]{26}$
-        side:
-          type: string
-          enum:
-            - receivable
-            - payable
-        version:
-          type: integer
-          exclusiveMinimum: 0
-          maximum: 9007199254740991
-        actor:
-          type: object
-          properties:
-            type:
-              type: string
-              enum:
-                - user
-                - api_key
-            id:
-              type: string
-              pattern: ^[A-Za-z0-9_-]{1,128}$
-          required:
-            - type
-            - id
-        created:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-        action:
-          type: string
-          enum:
-            - record
-            - reverse
-        method:
-          type: string
-          enum:
-            - transfer
-            - card
-            - cash
-            - direct_debit
-            - other
-        amount:
-          type: string
-          description: Positive EUR amount. Subtract reversals from cash.
-        date:
-          type: string
-          description: Calendar date YYYY-MM-DD in Europe/Rome.
-          examples:
-            - "2026-12-01"
-          format: date
-        reference:
-          type: string
-          pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$
-          description: Opaque unique reference, also for a reversal. Never use bank details or a secret.
-        reversed_by:
-          description: On a list, the posting that reversed this entry, when present.
-          type: string
-          pattern: ^pay_[0-9A-HJKMNP-TV-Z]{26}$
-        reverses:
-          anyOf:
-            - type: string
-              pattern: ^pay_[0-9A-HJKMNP-TV-Z]{26}$
-            - type: "null"
-        reason:
-          anyOf:
-            - type: string
-              enum:
-                - duplicate
-                - returned
-                - wrong_document
-                - correction
-            - type: "null"
-        balance_after:
-          type: string
-      required:
-        - object
-        - id
-        - company
-        - livemode
-        - document
-        - side
-        - version
-        - actor
-        - created
-        - action
-        - method
-        - amount
-        - date
-        - reference
-        - reverses
-        - reason
-        - balance_after
-      examples:
-        - object: payment
-          id: pay_01JF9B6Z3V8Q4W2N7R5T0YXKCB
-          document: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
-          side: receivable
-          livemode: false
-          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
-          version: 1
-          actor:
-            type: user
-            id: owner
-          created: "2026-12-01T10:00:00.000Z"
-          action: record
-          method: transfer
-          amount: "40.00"
-          date: "2026-12-01"
-          reference: deposit-001
-          reverses: null
-          reason: null
-          balance_after: "82.00"
-    CollectionHold:
-      type: object
-      properties:
-        object:
-          type: string
-          const: collection_hold
-        document:
-          type: string
-          pattern: ^(inv|pur)_[0-9A-HJKMNP-TV-Z]{26}$
-        version:
-          type: integer
-          exclusiveMinimum: 0
-          maximum: 9007199254740991
-        created:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-        actor:
-          type: object
-          properties:
-            type:
-              type: string
-              enum:
-                - user
-                - api_key
-            id:
-              type: string
-              pattern: ^[A-Za-z0-9_-]{1,128}$
-          required:
-            - type
-            - id
-        reason:
-          anyOf:
-            - type: string
-              enum:
-                - dispute
-                - missing_evidence
-                - agreed_pause
-                - review
-            - type: "null"
-        company:
-          type: string
-          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
-        livemode:
-          type: boolean
-      required:
-        - object
-        - document
-        - version
-        - created
-        - actor
-        - reason
-        - company
-        - livemode
-      examples:
-        - object: collection_hold
-          document: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
-          version: 2
-          created: "2026-12-01T10:00:00.000Z"
-          reason: dispute
-          actor:
-            type: user
-            id: owner
-          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
-          livemode: false
-    OpenItem:
-      type: object
-      properties:
-        object:
-          type: string
-          const: open_item
-        id:
-          type: string
-          pattern: ^(inv|pur)_[0-9A-HJKMNP-TV-Z]{26}$
-        livemode:
-          type: boolean
-        company:
-          type: string
-          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
-        side:
-          type: string
-          enum:
-            - receivable
-            - payable
-        number:
-          type: string
-        counterparty:
-          type: string
-        date:
-          type: string
-          description: Calendar date YYYY-MM-DD in Europe/Rome.
-          examples:
-            - "2026-12-01"
-          format: date
-        due_date:
-          anyOf:
-            - type: string
-              description: Calendar date YYYY-MM-DD in Europe/Rome.
-              examples:
-                - "2026-12-01"
-              format: date
-            - type: "null"
-        source_version:
-          type: integer
-          exclusiveMinimum: 0
-          maximum: 9007199254740991
-        version:
-          type: integer
-          minimum: 0
-          maximum: 9007199254740991
-        balance_token:
-          type: string
-          pattern: ^[0-9a-f]{64}$
-        delivery:
-          type: string
-          enum:
-            - delivered
-            - not_delivered
-            - received
-        currency:
-          type: string
-          const: EUR
-        payable:
-          type: string
-        credited:
-          type: string
-        paid:
-          type: string
-        remaining:
-          type: string
-        excess:
-          type: string
-        status:
-          type: string
-          enum:
-            - unpaid
-            - partial
-            - settled
-            - excess
-        overdue_days:
-          type: integer
-          minimum: 0
-          maximum: 9007199254740991
-        credits:
-          type: array
-          items:
-            type: object
-            properties:
-              id:
-                type: string
-                pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
-              status:
-                type: string
-              date:
-                type: string
-                description: Calendar date YYYY-MM-DD in Europe/Rome.
-                examples:
-                  - "2026-12-01"
-                format: date
-              number:
-                type: string
-              version:
-                type: integer
-                exclusiveMinimum: 0
-                maximum: 9007199254740991
-              amount:
-                type: string
-              applied:
-                type: boolean
-              origin_lines:
-                anyOf:
-                  - type: array
-                    items:
-                      type: integer
-                      exclusiveMinimum: 0
-                      maximum: 9007199254740991
-                  - type: "null"
-            required:
-              - id
-              - status
-              - date
-              - number
-              - version
-              - amount
-              - applied
-              - origin_lines
-        credit_review:
-          type: boolean
-        hold:
-          anyOf:
-            - type: string
-              enum:
-                - dispute
-                - missing_evidence
-                - agreed_pause
-                - review
-            - type: "null"
-        reminder_eligible:
-          type: boolean
-      required:
-        - object
-        - id
-        - livemode
-        - company
-        - side
-        - number
-        - counterparty
-        - date
-        - due_date
-        - source_version
-        - version
-        - balance_token
-        - delivery
-        - currency
-        - payable
-        - credited
-        - paid
-        - remaining
-        - excess
-        - status
-        - overdue_days
-        - credits
-        - credit_review
-        - hold
-        - reminder_eligible
-      examples:
-        - object: open_item
-          id: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
-          livemode: false
-          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
-          side: receivable
-          number: "1"
-          counterparty: Example
-          date: "2026-12-01"
-          due_date: null
-          source_version: 6
-          version: 1
-          balance_token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-          currency: EUR
-          delivery: delivered
-          payable: "122.00"
-          credited: "0.00"
-          paid: "40.00"
-          remaining: "82.00"
-          excess: "0.00"
-          status: partial
-          overdue_days: 0
-          credits: []
-          credit_review: false
-          hold: null
-          reminder_eligible: false
-    OpenItemList:
-      type: object
-      properties:
-        object:
-          type: string
-          const: list
-        has_more:
-          type: boolean
-        next_cursor:
-          type:
-            - string
-            - "null"
-        data:
-          type: array
-          items:
-            $ref: "#/components/schemas/OpenItem"
-      required:
-        - object
-        - has_more
-        - next_cursor
-        - data
-      examples:
-        - object: list
-          has_more: false
-          next_cursor: null
-          data: []
-    PaymentList:
-      type: object
-      properties:
-        object:
-          type: string
-          const: list
-        has_more:
-          type: boolean
-        next_cursor:
-          type:
-            - string
-            - "null"
-        data:
-          type: array
-          items:
-            $ref: "#/components/schemas/Payment"
-      required:
-        - object
-        - has_more
-        - next_cursor
-        - data
-      examples:
-        - object: list
-          has_more: false
-          next_cursor: null
-          data: []
     PeriodExport:
       type: object
       properties:
@@ -7399,6 +7551,11 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/CollectionHold"
+            classifications:
+              description: Complete cost category journal for included purchases, observed at export. Omitted on older reports and empty journals.
+              type: array
+              items:
+                $ref: "#/components/schemas/PurchaseClassification"
             attempts:
               type: array
               items:
@@ -7523,6 +7680,7 @@ components:
                       - supplier_hold
                       - supplier_evidence
                       - supplier_body_count
+                      - supplier_classification
                       - unallocated_credit
                       - credit_review
                       - hold
@@ -9329,6 +9487,7 @@ components:
             - received_invoice.created
             - received_invoice.reviewed
             - purchase.created
+            - purchase.classified
             - numbering_series.created
             - customer.created
             - customer.updated
@@ -9447,6 +9606,7 @@ components:
               - received_invoice.created
               - received_invoice.reviewed
               - purchase.created
+              - purchase.classified
               - numbering_series.created
               - customer.created
               - customer.updated
@@ -9552,6 +9712,7 @@ components:
             - received_invoice.created
             - received_invoice.reviewed
             - purchase.created
+            - purchase.classified
             - numbering_series.created
             - customer.created
             - customer.updated
@@ -9696,6 +9857,7 @@ components:
               - received_invoice.created
               - received_invoice.reviewed
               - purchase.created
+              - purchase.classified
               - numbering_series.created
               - customer.created
               - customer.updated
@@ -15005,6 +15167,7 @@ components:
                     - received_invoice.created
                     - received_invoice.reviewed
                     - purchase.created
+                    - purchase.classified
                     - numbering_series.created
                     - customer.created
                     - customer.updated
@@ -18645,422 +18808,6 @@ components:
             lines:
               - description: Consulenza
                 unit_price: "1000.00"
-    InvoiceImportRequest:
-      type: object
-      properties:
-        source:
-          type: string
-          pattern: ^[a-z0-9][a-z0-9_-]{0,31}$
-        reference:
-          type: string
-          pattern: ^[A-Za-z0-9][A-Za-z0-9_:.+/=-]{0,127}$
-        direction:
-          type: string
-          enum:
-            - outbound
-            - inbound
-        company_vat_number:
-          type: string
-          pattern: ^[0-9]{11}$
-          description: VAT number of the active company, as seller for outbound or buyer for inbound.
-        file_name:
-          type: string
-          pattern: ^[a-zA-Z0-9][a-zA-Z0-9_(). -]{0,180}$
-        content_base64:
-          type: string
-          minLength: 4
-          format: base64
-          contentEncoding: base64
-          pattern: ^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$
-          description: Exact original bytes in canonical RFC 4648 base64. No line breaks.
-        sha256:
-          description: Independent pin for the original. A mismatch fails before storage.
-          type: string
-          pattern: ^[0-9a-f]{64}$
-        sdi_id:
-          type: string
-          pattern: ^[1-9][0-9]{0,19}$
-        attempts:
-          default: []
-          maxItems: 16
-          type: array
-          items:
-            type: object
-            properties:
-              reference:
-                type: string
-                pattern: ^[A-Za-z0-9][A-Za-z0-9_:.+/=-]{0,127}$
-              status:
-                type: string
-                enum:
-                  - unknown
-                  - queued
-                  - sent
-                  - received
-                  - rejected
-                  - delivered
-                  - not_delivered
-                  - failed
-              sdi_id:
-                type: string
-                pattern: ^[1-9][0-9]{0,19}$
-              observed_at:
-                type: string
-                format: date-time
-                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
-              file_sha256:
-                type: string
-                pattern: ^[0-9a-f]{64}$
-            required:
-              - reference
-              - status
-            additionalProperties: false
-        evidence:
-          default: []
-          maxItems: 15
-          type: array
-          items:
-            type: object
-            properties:
-              kind:
-                type: string
-                enum:
-                  - notice
-                  - metadata
-                  - register
-                  - attempt_original
-                  - provider_report
-                  - extracted_xml
-              file_name:
-                type: string
-                pattern: ^[a-zA-Z0-9][a-zA-Z0-9_(). -]{0,180}$
-              content_base64:
-                type: string
-                minLength: 4
-                format: base64
-                contentEncoding: base64
-                pattern: ^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$
-                description: Exact original bytes in canonical RFC 4648 base64. No line breaks.
-              sha256:
-                type: string
-                pattern: ^[0-9a-f]{64}$
-              attempt:
-                description: Reference of the provider attempt this evidence belongs to.
-                type: string
-                pattern: ^[A-Za-z0-9][A-Za-z0-9_:.+/=-]{0,127}$
-            required:
-              - kind
-              - file_name
-              - content_base64
-            additionalProperties: false
-        expected:
-          default: []
-          maxItems: 50
-          type: array
-          items:
-            type: object
-            properties:
-              body_index:
-                type: integer
-                exclusiveMinimum: 0
-                maximum: 50
-              number:
-                type: string
-                minLength: 1
-                maxLength: 20
-              date:
-                type: string
-                description: Calendar date YYYY-MM-DD in Europe/Rome.
-                examples:
-                  - "2026-12-01"
-                format: date
-              document_total:
-                type: string
-                description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
-                examples:
-                  - "1500.00"
-                pattern: ^-?\d{1,11}\.\d{2}$
-              document_type:
-                type: string
-                pattern: ^TD[0-9]{2}$
-              currency:
-                type: string
-                pattern: ^[A-Z]{3}$
-              supplier_vat:
-                type: string
-                minLength: 1
-                maxLength: 28
-              buyer_vat:
-                type: string
-                minLength: 1
-                maxLength: 28
-            required:
-              - body_index
-              - number
-              - date
-              - document_total
-            additionalProperties: false
-        allow_unreadable:
-          default: false
-          description: Explicitly retain an opaque file in this company for review. Never infer the buyer or seller from it.
-          type: boolean
-        revises:
-          description: Append a revision of this exact original and reference. Retain all earlier files and attempt references.
-          type: string
-          pattern: ^imp_[0-9A-HJKMNP-TV-Z]{26}$
-      required:
-        - source
-        - reference
-        - direction
-        - company_vat_number
-        - file_name
-        - content_base64
-      additionalProperties: false
-      examples:
-        - source: aruba
-          reference: archive:01
-          direction: inbound
-          company_vat_number: "01234567897"
-          file_name: example.p7m
-          content_base64: MIIA
-          allow_unreadable: true
-    HistoryExportRequest:
-      type: object
-      properties:
-        kind:
-          type: string
-          const: invoice_imports
-      required:
-        - kind
-      additionalProperties: false
-      examples:
-        - kind: invoice_imports
-    ReceivedSimulationRequest:
-      type: object
-      properties:
-        sdi_id:
-          type: string
-          pattern: ^[1-9][0-9]{0,11}$
-          description: Synthetic delivery ID, unique within this test company.
-        file_name:
-          type: string
-          pattern: ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,120}$
-        content_base64:
-          description: Exact synthetic XML or opaque bytes. Maximum 4 MiB.
-          type: string
-          minLength: 4
-          format: base64
-          contentEncoding: base64
-          pattern: ^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$
-        sample:
-          description: Generate a marked domestic invoice for the selected test profile instead of uploading bytes.
-          type: string
-          const: domestic
-        metadata:
-          default: generate
-          description: Generate synthetic MT, simulate a missing file or insert a wrong source digest.
-          type: string
-          enum:
-            - generate
-            - missing
-            - wrong_hash
-      required:
-        - sdi_id
-        - file_name
-      additionalProperties: false
-      oneOf:
-        - required:
-            - content_base64
-        - required:
-            - sample
-      examples:
-        - sdi_id: "18200"
-          file_name: example.p7m
-          content_base64: MIIA
-    PurchaseReviewRequest:
-      type: object
-      properties:
-        action:
-          type: string
-          enum:
-            - hold
-            - exclude
-            - reopen
-            - approve
-        reason:
-          type: string
-          enum:
-            - missing_evidence
-            - duplicate
-            - supplier_query
-            - personal
-            - amount
-            - unsupported
-            - other
-        body_index:
-          type: integer
-          minimum: 0
-          maximum: 50
-          description: One-based XML body. Zero is reserved for an unreadable whole file.
-        sha256:
-          type: string
-          pattern: ^[0-9a-f]{64}$
-          description: The exact received file digest shown during review.
-        version:
-          type: integer
-          minimum: 0
-          maximum: 9007199254740991
-          description: Current review version, zero before the first decision.
-        expected_amount:
-          description: Exact EUR payable shown in this body. Required only for approval.
-          type: string
-          examples:
-            - "1500.00"
-          pattern: ^-?\d{1,11}\.\d{2}$
-      required:
-        - action
-        - body_index
-        - sha256
-        - version
-      additionalProperties: false
-      examples:
-        - action: hold
-          reason: missing_evidence
-          body_index: 0
-          sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-          version: 0
-    PreservationPolicyRequest:
-      type: object
-      properties:
-        provider:
-          type: string
-          enum:
-            - agenzia_entrate
-            - external
-            - in_house
-        provider_reference:
-          type: string
-          pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$
-          description: Opaque reference. Exclude names, document contents and credentials.
-        agreement_sha256:
-          type: string
-          pattern: ^[0-9a-f]{64}$
-        direction:
-          type: string
-          enum:
-            - both
-            - issued
-            - received
-        coverage_from:
-          type: string
-          description: Calendar date YYYY-MM-DD in Europe/Rome.
-          examples:
-            - "2026-12-01"
-          format: date
-        coverage_through:
-          anyOf:
-            - type: string
-              description: Calendar date YYYY-MM-DD in Europe/Rome.
-              examples:
-                - "2026-12-01"
-              format: date
-            - type: "null"
-        backfill_from:
-          anyOf:
-            - type: string
-              description: Calendar date YYYY-MM-DD in Europe/Rome.
-              examples:
-                - "2026-12-01"
-              format: date
-            - type: "null"
-          description: Earlier date explicitly included for backfill. Null leaves earlier files outside this declaration.
-        responsibility_reviewed:
-          type: boolean
-          const: true
-        policy_token:
-          type: string
-          pattern: ^[0-9a-f]{64}$
-      required:
-        - provider
-        - provider_reference
-        - agreement_sha256
-        - direction
-        - coverage_from
-        - coverage_through
-        - backfill_from
-        - responsibility_reviewed
-        - policy_token
-      additionalProperties: false
-      examples:
-        - provider: external
-          provider_reference: agreement-01
-          agreement_sha256: "1111111111111111111111111111111111111111111111111111111111111111"
-          direction: both
-          coverage_from: "2026-12-01"
-          coverage_through: null
-          backfill_from: "2026-01-01"
-          responsibility_reviewed: true
-          policy_token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-    PreservationObservationRequest:
-      type: object
-      properties:
-        action:
-          type: string
-          enum:
-            - submitted
-            - rejected
-            - receipt
-            - retrieval_failed
-            - retrieved
-            - disputed
-        deposit_reference:
-          type: string
-          pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$
-          description: Opaque reference. Exclude names, document contents and credentials.
-        observed_on:
-          type: string
-          description: Calendar date YYYY-MM-DD in Europe/Rome.
-          examples:
-            - "2026-12-01"
-          format: date
-        evidence_sha256:
-          type: string
-          pattern: ^[0-9a-f]{64}$
-        original_sha256:
-          type: string
-          pattern: ^[0-9a-f]{64}$
-          description: Expected digest of the original in this workspace.
-        retrieved_original_sha256:
-          anyOf:
-            - type: string
-              pattern: ^[0-9a-f]{64}$
-            - type: "null"
-          description: For retrieval only. Independently hash the exact original extracted from the distribution package.
-        evidence_reviewed:
-          type: boolean
-          const: true
-        item_token:
-          type: string
-          pattern: ^[0-9a-f]{64}$
-      required:
-        - action
-        - deposit_reference
-        - observed_on
-        - evidence_sha256
-        - original_sha256
-        - retrieved_original_sha256
-        - evidence_reviewed
-        - item_token
-      additionalProperties: false
-      examples:
-        - action: submitted
-          deposit_reference: deposit-001
-          observed_on: "2026-12-03"
-          evidence_sha256: "3333333333333333333333333333333333333333333333333333333333333333"
-          original_sha256: "4444444444444444444444444444444444444444444444444444444444444444"
-          retrieved_original_sha256: null
-          evidence_reviewed: true
-          item_token: "5555555555555555555555555555555555555555555555555555555555555555"
     PaymentRequest:
       type: object
       properties:
@@ -19410,6 +19157,496 @@ components:
           client_reference_id: adjustment-21
           notes:
             - Rettifica concordata
+    InvoiceImportRequest:
+      type: object
+      properties:
+        source:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9_-]{0,31}$
+        reference:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_:.+/=-]{0,127}$
+        direction:
+          type: string
+          enum:
+            - outbound
+            - inbound
+        company_vat_number:
+          type: string
+          pattern: ^[0-9]{11}$
+          description: VAT number of the active company, as seller for outbound or buyer for inbound.
+        file_name:
+          type: string
+          pattern: ^[a-zA-Z0-9][a-zA-Z0-9_(). -]{0,180}$
+        content_base64:
+          type: string
+          minLength: 4
+          format: base64
+          contentEncoding: base64
+          pattern: ^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$
+          description: Exact original bytes in canonical RFC 4648 base64. No line breaks.
+        sha256:
+          description: Independent pin for the original. A mismatch fails before storage.
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        sdi_id:
+          type: string
+          pattern: ^[1-9][0-9]{0,19}$
+        attempts:
+          default: []
+          maxItems: 16
+          type: array
+          items:
+            type: object
+            properties:
+              reference:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9_:.+/=-]{0,127}$
+              status:
+                type: string
+                enum:
+                  - unknown
+                  - queued
+                  - sent
+                  - received
+                  - rejected
+                  - delivered
+                  - not_delivered
+                  - failed
+              sdi_id:
+                type: string
+                pattern: ^[1-9][0-9]{0,19}$
+              observed_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+              file_sha256:
+                type: string
+                pattern: ^[0-9a-f]{64}$
+            required:
+              - reference
+              - status
+            additionalProperties: false
+        evidence:
+          default: []
+          maxItems: 15
+          type: array
+          items:
+            type: object
+            properties:
+              kind:
+                type: string
+                enum:
+                  - notice
+                  - metadata
+                  - register
+                  - attempt_original
+                  - provider_report
+                  - extracted_xml
+              file_name:
+                type: string
+                pattern: ^[a-zA-Z0-9][a-zA-Z0-9_(). -]{0,180}$
+              content_base64:
+                type: string
+                minLength: 4
+                format: base64
+                contentEncoding: base64
+                pattern: ^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$
+                description: Exact original bytes in canonical RFC 4648 base64. No line breaks.
+              sha256:
+                type: string
+                pattern: ^[0-9a-f]{64}$
+              attempt:
+                description: Reference of the provider attempt this evidence belongs to.
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9_:.+/=-]{0,127}$
+            required:
+              - kind
+              - file_name
+              - content_base64
+            additionalProperties: false
+        expected:
+          default: []
+          maxItems: 50
+          type: array
+          items:
+            type: object
+            properties:
+              body_index:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 50
+              number:
+                type: string
+                minLength: 1
+                maxLength: 20
+              date:
+                type: string
+                description: Calendar date YYYY-MM-DD in Europe/Rome.
+                examples:
+                  - "2026-12-01"
+                format: date
+              document_total:
+                type: string
+                description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                examples:
+                  - "1500.00"
+                pattern: ^-?\d{1,11}\.\d{2}$
+              document_type:
+                type: string
+                pattern: ^TD[0-9]{2}$
+              currency:
+                type: string
+                pattern: ^[A-Z]{3}$
+              supplier_vat:
+                type: string
+                minLength: 1
+                maxLength: 28
+              buyer_vat:
+                type: string
+                minLength: 1
+                maxLength: 28
+            required:
+              - body_index
+              - number
+              - date
+              - document_total
+            additionalProperties: false
+        allow_unreadable:
+          default: false
+          description: Explicitly retain an opaque file in this company for review. Never infer the buyer or seller from it.
+          type: boolean
+        revises:
+          description: Append a revision of this exact original and reference. Retain all earlier files and attempt references.
+          type: string
+          pattern: ^imp_[0-9A-HJKMNP-TV-Z]{26}$
+      required:
+        - source
+        - reference
+        - direction
+        - company_vat_number
+        - file_name
+        - content_base64
+      additionalProperties: false
+      examples:
+        - source: aruba
+          reference: archive:01
+          direction: inbound
+          company_vat_number: "01234567897"
+          file_name: example.p7m
+          content_base64: MIIA
+          allow_unreadable: true
+    HistoryExportRequest:
+      type: object
+      properties:
+        kind:
+          type: string
+          const: invoice_imports
+      required:
+        - kind
+      additionalProperties: false
+      examples:
+        - kind: invoice_imports
+    ReceivedSimulationRequest:
+      type: object
+      properties:
+        sdi_id:
+          type: string
+          pattern: ^[1-9][0-9]{0,11}$
+          description: Synthetic delivery ID, unique within this test company.
+        file_name:
+          type: string
+          pattern: ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,120}$
+        content_base64:
+          description: Exact synthetic XML or opaque bytes. Maximum 4 MiB.
+          type: string
+          minLength: 4
+          format: base64
+          contentEncoding: base64
+          pattern: ^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$
+        sample:
+          description: Generate a marked domestic invoice for the selected test profile instead of uploading bytes.
+          type: string
+          const: domestic
+        metadata:
+          default: generate
+          description: Generate synthetic MT, simulate a missing file or insert a wrong source digest.
+          type: string
+          enum:
+            - generate
+            - missing
+            - wrong_hash
+      required:
+        - sdi_id
+        - file_name
+      additionalProperties: false
+      oneOf:
+        - required:
+            - content_base64
+        - required:
+            - sample
+      examples:
+        - sdi_id: "18200"
+          file_name: example.p7m
+          content_base64: MIIA
+    PurchaseReviewRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+            - hold
+            - exclude
+            - reopen
+            - approve
+        reason:
+          type: string
+          enum:
+            - missing_evidence
+            - duplicate
+            - supplier_query
+            - personal
+            - amount
+            - unsupported
+            - other
+        body_index:
+          type: integer
+          minimum: 0
+          maximum: 50
+          description: One-based XML body. Zero is reserved for an unreadable whole file.
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: The exact received file digest shown during review.
+        version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Current review version, zero before the first decision.
+        expected_amount:
+          description: Exact EUR payable shown in this body. Required only for approval.
+          type: string
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+      required:
+        - action
+        - body_index
+        - sha256
+        - version
+      additionalProperties: false
+      examples:
+        - action: hold
+          reason: missing_evidence
+          body_index: 0
+          sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          version: 0
+    PurchaseClassificationRequest:
+      type: object
+      properties:
+        source_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        review:
+          type: string
+          pattern: ^prv_[0-9A-HJKMNP-TV-Z]{26}$
+        body_index:
+          type: integer
+          minimum: 1
+          maximum: 50
+        action:
+          type: string
+          enum:
+            - assign
+            - reopen
+        reason:
+          type: string
+          enum:
+            - initial
+            - correction
+            - reallocation
+            - reviewed
+            - missing_evidence
+            - needs_review
+        category:
+          anyOf:
+            - type: string
+              enum:
+                - goods
+                - services
+                - travel
+                - accommodation
+                - transport
+                - commissions
+                - software
+                - professional_services
+                - equipment
+                - rent
+                - utilities
+                - office
+                - other
+            - type: "null"
+        previous_sha256:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: "null"
+        version:
+          type: integer
+          minimum: 0
+          maximum: 999999999998
+          description: Previous classification version. Zero for the first assignment.
+      required:
+        - source_sha256
+        - review
+        - body_index
+        - action
+        - reason
+        - category
+        - previous_sha256
+        - version
+      additionalProperties: false
+      examples:
+        - source_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          review: prv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          body_index: 1
+          action: assign
+          reason: initial
+          category: transport
+          previous_sha256: null
+          version: 0
+    PreservationPolicyRequest:
+      type: object
+      properties:
+        provider:
+          type: string
+          enum:
+            - agenzia_entrate
+            - external
+            - in_house
+        provider_reference:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$
+          description: Opaque reference. Exclude names, document contents and credentials.
+        agreement_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        direction:
+          type: string
+          enum:
+            - both
+            - issued
+            - received
+        coverage_from:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        coverage_through:
+          anyOf:
+            - type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            - type: "null"
+        backfill_from:
+          anyOf:
+            - type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            - type: "null"
+          description: Earlier date explicitly included for backfill. Null leaves earlier files outside this declaration.
+        responsibility_reviewed:
+          type: boolean
+          const: true
+        policy_token:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+        - provider
+        - provider_reference
+        - agreement_sha256
+        - direction
+        - coverage_from
+        - coverage_through
+        - backfill_from
+        - responsibility_reviewed
+        - policy_token
+      additionalProperties: false
+      examples:
+        - provider: external
+          provider_reference: agreement-01
+          agreement_sha256: "1111111111111111111111111111111111111111111111111111111111111111"
+          direction: both
+          coverage_from: "2026-12-01"
+          coverage_through: null
+          backfill_from: "2026-01-01"
+          responsibility_reviewed: true
+          policy_token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    PreservationObservationRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+            - submitted
+            - rejected
+            - receipt
+            - retrieval_failed
+            - retrieved
+            - disputed
+        deposit_reference:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$
+          description: Opaque reference. Exclude names, document contents and credentials.
+        observed_on:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        evidence_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        original_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: Expected digest of the original in this workspace.
+        retrieved_original_sha256:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: "null"
+          description: For retrieval only. Independently hash the exact original extracted from the distribution package.
+        evidence_reviewed:
+          type: boolean
+          const: true
+        item_token:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+        - action
+        - deposit_reference
+        - observed_on
+        - evidence_sha256
+        - original_sha256
+        - retrieved_original_sha256
+        - evidence_reviewed
+        - item_token
+      additionalProperties: false
+      examples:
+        - action: submitted
+          deposit_reference: deposit-001
+          observed_on: "2026-12-03"
+          evidence_sha256: "3333333333333333333333333333333333333333333333333333333333333333"
+          original_sha256: "4444444444444444444444444444444444444444444444444444444444444444"
+          retrieved_original_sha256: null
+          evidence_reviewed: true
+          item_token: "5555555555555555555555555555555555555555555555555555555555555555"
     PeriodExportRequest:
       type: object
       properties:
@@ -19633,6 +19870,7 @@ components:
               - received_invoice.created
               - received_invoice.reviewed
               - purchase.created
+              - purchase.classified
               - numbering_series.created
               - customer.created
               - customer.updated
@@ -19682,6 +19920,7 @@ components:
               - received_invoice.created
               - received_invoice.reviewed
               - purchase.created
+              - purchase.classified
               - numbering_series.created
               - customer.created
               - customer.updated
@@ -26873,6 +27112,7 @@ paths:
               - received_invoice.created
               - received_invoice.reviewed
               - purchase.created
+              - purchase.classified
               - numbering_series.created
               - customer.created
               - customer.updated
@@ -27549,6 +27789,7 @@ paths:
               - received_invoice.created
               - received_invoice.reviewed
               - purchase.created
+              - purchase.classified
               - numbering_series.created
               - customer.created
               - customer.updated
@@ -29544,6 +29785,157 @@ paths:
         exercise:
           en: Inspect a simulated incoming file, its metadata and each body. A purchase requires an approval.
           it: Esamina una ricezione simulata, i metadati e ciascun corpo. L’acquisto richiede l’approvazione.
+  /v1/purchases/{id}/classifications:
+    get:
+      operationId: listPurchaseClassifications
+      summary: List cost category changes
+      tags:
+        - Purchases
+      description: Latest first. An empty first page means the approved purchase has no category. A reopened category needs review. The purchase and payable stay unchanged.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            pattern: ^pur_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca le modifiche della categoria di spesa
+      x-openfatture-scopes:
+        - received_invoices:read
+      x-openfatture-default-sort: version desc
+      responses:
+        "200":
+          description: Cost category history.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseClassificationList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Follow a purchase from the latest cost allocation back to its first classification.
+          it: Verifica la categoria di un acquisto fino alla prima assegnazione.
+    post:
+      operationId: classifyPurchase
+      summary: Record or reopen a cost category
+      tags:
+        - Purchases
+      description: Append one internal allocation against the approved body, source, review and previous version and digest. An identical retry by the same actor returns the original entry. A conflicting change returns 409. No changes to SdI, tax, payment, posting or prior exports.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PurchaseClassificationRequest"
+      parameters:
+        - schema:
+            type: string
+            pattern: ^pur_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Assegna o riapri la categoria di spesa
+      x-openfatture-scopes:
+        - received_invoices:read
+        - received_invoices:review
+      responses:
+        "200":
+          description: Exact replay.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseClassification"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        "201":
+          description: Classification appended.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseClassification"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: isolated
+        exercise:
+          en: Reopen a sample category after export and check the new version without changing the payable.
+          it: Riapri una categoria dopo l’esportazione e verifica che il debito resti invariato.
   /v1/invoice_imports:
     post:
       operationId: createInvoiceImport

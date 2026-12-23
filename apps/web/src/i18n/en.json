@@ -2477,7 +2477,8 @@
       "credit_review": "Check linked credits",
       "hold": "Collection on hold",
       "overpayment": "Excess payment",
-      "missing_due_date": "Missing due date"
+      "missing_due_date": "Missing due date",
+      "supplier_classification": "Review the purchase category"
     }
   },
   "starter": {

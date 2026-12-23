@@ -2477,7 +2477,8 @@
       "credit_review": "Verifica le note collegate",
       "hold": "Partita sospesa",
       "overpayment": "Pagamento in eccesso",
-      "missing_due_date": "Scadenza mancante"
+      "missing_due_date": "Scadenza mancante",
+      "supplier_classification": "Rivedi la categoria di spesa"
     }
   },
   "starter": {

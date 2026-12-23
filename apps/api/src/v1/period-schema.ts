@@ -4,6 +4,7 @@ import { COMPANY_ID, INVOICE_ID } from '../repo/index.js';
 import { canonical } from './canonical.js';
 import { holdEvent, itemId, paymentRecord, side } from './collections-schema.js';
 import { digest, sha256 } from './invoice-files.js';
+import { classification } from './purchase-classification-schema.js';
 import { receivedIdSchema, review } from './purchases-schema.js';
 
 export const period = z.string().regex(/^2\d{3}-(0[1-9]|1[0-2])$/);
@@ -45,7 +46,7 @@ export const intake = z.strictObject({
 export type Intake = z.output<typeof intake>;
 const concern = z.enum([
   'awaiting_send', 'awaiting_outcome', 'rejected', 'uncertain', 'not_delivered', 'missing_original',
-  'supplier_review', 'supplier_hold', 'supplier_evidence', 'supplier_body_count', 'unallocated_credit',
+  'supplier_review', 'supplier_hold', 'supplier_evidence', 'supplier_body_count', 'supplier_classification', 'unallocated_credit',
   'credit_review', 'hold', 'overpayment', 'missing_due_date',
 ]);
 export const exception = z.strictObject({
@@ -78,6 +79,7 @@ export const report = z.strictObject({
   object: z.literal('period_report.v1'), ...common,
   basis: z.literal('document_and_cash_dates_at_export'), totals,
   documents: z.array(entry), balances: z.array(balance), payments: z.array(paymentRecord), holds: z.array(holdEvent),
+  classifications: z.array(classification).optional().describe('Complete cost category journal for included purchases, observed at export. Omitted on older reports and empty journals.'),
   attempts: z.array(leg), received: z.array(intake), exceptions: z.array(exception),
   history: z.strictObject({ entries: count, root_sha256: digest }).describe('Independent imported journal. Never included in the operating totals.'),
 });

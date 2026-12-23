@@ -2,11 +2,13 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { MAX_EVIDENCE_BYTES } from '../artifacts.js';
-import { decisionQuery, listQuerySchema, purchaseQuery, receivedInvoiceListQuery, toList, type TenantScope } from '../repo/index.js';
+import { classificationQuery, decisionQuery, listQuerySchema, purchaseQuery, receivedInvoiceListQuery, toList, type TenantScope } from '../repo/index.js';
 import { companyAccess } from './auth.js';
 import { requirePermission } from './authz.js';
 import { ProblemError } from './errors/problem.js';
 import { fileRoute, sha256 } from './invoice-files.js';
+import { approvedPurchase, classificationPage, classify } from './purchase-classification.js';
+import { classification, classificationInput, classificationList } from './purchase-classification-schema.js';
 import { decide } from './purchases-decisions.js';
 import { partBytes, simulate, source, type PurchasePorts } from './purchases-files.js';
 import { inspectDeliveryForPurchase } from './purchases-inspection.js';
@@ -43,11 +45,12 @@ export function purchaseRoutes(app: FastifyInstance, ports: PurchasePorts) {
     }
     return ctx;
   }
-  async function page(request: FastifyRequest, reply: FastifyReply, scope: TenantScope, kind: 'simulations' | 'purchases' | 'reviews', id?: string) {
+  async function page(request: FastifyRequest, reply: FastifyReply, scope: TenantScope, kind: 'simulations' | 'purchases' | 'reviews' | 'classifications', id?: string) {
     const { limit, cursor } = request.query as { limit: number; cursor?: string };
     const result = await repo.list(await storage.cursors(), {
       binding: { list: kind, scope, filters: id ? { id } : {} },
-      query: kind === 'simulations' ? receivedInvoiceListQuery(scope) : id ? decisionQuery(scope, id) : purchaseQuery(scope),
+      query: kind === 'simulations' ? receivedInvoiceListQuery(scope) :
+        kind === 'classifications' && id ? classificationQuery(scope, id) : id ? decisionQuery(scope, id) : purchaseQuery(scope),
       limit, ...(cursor !== undefined ? { cursor } : {}), ...(kind !== 'simulations' && { consistent: true }),
     });
     if (result.next_cursor) reply.header('Link', '<' + request.url.split('?')[0] + '?' +
@@ -145,8 +148,33 @@ export function purchaseRoutes(app: FastifyInstance, ports: PurchasePorts) {
     },
   }, async (request, reply) => {
     const { scope } = await access(request, reply);
-    const item = await repo.entity(scope, 'PUR', request.params.id);
-    if (!item || item.id !== request.params.id || item.company !== scope.company || item.livemode !== (scope.mode === 'live')) throw new ProblemError('resource_not_found');
-    return purchase.parse(item);
+    return approvedPurchase(repo, scope, request.params.id);
+  });
+
+  api.get('/purchases/:id/classifications', {
+    schema: {
+      ...spec('listPurchaseClassifications', 'List cost category changes', 'Elenca le modifiche della categoria di spesa',
+        'Latest first. An empty first page means the approved purchase has no category. A reopened category needs review. The purchase and payable stay unchanged.'),
+      params: z.object({ id: purchaseId }), ...list('version desc'),
+      response: { 200: json('Cost category history.', classificationList), ...problemResponses },
+    },
+  }, async (request, reply) => {
+    const { scope } = await access(request, reply);
+    const source = await approvedPurchase(repo, scope, request.params.id);
+    const result = await page(request, reply, scope, 'classifications', source.id);
+    const data = await classificationPage(repo, scope, source, result.items);
+    return { object: 'list' as const, data, has_more: result.has_more, next_cursor: result.next_cursor };
+  });
+
+  api.post('/purchases/:id/classifications', {
+    schema: {
+      ...spec('classifyPurchase', 'Record or reopen a cost category', 'Assegna o riapri la categoria di spesa',
+        'Append one internal allocation against the approved body, source, review and previous version and digest. An identical retry by the same actor returns the original entry. A conflicting change returns 409. No changes to SdI, tax, payment, posting or prior exports.', write),
+      params: z.object({ id: purchaseId }), body: classificationInput,
+      response: { 201: json('Classification appended.', classification), 200: json('Exact replay.', classification), ...problemResponses },
+    },
+  }, async (request, reply) => {
+    const result = await classify(repo, await access(request, reply, true), request.params.id, request.body, ports.now());
+    return reply.code(result.created ? 201 : 200).send(result.data);
   });
 }

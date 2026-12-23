@@ -59,6 +59,7 @@ export async function makePeriod(ports: PeriodPorts, access: CompanyAccess, peri
   const totals = summarize(range, documents, payments, balances, exceptions);
   const shared = { company: scope.company, livemode: scope.mode === 'live', currency: 'EUR', period, through: range.through, totals };
   const data = report.parse({ object: 'period_report.v1', ...shared, basis: 'document_and_cash_dates_at_export',
+    ...(purchases.classifications && { classifications: purchases.classifications }),
     documents, attempts: sales.attempts, received: purchases.received, payments, balances, holds, exceptions, history });
   const bytes = Buffer.from(canonical(data));
   if (bytes.length > limits.reportBytes) throw tooLarge();

@@ -282,6 +282,14 @@ const notes: Record<string, [string, string]> = {
     'Confronta azienda, ruolo e revisione. Aggiorna i dati prima di confermare. Ogni operazione ricontrolla i permessi.',
     'Match the business, role and revision. Refresh before confirmation. Every operation still checks its permissions.',
   ],
+  listPurchaseClassifications: [
+    'La prima voce è quella corrente. Verifica la versione e la sequenza delle impronte.',
+    'The first entry is current. Check the version and the chain of record digests.',
+  ],
+  classifyPurchase: [
+    'Parti dal corpo approvato. Puoi riaprire la categoria senza modificare il debito.',
+    'Start from the approved body. Reopening its category leaves the payable unchanged.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

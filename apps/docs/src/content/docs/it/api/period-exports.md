@@ -63,3 +63,9 @@ Lo strumento verifica SHA-256 su `report` in JSON compatto UTF-8 con chiavi ordi
 Per ciascun lato, **saldo iniziale netto + nuovi importi dovuti − note applicate − pagamenti + storni = saldo finale netto = residuo − eccedenza**. Per una fattura da 122 € con un [incasso](/docs/it/api/collections/) di 61 € e una nota confermata da 61 €, il residuo è zero. Con la nota in attesa restano aperti 61 €. Un file del fornitore in attesa di controllo rimane da verificare e non aumenta gli acquisti approvati.
 
 Confronta gli originali emessi e ricevuti con il [registro delle prove di conservazione](/docs/it/api/preservation/) prima di cambiare servizio.
+
+## Verifica un cambio di categoria
+
+Quando un acquisto approvato ha una cronologia delle categorie, `report.classifications` comprende tutta la sequenza osservata al momento dell’esportazione per gli acquisti inclusi. Un vecchio prospetto o un acquisto da classificare può non avere voci. Una categoria riaperta compare tra le anomalie `supplier_classification`. Restano invariati l’originale, l’approvazione, il debito e i prospetti precedenti.
+
+Il controllo senza rete verifica riferimenti, sequenza, impronte delle voci e questioni aperte. `purchase_costs` raggruppa gli acquisti con data nel mese selezionato, compresi quelli da classificare (`unclassified`) o da rivedere (`review`). Nel confronto tra due prospetti, `change.purchase_gross` indica la variazione del totale dei documenti per categoria. Una nuova attribuzione può spostare la spesa tra categorie senza modificare i pagamenti. Vedi [controllo degli acquisti](/docs/it/api/purchases/).
