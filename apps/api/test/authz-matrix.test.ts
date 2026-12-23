@@ -47,6 +47,7 @@ const ROWS: Record<Action, Row> = {
   'invoice_imports.write': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'invoice_imports:write' },
   'receiving_route.history': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'never' },
   'receiving_route.observe': { roles: ['y', 'n', 'n', 'n', 'n', 'n'], key: 'never' },
+  'historical_credit.review': { roles: ['y', 'n', 'n', 'n', 'n', 'n'], key: 'never' },
   'preservation.policy': { roles: ['y', 'n', 'n', 'n', 'n', 'n'], key: 'never' },
   'preservation.observe': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'never' },
   'numbering.propose': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'never' },

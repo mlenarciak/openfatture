@@ -117,6 +117,10 @@ export const keys = Object.freeze({
   preservationItem: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'PVDOC#' + id(value) }),
   preservationCommand: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'PVREQ#' + hex(value) }),
   periodClaim: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: 'PCLAIM#' + hex(digest) }),
+  historicalCreditHead: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'HCHEAD#' + hex(value) }),
+  historicalCreditAt: (scope: TenantScope, value: string, version: number): Key =>
+    ({ pk: partition(scope), sk: 'HCREVIEW#' + hex(value) + '#' + padded(version, 12) }),
+  historicalCreditCommand: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'HCCMD#' + hex(value) }),
   historyHead: (scope: TenantScope): Key => ({ pk: partition(scope), sk: 'HHEAD' }),
   historyAt: (scope: TenantScope, sequence: number): Key => ({ pk: partition(scope), sk: `HSEQ#${padded(sequence, 12)}` }),
   historyClaim: (scope: TenantScope, kind: 'source' | 'reference' | 'sdi' | 'document' | 'request', digest: string): Key =>
@@ -231,6 +235,8 @@ export const booksQuery = (scope: TenantScope, prefix: BookPrefix) => {
 export const routeObservations = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'ROBS#' }, order: 'desc' as const });
 export const openingQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'NOP#' }, order: 'desc' as const });
 export const importedRecordsQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'IMP#' }, order: 'asc' as const });
+export const historicalCreditQuery = (scope: TenantScope, value: string) =>
+  ({ pk: partition(scope), sk: { prefix: 'HCREVIEW#' + hex(value) + '#' }, order: 'desc' as const });
 export const preservationQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'PVREC#' }, order: 'desc' as const });
 export const periodQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'PEX#' }, order: 'desc' as const });
 export const creditLinksQuery = (scope: TenantScope, document: string) =>

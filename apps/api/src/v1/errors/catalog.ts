@@ -319,6 +319,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Request body too large', it: 'Corpo della richiesta troppo grande' },
     detail: { en: 'The request body exceeds the size limit.', it: 'Il corpo della richiesta supera il limite di dimensione.' },
   },
+  historical_credit_changed: {
+    status: 409, retryable: false,
+    title: { en: 'Review the prior sale', it: 'Ricontrolla la vendita precedente' },
+    detail: { en: 'Read the latest basis. Reconcile the original, receipts, prior credits and remaining VAT amounts before continuing.', it: 'Ricarica il riepilogo. Verifica originale, ricevute, note precedenti e importi residui per aliquota prima di proseguire.' },
+  },
   preservation_changed: {
     status: 409, retryable: false,
     title: { en: 'Review preservation evidence', it: 'Ricontrolla le prove di conservazione' },

@@ -621,6 +621,50 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/invoice_imports/{id}/credit_basis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reconcile an imported sale and its earlier credits
+         * @description Read an imported ordinary domestic TD01, match each uploaded receipt to its exact original and compute residual net, VAT and gross after reconciled imports for each rate. Both scopes are required. No authentication of provider evidence or change to the original.
+         */
+        get: operations["retrieveHistoricalCreditBasis"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoice_imports/{id}/credit_reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List credit decisions for an imported original
+         * @description Newest first, including approvals and withdrawals across revisions of the same original. Both read scopes are required. Use the current basis to check eligibility.
+         */
+        get: operations["listHistoricalCreditReviews"];
+        put?: never;
+        /**
+         * Record or withdraw an owner review of a prior sale
+         * @description Direct owner session only. Confirm all prior credits in journal order, the original and the digest of separate register evidence after stopping the previous writer. A new import or profile change requires a fresh decision. Withdraw by the latest approval digest. Neither action assigns a number or sends an invoice.
+         */
+        post: operations["recordHistoricalCreditReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/invoice_imports/{id}/files/{index}": {
         parameters: {
             query?: never;
@@ -5998,6 +6042,358 @@ export type components = {
          */
         FiscalProfilePatchRequest: {
             [key: string]: unknown;
+        };
+        /**
+         * @example {
+         *       "source": "imp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "profile_version": 1,
+         *       "history_entries": 1,
+         *       "history_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         *       "object": "historical_credit_basis",
+         *       "original": {
+         *         "source": "imp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "number": "101/01",
+         *         "date": "2026-03-16",
+         *         "sdi_id": "12345",
+         *         "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         *         "receipt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+         *         "receipt_type": "RC",
+         *         "rows": [
+         *           {
+         *             "rate": "22.00",
+         *             "taxable": "100.00",
+         *             "tax": "22.00",
+         *             "total": "122.00"
+         *           }
+         *         ]
+         *       },
+         *       "prior_credits": [],
+         *       "available_after_imports": [
+         *         {
+         *           "rate": "22.00",
+         *           "taxable": "100.00",
+         *           "tax": "22.00",
+         *           "total": "122.00"
+         *         }
+         *       ],
+         *       "status": "review",
+         *       "blocked_by": null,
+         *       "related_import": null,
+         *       "review_token": "6666666666666666666666666666666666666666666666666666666666666666",
+         *       "latest": null,
+         *       "external_evidence_verified": false
+         *     }
+         */
+        HistoricalCreditBasis: {
+            available_after_imports: {
+                /** @enum {string} */
+                rate: "4.00" | "5.00" | "10.00" | "22.00";
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                tax: string;
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                taxable: string;
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                total: string;
+            }[];
+            blocked_by: ("superseded" | "unsupported_sale" | "issuer_changed" | "original_evidence" | "native_sale" | "ambiguous_history" | "prior_evidence" | "too_many_credits" | "excess_credit" | "fully_credited") | null;
+            company: string;
+            /** @constant */
+            external_evidence_verified: false;
+            history_entries: number;
+            history_sha256: string;
+            latest: components["schemas"]["HistoricalCreditReview"] | null;
+            livemode: boolean;
+            /** @constant */
+            object: "historical_credit_basis";
+            original: {
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date: string;
+                number: string;
+                original_sha256: string;
+                receipt_sha256: string;
+                /** @enum {string} */
+                receipt_type: "RC" | "MC";
+                rows: {
+                    /** @enum {string} */
+                    rate: "4.00" | "5.00" | "10.00" | "22.00";
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    tax: string;
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    taxable: string;
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    total: string;
+                }[];
+                sdi_id: string;
+                source: string;
+            } | null;
+            original_sha256: string;
+            prior_credits: {
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date: string;
+                number: string;
+                original_sha256: string;
+                receipt_sha256: string;
+                /** @enum {string} */
+                receipt_type: "RC" | "MC";
+                rows: {
+                    /** @enum {string} */
+                    rate: "4.00" | "5.00" | "10.00" | "22.00";
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    tax: string;
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    taxable: string;
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    total: string;
+                }[];
+                sdi_id: string;
+                source: string;
+            }[];
+            profile_version: number;
+            related_import: string | null;
+            review_token: string;
+            source: string;
+            /** @enum {string} */
+            status: "blocked" | "review" | "approved";
+        };
+        /**
+         * @example {
+         *       "source": "imp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "profile_version": 1,
+         *       "history_entries": 1,
+         *       "history_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         *       "original": {
+         *         "source": "imp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "number": "101/01",
+         *         "date": "2026-03-16",
+         *         "sdi_id": "12345",
+         *         "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         *         "receipt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+         *         "receipt_type": "RC",
+         *         "rows": [
+         *           {
+         *             "rate": "22.00",
+         *             "taxable": "100.00",
+         *             "tax": "22.00",
+         *             "total": "122.00"
+         *           }
+         *         ]
+         *       },
+         *       "prior_credits": [],
+         *       "available_after_imports": [
+         *         {
+         *           "rate": "22.00",
+         *           "taxable": "100.00",
+         *           "tax": "22.00",
+         *           "total": "122.00"
+         *         }
+         *       ],
+         *       "evidence_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+         *       "object": "historical_credit_review",
+         *       "action": "approve",
+         *       "sequence": 1,
+         *       "reviewed_by": "owner",
+         *       "reviewed_at": "2026-12-01T10:00:00.000Z",
+         *       "previous_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         *       "record_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+         *       "reconciliation_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+         *       "external_evidence_verified": false
+         *     }
+         */
+        HistoricalCreditReview: {
+            /** @enum {string} */
+            action: "approve" | "withdraw";
+            available_after_imports: {
+                /** @enum {string} */
+                rate: "4.00" | "5.00" | "10.00" | "22.00";
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                tax: string;
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                taxable: string;
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                total: string;
+            }[];
+            company: string;
+            evidence_sha256: string;
+            /** @constant */
+            external_evidence_verified: false;
+            history_entries: number;
+            history_sha256: string;
+            livemode: boolean;
+            /** @constant */
+            object: "historical_credit_review";
+            original: {
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date: string;
+                number: string;
+                original_sha256: string;
+                receipt_sha256: string;
+                /** @enum {string} */
+                receipt_type: "RC" | "MC";
+                rows: {
+                    /** @enum {string} */
+                    rate: "4.00" | "5.00" | "10.00" | "22.00";
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    tax: string;
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    taxable: string;
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    total: string;
+                }[];
+                sdi_id: string;
+                source: string;
+            };
+            original_sha256: string;
+            previous_sha256: string;
+            prior_credits: {
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date: string;
+                number: string;
+                original_sha256: string;
+                receipt_sha256: string;
+                /** @enum {string} */
+                receipt_type: "RC" | "MC";
+                rows: {
+                    /** @enum {string} */
+                    rate: "4.00" | "5.00" | "10.00" | "22.00";
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    tax: string;
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    taxable: string;
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    total: string;
+                }[];
+                sdi_id: string;
+                source: string;
+            }[];
+            profile_version: number;
+            reconciliation_sha256: string;
+            record_sha256: string;
+            /** Format: date-time */
+            reviewed_at: string;
+            reviewed_by: string;
+            sequence: number;
+            source: string;
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "data": [],
+         *       "has_more": false,
+         *       "next_cursor": null
+         *     }
+         */
+        HistoricalCreditReviewList: {
+            data: components["schemas"]["HistoricalCreditReview"][];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
+         * @example {
+         *       "action": "approve",
+         *       "review_token": "6666666666666666666666666666666666666666666666666666666666666666",
+         *       "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         *       "evidence_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+         *       "expected_prior_credits": [],
+         *       "originals_and_receipts_checked": true,
+         *       "full_credit_register_reconciled": true,
+         *       "previous_writer_stopped": true
+         *     }
+         */
+        HistoricalCreditReviewRequest: {
+            /** @constant */
+            action: "approve";
+            evidence_sha256: string;
+            expected_prior_credits: string[];
+            /** @constant */
+            full_credit_register_reconciled: true;
+            original_sha256: string;
+            /** @constant */
+            originals_and_receipts_checked: true;
+            /** @constant */
+            previous_writer_stopped: true;
+            review_token: string;
+        } | {
+            /** @constant */
+            action: "withdraw";
+            record_sha256: string;
         };
         /**
          * @example {
@@ -15249,6 +15645,162 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InvoiceImport"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveHistoricalCreditBasis: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Evidence, current decision and any blocking reason. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricalCreditBasis"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listHistoricalCreditReviews: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner decisions for these exact bytes. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricalCreditReviewList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    recordHistoricalCreditReview: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company": string;
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode": "test" | "live";
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoricalCreditReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Exact retry by this owner. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricalCreditReview"];
+                };
+            };
+            /** @description Owner decision. */
+            201: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricalCreditReview"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
