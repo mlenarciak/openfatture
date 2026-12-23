@@ -582,6 +582,13 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Abbina una parte di un bonifico fittizio, annulla l’abbinamento e controlla che il pagamento resti invariato.',
     },
   },
+  {
+    ids: ['listPaymentReconciliations'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'List unallocated cash, make a partial synthetic match and check the remaining amount.',
+      it: 'Cerca gli incassi da abbinare, simula un abbinamento parziale e rileggi il residuo.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

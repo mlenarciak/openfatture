@@ -30,11 +30,11 @@ export function paymentFacts(row: Payment, opposite?: Payment) {
   return { direction: inbound ? 'credit' as const : 'debit' as const, eligible: !reversal || reversal.reason === 'returned' };
 }
 
-export async function inspectCash({ repository: repo }: Storage, scope: TenantScope, id: string) {
-  const raw = await repo.entity(scope, 'PAY', id);
+export async function inspectCash({ repository: repo }: Storage, scope: TenantScope, id: string, listed?: Item) {
+  const raw = listed ?? await repo.entity(scope, 'PAY', id);
   if (!raw) throw notFound();
   const row = checkPayment(scope, raw);
-  if (row.id !== id || row.reversed_by) throw damaged();
+  if (row.id !== id || raw.sk !== keys.entity(scope, 'PAY', id).sk || row.reversed_by) throw damaged();
   const original = row.reverses ?? id;
   const markerKey = keys.paymentReversal(scope, original);
   const headKey = keys.statementCash(scope, id);

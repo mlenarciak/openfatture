@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { amountSchema } from '@openfatture/domain';
-import { COMPANY_ID } from '../repo/index.js';
+import { COMPANY_ID, listQuerySchema } from '../repo/index.js';
 import { canonical } from './canonical.js';
-import { itemId, paymentId, paymentRecord, samplePayment } from './collections-schema.js';
+import { itemId, paymentId, paymentRecord, samplePayment, side } from './collections-schema.js';
+import { period } from './period-schema.js';
 import { digest, sha256 } from './invoice-files.js';
 import { direction, exampleMovement, movement, movementId, positiveAmount, statementActor, statementVersion } from './statements-schema.js';
 
@@ -45,12 +46,23 @@ const empty = { data: [], has_more: false, next_cursor: null };
 export const adjustmentList = z.object({
   object: z.literal('statement_adjustment_list'), movement, ...page,
 }).meta({ id: 'StatementAdjustmentList', examples: [{ object: 'statement_adjustment_list', movement: exampleMovement, ...empty }] });
-export const paymentReconciliation = z.object({
-  object: z.literal('payment_reconciliation'), payment: paymentRecord, direction,
+const paymentFields = {
+  payment: paymentRecord, direction,
   eligible: z.boolean().describe('False on clerical corrections and the payments they cancel. A returned payment and its return have opposite directions.'),
   matched: amountSchema, remaining: amountSchema, version: statementVersion, previous_sha256: digest.nullable(),
   review_sha256: digest.describe('SHA-256 of canonical JSON for the payment header, omitting object, review_sha256, data, has_more and next_cursor.'),
-  ...page,
+};
+export const paymentFilter = listQuerySchema.extend({
+  direction: direction.optional(), period: period.optional(), document: itemId.optional(), side: side.optional(),
+  state: z.enum(['available', 'unmatched', 'partial', 'matched', 'cancelled', 'all']).default('available'),
+});
+export const paymentReconciliationList = z.object({
+  object: z.literal('list'), has_more: z.boolean(), next_cursor: z.string().nullable(), data: z.array(z.object(paymentFields)),
+}).meta({ id: 'PaymentReconciliationList', examples: [
+  { object: 'list', has_more: false, next_cursor: null, data: [{ ...pay, review_sha256: request.payment_review_sha256 }] },
+] });
+export const paymentReconciliation = z.object({
+  object: z.literal('payment_reconciliation'), ...paymentFields, ...page,
 }).meta({ id: 'PaymentReconciliation', examples: [
   { object: 'payment_reconciliation', ...pay, review_sha256: request.payment_review_sha256, ...empty },
 ] });

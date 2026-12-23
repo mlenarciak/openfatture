@@ -1561,6 +1561,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/payment_reconciliations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find payments for statement review
+         * @description Up to ten payments or reversals examined in descending payment ID order. Default to eligible balances with money left to match. Filter by cash date month, direction, side, document or state and follow cursors through empty pages. No automatic matching. All four company permissions are required. No bank connection or money transfer.
+         */
+        get: operations["listPaymentReconciliations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/payments/{id}/reconciliation": {
         parameters: {
             query?: never;
@@ -11169,6 +11189,76 @@ export type components = {
         };
         /**
          * @example {
+         *       "object": "list",
+         *       "has_more": false,
+         *       "next_cursor": null,
+         *       "data": [
+         *         {
+         *           "payment": {
+         *             "object": "payment",
+         *             "id": "pay_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *             "document": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *             "side": "receivable",
+         *             "livemode": false,
+         *             "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *             "version": 1,
+         *             "actor": {
+         *               "type": "user",
+         *               "id": "owner"
+         *             },
+         *             "created": "2026-12-01T10:00:00.000Z",
+         *             "action": "record",
+         *             "method": "transfer",
+         *             "amount": "40.00",
+         *             "date": "2026-12-01",
+         *             "reference": "deposit-001",
+         *             "reverses": null,
+         *             "reason": null,
+         *             "balance_after": "82.00"
+         *           },
+         *           "direction": "credit",
+         *           "eligible": true,
+         *           "matched": "0.00",
+         *           "remaining": "40.00",
+         *           "version": 0,
+         *           "previous_sha256": null,
+         *           "review_sha256": "87fcafe0071ec1f6127ed6b456b05c37d7a49a39c8ac056ef3375376907945f4"
+         *         }
+         *       ]
+         *     }
+         */
+        PaymentReconciliationList: {
+            data: {
+                /**
+                 * @description Credit adds funds to the account. Debit removes funds.
+                 * @enum {string}
+                 */
+                direction: "credit" | "debit";
+                /** @description False on clerical corrections and the payments they cancel. A returned payment and its return have opposite directions. */
+                eligible: boolean;
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                matched: string;
+                payment: components["schemas"]["Payment"];
+                previous_sha256: string | null;
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                remaining: string;
+                /** @description SHA-256 of canonical JSON for the payment header, omitting object, review_sha256, data, has_more and next_cursor. */
+                review_sha256: string;
+                version: number;
+            }[];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
+         * @example {
          *       "action": "record",
          *       "date": "2026-12-01",
          *       "amount": "40.00",
@@ -19919,6 +20009,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CollectionHold"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listPaymentReconciliations: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Credit adds funds to the account. Debit removes funds. */
+                direction?: "credit" | "debit";
+                document?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+                period?: string;
+                side?: "receivable" | "payable";
+                state?: "available" | "unmatched" | "partial" | "matched" | "cancelled" | "all";
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Payment headers with current matching balances. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentReconciliationList"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

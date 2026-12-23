@@ -95,6 +95,12 @@ Matching explains a payment. It never posts another payment. All adjustments nee
 
 A €54 credit can cover €30.01 of one payment and €23.99 of another. If the first payment totals €50.01, a second credit can cover its remaining €20.00. Read both headers again before each allocation. The API updates both matching histories in one transaction. An identical request repeated by the original caller returns 200 with the original adjustment, including after a later correction. A new adjustment returns 201. After a conflict refresh both sides and reassess the decision.
 
+### Find payments without copying an ID
+
+[List payment balances](/docs/en/api/operations/list-payment-reconciliations/) with `GET /v1/payment_reconciliations?period=2026-12&direction=credit`. Use the same four read permissions as for statements. By default `state=available` includes eligible payments with money left to match. Use `unmatched`, `partial`, `matched`, `cancelled` or `all` for a different view. Filter by `side=receivable` or `side=payable` and optionally by `document=inv_…` or `document=pur_…`.
+
+The month follows the **payment date**. A bank booking may fall in another month. A returned supplier payment is a credit on the payable side. The two sides of a clerical correction appear under `cancelled`. Each page examines at most ten postings in descending payment ID order. Keep following `next_cursor` through empty pages. Select a payment, verify the original document via `GET /v1/open_items/{id}` and reread the matching history before confirming. The list never allocates cash automatically.
+
 ### Correct a match
 
 Each action uses the same POST and a fresh `version` and `review_sha256` from the movement.

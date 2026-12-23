@@ -7,7 +7,8 @@ import { requirePermission } from './authz.js';
 import { json, problemResponses } from './schemas.js';
 import { paymentId } from './collections-schema.js';
 import { adjust } from './statement-matching.js';
-import { adjustment, adjustmentInput, adjustmentList, paymentReconciliation } from './statement-matching-schema.js';
+import { candidates } from './statement-candidates.js';
+import { adjustment, adjustmentInput, adjustmentList, paymentFilter, paymentReconciliation, paymentReconciliationList } from './statement-matching-schema.js';
 import { inspectCash } from './statement-payment.js';
 import { activity } from './statements-review.js';
 import { movement, movementId, movementInput, movementList, statementFilter } from './statements-schema.js';
@@ -44,6 +45,19 @@ export function statementRoutes(app: FastifyInstance, storage: Storage, clock: (
   const journal = {
     querystring: listQuerySchema, 'x-openfatture-default-sort': 'version desc', 'x-openfatture-response-headers': { 200: ['Link'] },
   };
+  api.get('/payment_reconciliations', {
+    schema: {
+      ...spec('listPaymentReconciliations', 'Find payments for statement review', 'Cerca incassi e pagamenti da abbinare',
+        'Up to ten payments or reversals examined in descending payment ID order. Default to eligible balances with money left to match. Filter by cash date month, direction, side, document or state and follow cursors through empty pages. No automatic matching.'),
+      querystring: paymentFilter, 'x-openfatture-default-sort': 'payment.id desc', 'x-openfatture-response-headers': { 200: ['Link'] },
+      response: { 200: json('Payment headers with current matching balances.', paymentReconciliationList), ...problemResponses },
+    },
+  }, async (request, reply) => {
+    const { scope } = await access(request, reply);
+    const page = await candidates(storage, scope, request.query);
+    link(request, reply, page.next_cursor);
+    return page;
+  });
   api.get('/payments/:id/reconciliation', {
     schema: {
       ...spec('retrievePaymentReconciliation', 'Review a payment against statements', 'Verifica un pagamento rispetto agli estratti conto',
