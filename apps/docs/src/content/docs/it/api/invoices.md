@@ -20,7 +20,7 @@ Se cade la connessione durante la numerazione e la messa in coda, ripeti la rich
 # Genera una sola volta e conserva il valore prima della chiamata.
 action_id=$(node -p 'crypto.randomUUID()')
 # In caso di timeout ripeti solo il comando curl.
-curl -i -X POST "https://openfatture.com/v1/invoices/$INVOICE_ID/send" \
+curl -i -X POST "https://api.openfatture.com/v1/invoices/$INVOICE_ID/send" \
   -H "Authorization: Bearer $TEST_KEY" \
   -H "Idempotency-Key: $action_id" -H 'If-Match: "1"' \
   -H 'Content-Type: application/json' -d '{"finalize":true,"expected_total":"122.00"}'

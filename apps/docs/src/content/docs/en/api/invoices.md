@@ -20,7 +20,7 @@ Suppose the connection drops while numbering and queuing an invoice. Run the exa
 # Generate once for this action and persist before calling the API.
 action_id=$(node -p 'crypto.randomUUID()')
 # Repeat only this curl command after a timeout.
-curl -i -X POST "https://openfatture.com/v1/invoices/$INVOICE_ID/send" \
+curl -i -X POST "https://api.openfatture.com/v1/invoices/$INVOICE_ID/send" \
   -H "Authorization: Bearer $TEST_KEY" \
   -H "Idempotency-Key: $action_id" -H 'If-Match: "1"' \
   -H 'Content-Type: application/json' -d '{"finalize":true,"expected_total":"122.00"}'
