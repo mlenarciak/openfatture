@@ -14,6 +14,12 @@ sources:
 
 Review an original supplier invoice before creating a document. Each request covers one positive EUR transaction. The original stays with the buyer. **This workflow never issues a fiscal number, files with SdI or books a payment.** Continue using the authorised filing process. A draft is excluded from sales and revenue.
 
+## Open the register
+
+Select **Foreign purchases** in the company workspace. The list shows the supplier amount, original reference and any proposed document type. Filter by transaction. If a filtered page is empty, check whether another page is available. A list refresh returns to the first page.
+
+Open an entry to compare supplier, buyer, dates, lines and VAT. **Evidence and checks** shows the original file fingerprint, review digest, rules and linked draft. A missing or inconsistent draft blocks the detail. Check the original before retrying. An accountant can read this register. Employee access to ordinary supplier invoices alone does not grant access here. Production entries and test entries are separate.
+
 ## Review a service
 
 Start with a test company and synthetic data. Use a company key with `self_invoices:write` and `company:read`. Read access is included. For review alone use `self_invoices:read` and `company:read`. Owners, administrators and approvers have write access. Accountants can review. Assign employee scopes explicitly. Agent, legacy unrestricted and account-level keys cannot use these routes. A production review needs active direct billing for this company.

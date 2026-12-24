@@ -28,7 +28,8 @@ describe('workspace rights', () => {
 
   it('keeps accountant and viewer roles read-only, even with unexpected extra scope data', () => {
     for (const role of ['accountant', 'viewer'] as const) {
-      expect(rightsFor({ role, scopes: ['invoices:write', 'transmissions:write', 'quotes:write', 'quotes:decide', 'recurring_invoices:write'] })).toEqual({
+      expect(rightsFor({ role, scopes: ['invoices:write', 'transmissions:write', 'quotes:write', 'quotes:decide', 'recurring_invoices:write', 'self_invoices:write'] })).toEqual({
+        foreign: role === 'accountant', recordForeign: false,
         deliveries: role === 'accountant', writeDelivery: false, prepareDelivery: false, issueDelivery: false,
         dispatchDelivery: false, readBilling: role === 'accountant', prepareBilling: false,
         recurring: role === 'accountant', manageRecurring: false, prepareRecurring: false,

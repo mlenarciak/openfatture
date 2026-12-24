@@ -28,6 +28,7 @@ import { canCopy, IN_FLIGHT, nextListRefresh, STATUSES, statusLabel, type Invoic
 import { euro } from './money';
 
 const Deliveries = lazy(() => import('./deliveries'));
+const Foreign = lazy(() => import('./foreign'));
 const Recurring = lazy(() => import('./recurring'));
 const Quotes = lazy(() => import('./quotes'));
 const Balances = lazy(() => import('./balances'));
@@ -62,9 +63,9 @@ export function InvoiceRoutes({ company, path }: { company: string; path: string
   const [area, item, sub] = path.split('/').filter(Boolean);
   const schedules = area === 'fatture' && item === 'ricorrenti';
   const id = schedules ? sub : item;
-  const page = schedules ? 'recurring' : area === 'ddt' ? 'deliveries' : area === 'preventivi' ? 'quotes' : area === 'scadenziario' ? 'balances' : area === 'ricevute' ? 'received' : area === 'catalogo' ? 'products' : area === 'profilo' ? 'profile' : area === 'clienti' ? 'customers' : id ? 'invoice' : 'list';
+  const page = area === 'estero' ? 'foreign' : schedules ? 'recurring' : area === 'ddt' ? 'deliveries' : area === 'preventivi' ? 'quotes' : area === 'scadenziario' ? 'balances' : area === 'ricevute' ? 'received' : area === 'catalogo' ? 'products' : area === 'profilo' ? 'profile' : area === 'clienti' ? 'customers' : id ? 'invoice' : 'list';
   const shown = useRef<string>(undefined);
-  const current = schedules ? 'recurring:' + (id ?? 'list') : page === 'deliveries' ? 'delivery:' + (id ?? 'list') : page === 'quotes' ? 'quotes:' + (id ?? 'list') : page === 'invoice' ? `invoice:${id}` : page;
+  const current = page === 'foreign' ? 'foreign:' + (id ?? 'list') : schedules ? 'recurring:' + (id ?? 'list') : page === 'deliveries' ? 'delivery:' + (id ?? 'list') : page === 'quotes' ? 'quotes:' + (id ?? 'list') : page === 'invoice' ? `invoice:${id}` : page;
   useEffect(() => {
     const previous = shown.current;
     shown.current = current;
@@ -73,7 +74,8 @@ export function InvoiceRoutes({ company, path }: { company: string; path: string
     root.current?.querySelector<HTMLElement>('h1')?.focus();
   }, [current]);
   return <div ref={root} className="invoice-workspace" data-page={page}>
-    {page === 'recurring' ? <Suspense fallback={<Pending />}><Recurring key={company + '/' + current} company={company} id={id} /></Suspense>
+    {page === 'foreign' ? <Suspense fallback={<Pending />}><Foreign key={company + '/' + current} company={company} id={id} /></Suspense>
+      : page === 'recurring' ? <Suspense fallback={<Pending />}><Recurring key={company + '/' + current} company={company} id={id} /></Suspense>
       : page === 'deliveries' ? <Suspense fallback={<Pending />}><Deliveries key={company + '/' + current} company={company} id={id} /></Suspense>
       : page === 'quotes' ? <Suspense fallback={<Pending />}><Quotes key={company + '/' + current} company={company} id={id} /></Suspense>
       : page === 'balances' ? <Suspense fallback={<Pending />}><Balances company={company} /></Suspense>

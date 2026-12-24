@@ -146,7 +146,7 @@ test('production navigation, profile edits, catalogue and studio use the live le
     await page.goto('/');
     const nav = page.locator('.direct-nav');
     await expect(nav.getByRole('link')).toHaveText([
-      'Inizio', 'Fatture', 'Preventivi', 'Fatture ricevute', 'Scadenziario', 'Clienti', 'Catalogo', 'Profilo', 'Persone', 'Sviluppatori', 'Studio',
+      'Inizio', 'Fatture', 'Preventivi', 'Fatture ricevute', 'Acquisti esteri', 'Scadenziario', 'Clienti', 'Catalogo', 'Profilo', 'Persone', 'Sviluppatori', 'Studio',
     ]);
     await expect(page.locator('.year-summary')).toContainText('Riepilogo');
     await fits(page);
