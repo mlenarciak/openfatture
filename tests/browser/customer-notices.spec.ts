@@ -59,7 +59,7 @@ async function fill(panel: Locator) {
 
 for (const language of ['it', 'en'] as const) test('MC ' + language + ' · record and withdraw contact without sending again', async ({ page }) => {
   const live = language === 'en';
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const { panel, calls } = await open(page, api, company, language, live);
     await expect(panel).toContainText(live ? '432123456789' : 'prove fittizie');
     const submit = await fill(panel);
@@ -91,7 +91,7 @@ for (const language of ['it', 'en'] as const) test('MC ' + language + ' · recor
 });
 
 test('a different attempt blocks the write and a lost acknowledgment recovers from the stored report', async ({ page }) => {
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const { panel, calls, controls } = await open(page, api, company, 'it', false);
     controls.tamper = true;
     await (await fill(panel)).click();
@@ -112,7 +112,7 @@ test('a different attempt blocks the write and a lost acknowledgment recovers fr
 });
 
 test('the live accountant can see an outstanding customer follow-up but cannot update it', async ({ page, request }) => {
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const t = liveTeam(api, company, request);
     await t.join('advisor', 'accountant');
     const { enter, calls } = await t.connect(page, 'advisor', 'en');
@@ -128,7 +128,7 @@ test('the live accountant can see an outstanding customer follow-up but cannot u
 });
 
 test('a report saved in another tab prevents a contradictory write until the reviewer reloads', async ({ page, context }) => {
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const other = await context.newPage();
     try {
       const first = await open(page, api, company, 'en', false);

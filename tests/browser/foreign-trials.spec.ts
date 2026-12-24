@@ -7,7 +7,7 @@ import { liveTeam } from './support/live-team';
 import { fits, withLocalApi } from './support/teams';
 
 for (const locale of ['it', 'en'] as const) test(locale + ' · recover a rejected exercise, try delivery and download the first XML', async ({ page, request }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = foreignFixture(api, company, request);
     const purchase = await t.create(1);
     const url = '/v1/test_helpers/self_invoices/' + purchase.self_invoice + '/simulations';
@@ -58,7 +58,7 @@ for (const locale of ['it', 'en'] as const) test(locale + ' · recover a rejecte
 });
 
 test('rejects a wrong history and blocks a changed XML before local download', async ({ page, request }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = foreignFixture(api, company, request);
     const purchase = await t.create(1);
     const url = '/v1/test_helpers/self_invoices/' + purchase.self_invoice + '/simulations';
@@ -83,7 +83,7 @@ test('rejects a wrong history and blocks a changed XML before local download', a
 });
 
 test('read-only staff can inspect and retrieve a previous trial without running another', async ({ page, request }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = foreignFixture(api, company, request);
     const purchase = await t.create(1);
     const url = '/v1/test_helpers/self_invoices/' + purchase.self_invoice + '/simulations';

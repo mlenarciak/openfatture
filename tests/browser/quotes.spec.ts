@@ -104,7 +104,7 @@ for (const locale of ['it', 'en'] as const) test(locale + ' · quote, original P
 });
 
 test('a live quote reviewer can decide without fetching the invoice directory or editing the offer', async ({ request, page }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = liveTeam(api, company, request);
     await t.join('reviewer', 'member', ['quotes:decide']);
     const headers = t.headers('owner');
@@ -131,7 +131,7 @@ test('a live quote reviewer can decide without fetching the invoice directory or
 
 test('a live preparer with no directory or profile can quote an inline buyer, and must review a changed grant', async ({ request, page }) => {
   test.setTimeout(75_000);
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = liveTeam(api, company, request);
     await t.join('preparer', 'member', ['quotes:write', 'invoices:read']);
     const { enter, calls, control } = await t.connect(page, 'preparer', 'it');

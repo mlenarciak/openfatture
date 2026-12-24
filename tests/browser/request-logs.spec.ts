@@ -100,7 +100,7 @@ for (const locale of ['it', 'en'] as const) test(locale + ' · find a failed key
 });
 
 test('a live administrator in a local company sees only live diagnostic calls', async ({ page, request }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = liveTeam(api, company, request);
     const logged = await application(request, api, company, 'live', 'owner');
     const sandbox = await application(request, api, company, 'test', 'owner');

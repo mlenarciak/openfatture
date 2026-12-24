@@ -111,7 +111,7 @@ test('rejects a competing draft revision before a second save and leaves the ori
 });
 
 test('a production preparer can save the draft without number, profile or invoicing access', async ({ request, page }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = liveTeam(api, company, request);
     await registerLive(t, company, request);
     await t.join('preparer', 'member', ['delivery_notes:write', 'customers:read']);

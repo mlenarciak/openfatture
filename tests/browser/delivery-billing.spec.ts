@@ -146,7 +146,7 @@ test('a concurrent reservation blocks stale confirmation and shows the winning r
 });
 
 test('a production billing clerk can reserve a TD24 without the right to issue or send it', async ({ request, page }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = liveTeam(api, company, request);
     const flow = await registerLive(t, company, request);
     await flow.ready('FIRST');

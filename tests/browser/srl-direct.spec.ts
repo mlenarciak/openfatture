@@ -48,7 +48,7 @@ async function connect(page: Page, api: string, company: string, locale: Locale)
 
 test('verified S.r.l. opens a live series, detects a numbering race and reviews the numbered TD02 separately', async ({ request, page }) => {
   test.setTimeout(100_000);
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const auth = headers(company);
     const save = async (data: object) => {
       const response = await request.post(api + '/v1/invoices', { headers: auth, data });
@@ -138,7 +138,7 @@ test('verified S.r.l. opens a live series, detects a numbering race and reviews 
 
 test('a live SRL owner reviews a linked correction with a simulated direct receipt and cannot submit the original again', async ({ request, page }) => {
   test.setTimeout(90_000);
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const { calls } = await connect(page, api, company, 'en');
     await menu(page, 'fatture').click();
     await page.locator('.invoice-row').first().click();
@@ -182,7 +182,7 @@ test('a live SRL owner reviews a linked correction with a simulated direct recei
 
 test('refuses a crossed test register and reviews the enabled travel regime after refreshing', async ({ request, page }) => {
   test.setTimeout(80_000);
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const response = await request.post(api + '/v1/invoices', { headers: headers(company), data: {
       ...draft, operation_regime: 'RF11', lines: [{ description: 'Quota viaggio', unit_price: '600.50',
         vat: { rate: '0.00', nature: 'N5', legal_reference: 'Art. 74-ter' } }],
@@ -212,7 +212,7 @@ test('refuses a crossed test register and reviews the enabled travel regime afte
 
 test('edits the live fiscal profile, creates a new RF18 draft and checks NB1 without sending it', async ({ request, page }) => {
   test.setTimeout(75_000);
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const auth = headers(company);
     const practice = async () => (await request.get(api + '/v1/company/profile?mode=test', {
       headers: { ...auth, 'openfatture-mode': 'test' },

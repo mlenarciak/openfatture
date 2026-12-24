@@ -10,7 +10,7 @@ const phone = { width: 360, height: 780 };
 
 test('separate S.r.l. drafter, issuer and dispatcher sessions review one document with a changed-grant check and no external worker', async ({ request, page, context }) => {
   test.setTimeout(120_000);
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = liveTeam(api, company, request);
     await t.join('writer', 'member', ['invoices:write']);
     await t.join('issuer', 'member', ['company:read', 'invoices:issue']);
@@ -85,7 +85,7 @@ test('separate S.r.l. drafter, issuer and dispatcher sessions review one documen
 
 test('a supplier-only delegate sees the live inbox without fetching sales, verification evidence or tax identity', async ({ page, request }) => {
   test.setTimeout(70_000);
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = liveTeam(api, company, request);
     await t.join('buyer', 'member', ['received_invoices:read']);
     await page.setViewportSize(phone);
@@ -122,7 +122,7 @@ test('a supplier-only delegate sees the live inbox without fetching sales, verif
 
 test('an accountant can inspect a live S.r.l. without write controls. A different subject cannot open that workspace', async ({ page, request, context }) => {
   test.setTimeout(80_000);
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = liveTeam(api, company, request);
     await t.join('advisor', 'accountant');
     const active = await t.connect(page, 'advisor', 'en');
@@ -154,7 +154,7 @@ test('an accountant can inspect a live S.r.l. without write controls. A differen
 
 test('a replaced membership closes an open sales workspace and removes the old section before re-entry', async ({ request, page }) => {
   test.setTimeout(60_000);
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = liveTeam(api, company, request);
     await t.join('clerk', 'member', ['invoices:read']);
     const { enter, calls } = await t.connect(page, 'clerk', 'en');

@@ -106,7 +106,7 @@ test('a crossed reservation never links another invoice, deletion explains and r
 
 test('two production confirmations on a stored TD24 require no warehouse access and stop at the isolated queue', async ({ request, page }) => {
   test.setTimeout(75_000);
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = liveTeam(api, company, request);
     const flow = await registerLive(t, company, request);
     const { row, proposal, first, second } = await reserve(flow);

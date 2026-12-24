@@ -31,7 +31,7 @@ async function connect(page: Page, api: string) {
 }
 
 test('real API presents an unverified RF19 owner with a minimal reference and makes no writes', async ({ request, page }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const headers = { authorization, 'openfatture-company': company, 'openfatture-mode': 'live' };
     const current = async () => (await request.get(api + '/v1/company', { headers })).json();
     const before = await current();
@@ -55,7 +55,7 @@ test('real API presents an unverified RF19 owner with a minimal reference and ma
 
 test('RF19 owner numbers a draft and enqueues it once with the local API and XML renderer', async ({ request, page }) => {
   test.setTimeout(60_000);
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const headers = { authorization, 'openfatture-company': company, 'openfatture-mode': 'live' };
     const created = await request.post(api + '/v1/invoices', { headers, data: {
       customer: { type: 'it_business', name: 'Cliente Esempio', vat_number: '01234567897',
@@ -126,7 +126,7 @@ test('RF19 owner numbers a draft and enqueues it once with the local API and XML
 
 test('production navigation, profile edits, catalogue and studio use the live ledger only', async ({ request, page }) => {
   test.setTimeout(75_000);
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const headers = { authorization, 'openfatture-company': company, 'openfatture-mode': 'live' };
     const get = async (path: string, mode = 'live') => {
       const response = await request.get(api + '/v1/' + path, { headers: { ...headers, 'openfatture-mode': mode } });
@@ -205,7 +205,7 @@ test('production navigation, profile edits, catalogue and studio use the live le
 });
 
 test('live follow-up takes responsibility without changing any invoice or transmission', async ({ request, page }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const headers = { authorization, 'openfatture-company': company, 'openfatture-mode': 'live' };
     const created = await request.post(api + '/v1/invoices', { headers, data: {
       customer: { type: 'it_business', name: 'Cliente Esempio', vat_number: '01234567897',
@@ -241,7 +241,7 @@ test('live follow-up takes responsibility without changing any invoice or transm
 });
 
 test('live XML comparison flags an unrelated issuer and test marker without storing or submitting a file', async ({ page }) => {
-  await withLocalApi('personal', async api => {
+  await withLocalApi('personal', page.context(), async api => {
     const writes = await connect(page, api);
     const input = (await readFile('packages/fatturapa/test/fixtures/golden/srl-22.xml', 'utf8'))
       .replace('</DatiGeneraliDocumento>', '<Causale>DOCUMENTO DI PROVA - NON VALIDO AI FINI FISCALI</Causale></DatiGeneraliDocumento>');
@@ -274,7 +274,7 @@ test('live XML comparison flags an unrelated issuer and test marker without stor
 });
 
 test('live historical files stay outside the invoice list and can be verified and downloaded on a phone', async ({ page }) => {
-  await withLocalApi('personal', async api => {
+  await withLocalApi('personal', page.context(), async api => {
     const writes = await connect(page, api);
     const input = (await readFile('packages/fatturapa/test/fixtures/golden/srl-22.xml', 'utf8')).replaceAll('20150261996', '12345678903');
     await page.goto('/');
