@@ -38,7 +38,7 @@ export function scheduleFixture(api: string, company: string, request: APIReques
   const read = (id: string): Promise<Schedule> => call(root + '/' + id);
   async function open(page: Page, locale: Locale = 'it', actor = 'owner') {
     const calls: { method: string; path: string; status: number; body?: any }[] = [];
-    const control = { wrongMode: false, wrongDigest: false, dropCreate: false, badPreview: false };
+    const control = { wrongMode: false, wrongDigest: false, dropCreate: false, badPreview: false, dropDraft: false, swapPlan: false };
     await chooseLanguage(page, locale);
     await hostedOwner(page);
     await page.route(/\/v1\/.*/, async route => {
@@ -51,6 +51,13 @@ export function scheduleFixture(api: string, company: string, request: APIReques
       if (pathname.startsWith(root)) {
         expect(h['openfatture-mode']).toBe(mode);
         expect(h['openfatture-company']).toBe(company);
+        if (response.ok() && control.dropDraft && pathname.endsWith('/drafts')) {
+          control.dropDraft = false;
+          return route.abort('failed');
+        }
+        if (response.ok() && control.swapPlan && pathname.endsWith('/automation') && current.method() === 'GET') {
+          return route.fulfill({ json: { ...await response.json(), id: 'rcr_01JF9B6Z3V8Q4W2N7R5T0YXKCB' } });
+        }
         if (response.ok() && control.dropCreate && pathname === root && current.method() === 'POST') {
           control.dropCreate = false;
           return route.abort('failed');

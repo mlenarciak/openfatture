@@ -3749,6 +3749,57 @@
     "recheck": "The original or the terms have changed. Reopen the invoice and review the schedule again.",
     "leave": "Leave without saving this schedule?"
   },
+  "cycles": {
+    "date": "Cycle {cycle} · {date} · {amount} per invoice",
+    "back": "Back to schedule",
+    "open": "Review draft",
+    "recover": "Refresh the schedule and check the history before trying again.",
+    "stale": "The schedule or its availability changed. Refresh the schedule.",
+    "missed": "This date has passed. Skip the missed cycle to continue. Pause automatic drafts first if needed.",
+    "action": {
+      "draft": "Create draft",
+      "pause": "Pause",
+      "resume": "Resume",
+      "skip": "Skip cycle",
+      "cancel": "Cancel schedule",
+      "enable": "Enable automatic drafts",
+      "disable": "Revoke authorisation"
+    },
+    "check": {
+      "draft": "I checked the customer, date and total.",
+      "pause": "I want to pause this schedule.",
+      "resume": "I want to restart from this cycle.",
+      "skip": "I want to skip this cycle permanently.",
+      "cancel": "I want to end the schedule permanently.",
+      "enable": "I authorise Openfatture to prepare the remaining drafts.",
+      "disable": "I want to revoke this authorisation."
+    },
+    "explain": {
+      "draft": "Save one unnumbered draft for today. Review it separately before issuing or sending it.",
+      "pause": "This stops new drafts and revokes any authorisation for Openfatture to run in the background. The calendar stays the same.",
+      "resume": "The dates and release policy stay the same. Automatic drafts by Openfatture need a new authorisation.",
+      "skip": "This cycle will be recorded as skipped without a draft. The remaining dates stay the same.",
+      "cancel": "All remaining cycles will stop. The history and any existing invoices or drafts will stay available.",
+      "enable": "Openfatture checks the calendar in the background, including today. It can only save unnumbered drafts. You still review, issue and send each invoice separately.",
+      "disable": "Openfatture will stop preparing drafts in the background. Permitted integrations can still request drafts while the schedule is active."
+    },
+    "saved": {
+      "draft": "Draft saved without a number.",
+      "pause": "Schedule paused.",
+      "resume": "Schedule resumed.",
+      "skip": "Cycle skipped.",
+      "cancel": "Schedule cancelled.",
+      "enable": "Automatic drafts authorised.",
+      "disable": "Authorisation revoked."
+    },
+    "reason": {
+      "not_configured": "Automatic drafts by Openfatture are unavailable. You can still create a draft on each scheduled date.",
+      "requires_draft_only": "This schedule requires a manual review each time.",
+      "not_active": "Only active schedules can run.",
+      "overdue": "Resolve the missed cycle first.",
+      "activation_required": "Check the production activation and the issuer profile."
+    }
+  },
   "developers": {
     "title": "Developers",
     "keys": "API keys",

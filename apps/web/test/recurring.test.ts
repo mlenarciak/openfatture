@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { checksum } from '../src/lib/checksum';
 import { rightsFor } from '../src/features/access/rights';
+import { commands, confirmed, inspectAvailability } from '../src/features/invoices/recurrence-control';
 import { inspectRegister, inspectSchedule, type Register, type Schedule } from '../src/features/invoices/recurrence-model';
 
 const uid = '01JF9B6Z3V8Q4W2N7R5T0YXKCB';
@@ -79,4 +80,50 @@ it('checks filtered lists, scope and cursor progression even through empty inter
   expect(() => inspectRegister(page, ctx, 'active', 'two')).toThrow();
   expect(() => inspectRegister({ ...page, data: [row, row] }, ctx, '')).toThrow();
   expect(() => inspectRegister(page, { ...ctx, live: true }, '')).toThrow();
+});
+
+it('allows just the reviewed transition on the Rome date under the current grant', async () => {
+  const role = rightsFor({ role: 'owner' });
+  const employee = { ...role, owner: false, prepareRecurring: false };
+  const draft = await fixture({ release_policy: 'draft_only' });
+  const on = (day: string, row = draft, rights = role) => commands(row, rights, day);
+  expect(on('2027-03-30')).toEqual(['pause', 'skip', 'enable', 'cancel']);
+  expect(on('2027-03-31')).toEqual(['draft', 'pause', 'skip', 'enable', 'cancel']);
+  expect(on('2027-03-31', draft, employee)).toEqual(['pause', 'skip', 'cancel']);
+  expect(on('2027-03-31', draft, rightsFor({ role: 'accountant' }))).toEqual([]);
+  expect(on('2027-04-01')).toEqual(['pause', 'skip', 'cancel']);
+  expect(on('2027-04-01', { ...draft, status: 'paused' })).toEqual(['skip', 'cancel']);
+  expect(on('2027-03-31', { ...draft, status: 'paused' })).toEqual(['resume', 'skip', 'cancel']);
+  const enabled = await fixture({ release_policy: 'draft_only' }, { automation: { status: 'enabled' } });
+  expect(on('2027-03-31', enabled)).toEqual(['pause', 'disable', 'cancel']);
+  expect(on('2027-03-31', enabled, employee)).toEqual(['pause', 'cancel']);
+  expect(on('2027-03-31', await fixture())).toEqual(['draft', 'pause', 'skip', 'cancel']);
+  expect(on('2027-03-31', { ...draft, next: null, status: 'completed' })).toEqual([]);
+});
+
+it('binds hosted availability to the exact schedule revision and mode', async () => {
+  const row = await fixture({ release_policy: 'draft_only' });
+  const result = { object: 'recurring_invoice_automation', id, company: ctx.company, livemode: false, version: 2,
+    state_sha256: row.state_sha256, available: true, reason: null } as const;
+  expect(inspectAvailability(result, row)).toEqual(result);
+  expect(inspectAvailability({ ...result, available: false, reason: 'overdue' }, row).available).toBe(false);
+  for (const change of [{ id: 'other' }, { company: 'other' }, { version: 3 }, { state_sha256: hash }, { object: 'other' },
+    { available: false }, { reason: 'overdue' }, { reason: 'unknown', available: false }, { livemode: true }]) {
+    expect(() => inspectAvailability({ ...result, ...change } as typeof result, row)).toThrow();
+  }
+});
+
+it('rejects a reply for another user, version, history, decision or occurrence', async () => {
+  const row = await fixture();
+  const last = { ...stamp, cycle: 3, occurrence_key: row.next!.occurrence_key, date: march.draft_on,
+    invoice: null, draft_review_hash: null, outcome: 'skipped' };
+  const after = await fixture({}, { version: 3, history: [...history, last], next: null, status: 'completed' });
+  expect(confirmed(row, after, 'alice', 'skip')).toBe(after);
+  expect(() => confirmed(row, after, 'alice', 'draft')).toThrow();
+  expect(() => confirmed(row, after, 'tom', 'skip')).toThrow();
+  for (const change of [{ id: 'other' }, { version: 4 }, { review_sha256: hash }, { status: 'active' }, { history },
+    { history: [{ ...history[0], invoice: 'other' }, last] }, { history: [...history, { ...last, actor: { ...actor, id: 'other' } }] },
+    { history: [...history, { ...last, occurrence_key: 'another' }] }]) {
+    expect(() => confirmed(row, { ...after, ...change } as Schedule, 'alice', 'skip')).toThrow();
+  }
 });

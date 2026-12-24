@@ -16,8 +16,10 @@ import { TestBadge } from './invoice-page';
 import { euro } from './money';
 import { Pager, usePages } from './pagination';
 import { Calendar, planPath, salePath, Template } from './recurrence-calendar';
+import { Actions, planKey } from './recurrence-actions';
+import { readPlan } from './recurrence-control';
 import { Setup } from './recurrence-setup';
-import { inspectRegister, inspectSchedule, states, validSale, validSchedule, type Filter, type Schedule } from './recurrence-model';
+import { inspectRegister, states, validSale, validSchedule, type Filter, type Schedule } from './recurrence-model';
 import { Failure, PageTitle, Pending } from './routes';
 
 function Status({ state }: { state: Schedule['status'] }) {
@@ -83,9 +85,9 @@ function List({ workspace }: { workspace: Commercial }) {
 
 function Detail({ workspace, owner, id }: { workspace: Commercial; owner: Operator; id: string }) {
   const { t, date, locale } = useI18n();
-  const { api, company, keys, live } = workspace;
-  const item = useQuery({ queryKey: [...keys.recurring(company), 'detail', owner.subject, id], retry: false, gcTime: 0,
-    queryFn: async ({ signal }) => inspectSchedule(await unwrap(api.GET('/v1/recurring_invoices/{id}', { params: { path: { id } }, signal })), workspace, id),
+  const { company, live } = workspace;
+  const item = useQuery({ queryKey: planKey(workspace, owner, id), retry: false, gcTime: 0,
+    queryFn: ({ signal }) => readPlan(workspace, id, signal),
   });
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => { root.current?.querySelector<HTMLElement>('h1')?.focus(); }, [item.isSuccess]);
@@ -119,6 +121,7 @@ function Detail({ workspace, owner, id }: { workspace: Commercial; owner: Operat
         {next && row.release_policy === 'draft_only' && <span>{t(`recurring.runner.${automation?.status ?? 'off'}`)}</span>}</div>
     </div>
     {automation?.reason && <div className="field-warning" role="status">{t(`recurring.reason.${automation.reason}`)}</div>}
+    <Actions key={owner.subject + id} row={row} workspace={workspace} owner={owner} />
     <div className="trade-grid">
       <Calendar row={row} workspace={workspace} />
       <Template row={row} />
