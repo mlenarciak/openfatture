@@ -65,6 +65,9 @@ test('rejects a changed company mode, review digest or substituted draft', async
     }
     await page.locator('.form-failure button').click();
     await expect(page.locator('.foreign-lines')).toBeVisible();
+    // Recovering the draft starts a separate history read. Wait for its validated response before stopping Fastify.
+    await expect(page.locator('.foreign-trials')).toBeVisible();
+    await page.unrouteAll({ behavior: 'wait' });
   });
 });
 
