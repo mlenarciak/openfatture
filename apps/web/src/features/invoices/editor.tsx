@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, LoaderCircle, Plus, Save, Stamp, Trash2 } from 'lucide-react';
 import type { Operator } from './commercial-workspace';
 import { DeliveryOrigin } from './delivery-origin';
+import { RecurrenceOrigin } from './recurrence-origin';
 import { QuoteOrigin } from './quote-origin';
 import { markUnsaved } from '@/api';
 import { useBilling } from './billing';
@@ -280,6 +281,7 @@ export function Editor({ company, invoice, source, onCreated, quote }: { company
       {invoice && !dirty.current && !busy && !elsewhere && !invoice.derivation_stale && <PdfDownload company={company} invoice={invoice} />}
     </div>
     {invoice?.origin_deliveries && <DeliveryOrigin company={company} invoice={invoice} />}
+    {invoice?.origin_recurrence && <RecurrenceOrigin company={company} invoice={invoice} />}
     {invoice?.origin_quote && <QuoteOrigin company={company} invoice={invoice} />}
     {quote && <p className="field-hint">{t('quote.intro')}</p>}
     {chips.length > 0 && <div className="regime">

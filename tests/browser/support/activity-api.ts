@@ -38,12 +38,14 @@ const post = async (url: string, payload: object) => {
 };
 const transmitter = '01234567897';
 const date = todayInRome(new Date(Date.now() - 2 * 86400000));
+const buyer = {
+  type: 'it_business', name: 'Cliente Esempio', vat_number: transmitter, email: 'accounts+1@example.invalid', courtesy_copy: true,
+  address: { street: 'Via Esempio', street_number: '3', postal_code: '20100', city: 'Milano', province: 'MI' },
+  delivery: { recipient_code: live ? 'ABC1234' : 'RC00000' },
+};
+const customer = process.argv.includes('--saved') ? (await post('/v1/customers', buyer)).id : buyer;
 const { id } = await post('/v1/invoices', {
-  date, customer: {
-    type: 'it_business', name: 'Cliente Esempio', vat_number: transmitter, email: 'accounts+1@example.invalid', courtesy_copy: true,
-    address: { street: 'Via Esempio', street_number: '3', postal_code: '20100', city: 'Milano', province: 'MI' },
-    delivery: { recipient_code: live ? 'ABC1234' : 'RC00000' },
-  },
+  date, customer,
   lines: [{ description: 'Consulenza', unit_price: '50.00' }], payment: { method: 'MP05', due_date: date },
 });
 await post('/v1/invoices/' + id + '/send', { finalize: true, ...(mc && !live && { test_scenario: { outcome: 'MC' } }) });

@@ -29,6 +29,7 @@ import { canCopy, downloadable, ifMatch, IN_FLIGHT, SENT, statusKey, statusLabel
 import { docLabel } from './vat-model';
 import { DocumentView } from './preview';
 import { DeliveryOrigin } from './delivery-origin';
+import { RecurrenceOrigin } from './recurrence-origin';
 import { QuoteOrigin } from './quote-origin';
 import { Failure, PageTitle } from './routes';
 import { FinalizeDialog, ReceiptPanel, SendPanel, type Outcome } from './send';
@@ -273,6 +274,7 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
       </Button>}
     </div>
     {invoice.origin_deliveries && <DeliveryOrigin company={company} invoice={invoice} />}
+    {invoice.origin_recurrence && <RecurrenceOrigin company={company} invoice={invoice} />}
     {invoice.origin_quote && <QuoteOrigin company={company} invoice={invoice} />}
     <div className="invoice-columns">
       <div className="invoice-history">

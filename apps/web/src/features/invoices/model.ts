@@ -24,6 +24,7 @@ function partitionKeys(mode: 'test' | 'live') {
   const scope = (company: string) => mode === 'live' ? ['v1', company, 'live', 'direct'] as const : ['v1', company, 'test'] as const;
   return {
     deliveries: (company: string) => [...scope(company), 'delivery_notes'] as const,
+    recurring: (company: string) => [...scope(company), 'recurring_invoices'] as const,
     quotes: (company: string) => [...scope(company), 'quotes'] as const,
     balances: (company: string) => [...scope(company), 'open_items'] as const,
     invoices: (company: string) => [...scope(company), 'invoices'] as const,

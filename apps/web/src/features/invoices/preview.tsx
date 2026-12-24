@@ -5,6 +5,7 @@
  * the invoice page as stored. "Controlla il file" renders and validates the FatturaPA file (`POST /v1/invoices/validate`).
  */
 import { deliveryRefs } from './delivery-links';
+import type { Schedule } from './recurrence-model';
 import type { Quote } from './quote-model';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -18,7 +19,7 @@ import { docLabel, regimeLabel } from './vat-model';
 import { formatAmount, euro } from './money';
 import { METHODS, type Invoice, type Preview, type Validation } from './model';
 
-type Document = Preview | Invoice | Quote['offer'];
+type Document = Preview | Invoice | Quote['offer'] | Schedule['template'];
 /** The VAT natures of a forfettario's invoices (Italy, EU), named in words. */
 const NATURES: Record<string, 'n21' | 'n22'> = { 'N2.1': 'n21', 'N2.2': 'n22' };
 const natureKey = (nature: string, regime: string) => (nature === 'N2.2' && regime === 'RF19' ? 'invoices.document.nature.n22rf19' : `invoices.document.nature.${NATURES[nature]!}` as const);

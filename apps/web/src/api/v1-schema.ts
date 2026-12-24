@@ -16832,7 +16832,8 @@ export type components = {
          *             "occurrence_key": "rcr_01JF9B6Z3V8Q4W2N7R5T0YXKCB/001"
          *           },
          *           "review_sha256": "54ea3789ce787a809bcb16f022d95e6373fbce1ec2d2071c65373ce6f07afb5d",
-         *           "state_sha256": "0158f5b02bf7f1e18c9da75990aeb09aec4f21d4a647b7e68f685b3ef48132c8"
+         *           "state_sha256": "0158f5b02bf7f1e18c9da75990aeb09aec4f21d4a647b7e68f685b3ef48132c8",
+         *           "customer_name": "Cliente Sintetico S.r.l."
          *         }
          *       ]
          *     }
@@ -16881,6 +16882,7 @@ export type components = {
                     at: string;
                 };
                 customer: string;
+                customer_name: string;
                 /**
                  * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
                  * @example 1500.00

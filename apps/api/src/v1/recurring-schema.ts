@@ -60,7 +60,11 @@ const progress = {
 };
 const proof = { state_sha256: digest };
 const row = z.object({ ...progress, ...proof });
-const header = z.object({ ...heading, ...proof });
+const header = z.object({ ...heading, ...proof, customer_name: z.string() });
+export function summary(value: RecordData) {
+  const party = value.template.customer_details;
+  return header.parse({ ...value, customer_name: 'name' in party ? party.name : [party.first_name, party.last_name].join(' ') });
+}
 
 const ulid = '01JF9B6Z3V8Q4W2N7R5T0YXKCB';
 const id = 'rcr_' + ulid;
@@ -109,9 +113,8 @@ export type Reason = z.output<typeof reasons>;
 export const recurring = row.meta({ id: 'RecurringInvoice', examples: [example] });
 export const list = z.object({
   object: z.literal('list'), has_more: z.boolean(), next_cursor: z.string().nullable(), data: z.array(header),
-}).meta({ id: 'RecurringInvoiceList', examples: [{ object: 'list', has_more: false, next_cursor: null, data: [header.parse(example)] }] });
+}).meta({ id: 'RecurringInvoiceList', examples: [{ object: 'list', has_more: false, next_cursor: null, data: [summary(row.parse(example))] }] });
 export const filter = listQuerySchema.extend({ status: state.optional(), source: invoice.optional(), due: z.enum(['today', 'overdue']).optional() });
-export const summary = (value: Stored) => header.parse(value);
 export const stored = row.extend({ request_sha256: digest });
 export const publicRow = (value: Stored) => row.parse(value);
 export const facts = (value: Stored) => terms.parse(value);

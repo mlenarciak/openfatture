@@ -1,0 +1,22 @@
+.trade-work [data-recurring] { width: fit-content; max-width: 100%; }
+.trade-work [data-recurring="active"] { color: var(--text-accent); border-color: currentColor; }
+.recurring-summary { padding-block: 1.1rem; border-block: 1px solid var(--border); }
+.recurring-summary strong { font-size: 1rem; font-variant-numeric: tabular-nums; }
+.recurring-calendar ol { list-style: none; margin: 0; padding: 0; }
+.recurring-calendar li { display: grid; grid-template-columns: 2rem minmax(0, 1fr) minmax(0, .95fr); gap: .75rem; align-items: start; padding: .9rem .25rem; }
+.recurring-calendar li + li { border-top: 1px solid var(--border); }
+.recurring-calendar [aria-current] { background: var(--muted); box-shadow: inset 3px 0 var(--text-accent); }
+.recurring-calendar li > div { display: grid; gap: .15rem; }
+.recurring-calendar li > .cycle-number { justify-items: center; color: var(--text-accent); font-variant-numeric: tabular-nums; }
+.recurring-calendar :is(small, .cycle-result > span) { font-size: .82rem; color: var(--muted-foreground); }
+.recurring-calendar .cycle-result { justify-items: end; text-align: end; }
+.recurring-calendar .cycle-result a { display: inline-flex; gap: .2rem; align-items: center; }
+.recurring-calendar .cycle-result details { max-width: 100%; }
+.recurring-calendar .cycle-result summary { padding: .15rem 0; }
+@media (max-width: 900px) {
+  .recurring-list a [data-recurring] { justify-self: end; }
+}
+@media (max-width: 520px) {
+  .recurring-calendar li { grid-template-columns: 1.75rem minmax(0,1fr); gap: .25rem .4rem; }
+  .recurring-calendar .cycle-result { grid-column: 2; justify-items: start; text-align: start; }
+}

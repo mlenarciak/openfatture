@@ -28,6 +28,7 @@ import { canCopy, IN_FLIGHT, nextListRefresh, STATUSES, statusLabel, type Invoic
 import { euro } from './money';
 
 const Deliveries = lazy(() => import('./deliveries'));
+const Recurring = lazy(() => import('./recurring'));
 const Quotes = lazy(() => import('./quotes'));
 const Balances = lazy(() => import('./balances'));
 
@@ -58,10 +59,12 @@ export function Pending() {
 export function InvoiceRoutes({ company, path }: { company: string; path: string }) {
   const rights = useRights();
   const root = useRef<HTMLDivElement>(null);
-  const [area, id] = path.split('/').filter(Boolean);
-  const page = area === 'ddt' ? 'deliveries' : area === 'preventivi' ? 'quotes' : area === 'scadenziario' ? 'balances' : area === 'ricevute' ? 'received' : area === 'catalogo' ? 'products' : area === 'profilo' ? 'profile' : area === 'clienti' ? 'customers' : id ? 'invoice' : 'list';
+  const [area, item, sub] = path.split('/').filter(Boolean);
+  const schedules = area === 'fatture' && item === 'ricorrenti';
+  const id = schedules ? sub : item;
+  const page = schedules ? 'recurring' : area === 'ddt' ? 'deliveries' : area === 'preventivi' ? 'quotes' : area === 'scadenziario' ? 'balances' : area === 'ricevute' ? 'received' : area === 'catalogo' ? 'products' : area === 'profilo' ? 'profile' : area === 'clienti' ? 'customers' : id ? 'invoice' : 'list';
   const shown = useRef<string>(undefined);
-  const current = page === 'deliveries' ? 'delivery:' + (id ?? 'list') : page === 'quotes' ? 'quotes:' + (id ?? 'list') : page === 'invoice' ? `invoice:${id}` : page;
+  const current = schedules ? 'recurring:' + (id ?? 'list') : page === 'deliveries' ? 'delivery:' + (id ?? 'list') : page === 'quotes' ? 'quotes:' + (id ?? 'list') : page === 'invoice' ? `invoice:${id}` : page;
   useEffect(() => {
     const previous = shown.current;
     shown.current = current;
@@ -70,7 +73,8 @@ export function InvoiceRoutes({ company, path }: { company: string; path: string
     root.current?.querySelector<HTMLElement>('h1')?.focus();
   }, [current]);
   return <div ref={root} className="invoice-workspace" data-page={page}>
-    {page === 'deliveries' ? <Suspense fallback={<Pending />}><Deliveries key={company + '/' + current} company={company} id={id} /></Suspense>
+    {page === 'recurring' ? <Suspense fallback={<Pending />}><Recurring key={company + '/' + current} company={company} id={id} /></Suspense>
+      : page === 'deliveries' ? <Suspense fallback={<Pending />}><Deliveries key={company + '/' + current} company={company} id={id} /></Suspense>
       : page === 'quotes' ? <Suspense fallback={<Pending />}><Quotes key={company + '/' + current} company={company} id={id} /></Suspense>
       : page === 'balances' ? <Suspense fallback={<Pending />}><Balances company={company} /></Suspense>
       : page === 'received' ? <ReceivedFiles company={company} />
@@ -166,7 +170,7 @@ const Exceptions = lazy(() => import('./exceptions'));
 function InvoiceList({ company, writable }: { company: string; writable: boolean }) {
   const { api, live, keys, check } = useBilling(company);
   const target = live ? '/reale/fatture/$id' : '/fatture/$id';
-  const { compare, history, communications } = useRights();
+  const { compare, history, communications, recurring } = useRights();
   const fromStudio = useLocation({ select: item => item.state.workspaceCompany === company && item.state.reviewQueue === 'transmission_exception_summary' });
   const [tool, setTool] = useState<'exceptions' | 'compare' | 'history' | 'mailbox' | undefined>(fromStudio ? 'exceptions' : undefined);
   const toggle = (name: typeof tool) => setTool(tool === name ? undefined : name);
@@ -219,6 +223,9 @@ function InvoiceList({ company, writable }: { company: string; writable: boolean
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" aria-expanded={tool === 'exceptions'} onClick={() => toggle('exceptions')}>{t('exceptions.title')}</Button>
         {!live && communications && <Button variant="outline" aria-expanded={tool === 'mailbox'} onClick={() => toggle('mailbox')}>{t('activity.mailbox')}</Button>}
+        {recurring && <Button variant="outline" asChild><Link to={live ? '/reale/fatture/ricorrenti' : '/fatture/ricorrenti'} state={{ workspaceCompany: company }}>
+          {t('recurring.title')}
+        </Link></Button>}
         {history && <Button variant="outline" aria-expanded={tool === 'history'} onClick={() => toggle('history')}>{t('archive.title')}</Button>}
         {compare && <Button variant="outline" aria-expanded={tool === 'compare'} onClick={() => toggle('compare')}>{t('files.compare')}</Button>}
         {live && <Button variant="outline" disabled={invalid || list.isFetching} onClick={() => void list.refetch()}>
