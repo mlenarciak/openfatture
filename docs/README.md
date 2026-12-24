@@ -10,6 +10,7 @@ The user and developer guides live in [apps/docs](../apps/docs/README.md). Run `
 - [Self-hosting and your own SdI code](../apps/docs/src/content/docs/en/guides/self-hosting-and-sdi.md) and [technical appendix for authorized TEST operators](sdi-interoperability.md)
 - [Local setup and commands](../README.md)
 - **Cloud administrator:** [AWS deployment runbook](../infra/README.md) and [review of the DLT configuration](aws-review.md).
+- [P0 and P1 release review, company cutover decisions and recovery](p0-p1-release.md)
 - **Current service:** [Live deployment and domain status](deployment.md).
 - **Product plan and decisions:** [Roadmap](roadmap.md) ([sintesi in italiano](roadmap.it.md)), [architecture decision records](adr/README.md) and the [review response](roadmap-review-response.md). The [deployment record](deployment.md#deploy-boundary) states the deploy boundary.
 - **Administrator granting application access:** [API and company provisioning](../apps/api/README.md).
