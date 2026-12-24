@@ -117,6 +117,14 @@ Scegli **Anteprima TD24**. Verifica data, corrispondenza tra righe dei DDT e rig
 
 Servono `delivery_notes:write`, `invoices:write` e `customers:read`. Con i permessi di lettura sui DDT e sulle fatture, **Fatture collegate** mostra le bozze o fatture che impegnano le quantità e le prenotazioni liberate. Per lo stato fiscale apri la fattura. Se la conferma si interrompe, consulta l’elenco o riprova con la stessa selezione e lo stesso riferimento. Attendi di conoscere il primo esito prima di avviare un’altra richiesta con un nuovo riferimento.
 
+## Controlla la fattura collegata
+
+Apri la bozza da uno dei DDT. In fattura trovi numeri e date dei DDT con le rispettive righe di fattura. **Verifica DDT collegati** legge e controlla l’impegno originale prima di mostrare i collegamenti al magazzino. Servono sia `invoices:read` sia `delivery_notes:read`. Chi può leggere solo le fatture vede i riferimenti sul documento senza richieste al magazzino.
+
+Con i permessi di modifica delle bozze e lettura dei clienti puoi controllare il cliente, cambiare le condizioni di pagamento, scegliere il sezionale prima della numerazione e aggiungere note. Per correggere il recapito modifica prima la scheda cliente, poi riapri la bozza e ricontrolla l’anteprima. La data di consegna e i beni restano fissi. Chi si occupa dell’emissione senza permessi di modifica può controllare la bozza salvata. In produzione, numerazione e invio richiedono permessi e conferme distinte con numero, data, totale e impronta del documento. Questo percorso in produzione è disponibile per le vendite di beni in RF01 create dal registro DDT. Le altre TD24 restano escluse.
+
+In modalità test, quando elimini una bozza senza numero o annulli una fattura idonea, la finestra di conferma indica che le quantità saranno liberate. Dopo l’operazione controlla lo storico e i residui dei DDT. Queste azioni non sono disponibili nel browser in produzione.
+
 ## Riunisci due consegne in una TD24
 
 1. Registra la partenza del primo esempio. Prepara un secondo DDT con riferimento ordine diverso, stesso cliente, beni, quantità e mese e il prossimo numero DDT. Registra la seconda partenza. Leggi ID, versione e `state_sha256` aggiornati per entrambi. Scegli un nuovo riferimento per il riepilogo.

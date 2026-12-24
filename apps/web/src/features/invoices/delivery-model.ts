@@ -1,6 +1,8 @@
 import { decimalToUnits } from '@openfatture/domain/money';
 import type { components } from '@/api/v1-schema';
 import { LocalizedError } from '@/i18n';
+import { validHash, validNumber } from './delivery-links';
+export { validHash, validNumber } from './delivery-links';
 import { checksum } from '@/lib/checksum';
 
 export type Note = components['schemas']['DeliveryNote'];
@@ -11,8 +13,7 @@ export type Filters = { month?: string; reference?: string; number?: string; sta
 export const states = ['draft', 'issued', 'dispatched', 'cancelled'] as const;
 export const validNote = (id: string) => /^ddt_[0-9A-HJKMNP-TV-Z]{26}$/.test(id);
 export const validReference = (value: string) => /^[A-Za-z0-9][A-Za-z0-9._/-]{0,47}$/.test(value);
-export const validNumber = (value: string) => /^OF-DDT-\d{4}-\d{6}$/.test(value);
-export const validHash = (value: string) => /^[a-f0-9]{64}$/.test(value);
+
 export const address = (p: Place) => [p.street, p.street_number, p.postal_code, p.city, p.province, p.country].filter(Boolean).join(' ');
 export const invalid = () => new LocalizedError('ddt.invalid');
 export const units = (quantity: string) => decimalToUnits(quantity, 'quantity');

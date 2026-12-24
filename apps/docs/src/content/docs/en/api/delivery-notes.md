@@ -117,6 +117,14 @@ Choose **Preview TD24**. Review the date, mapping from DDT lines to invoice line
 
 A clerk needs `delivery_notes:write`, `invoices:write` and `customers:read`. With read access to both delivery notes and invoices, **Linked invoices** shows which drafts or invoices have claimed quantities. It also shows released reservations. Follow the invoice for its actual fiscal status. After an interrupted confirmation, inspect this list or retry the same selection and reference. Do not start a second request with a different reference until you know the first result.
 
+## Review the resulting invoice
+
+Open the draft from either DDT. The invoice shows the DDT numbers, dates and assigned line numbers. **Check linked dispatches** reads and checks the original reservation before opening the warehouse links. It requires both `invoices:read` and `delivery_notes:read`. An invoice-only reviewer sees the references on the document without making warehouse requests.
+
+Draft editors with customer read access can review the linked buyer, change payment terms, select the register before numbering and add notes. For a routing correction, edit the saved customer first, then reopen the draft and check the new preview. The editor keeps the delivery date and goods fixed. A separate issuer with no edit rights can review the stored draft. Production numbering and sending each require their own permission and confirmation, including the register number, date, total and document fingerprint. This browser flow covers ordinary RF01 goods drafts created from this register. A generic TD24 cannot use this production shortcut.
+
+In test mode, deleting an unnumbered draft or voiding an eligible invoice shows the release of the reserved goods. For either action check the DDT history and available quantities afterward. The browser does not offer these actions in production.
+
 ## Combine two deliveries in one TD24
 
 1. Dispatch the first example. Prepare a second with a different order reference, the same customer, goods, quantity and month, and the next DDT number. Report the second dispatch. Read the current ID, version and `state_sha256` of each note. Use a new consolidation reference.

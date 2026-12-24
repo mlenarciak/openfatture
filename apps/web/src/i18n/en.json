@@ -3618,6 +3618,19 @@
     "invalid": "The delivery details or invoice no longer match. Refresh the DDT and check the quantities again.",
     "recover": "If confirmation was interrupted, check linked invoices or retry the same reference and selection. Refresh changed documents before starting again."
   },
+  "assignments": {
+    "reference": "Delivery notes",
+    "lines": "Invoice lines {list}",
+    "title": "Deferred invoice from delivery notes",
+    "bound": "These quantities are reserved. Check the delivery dates and line references in the invoice.",
+    "edit": "Buyer, goods, quantities, prices and VAT come from the dispatches. Review them in the preview. For a routing correction, update the saved customer and check the new preview.",
+    "date": "Date of the last selected delivery.",
+    "release": "This also releases the reserved quantities on the delivery notes. Their numbers and history stay in the register.",
+    "verify": "Check linked dispatches",
+    "close": "Hide dispatches",
+    "loading": "Checking reservation…",
+    "checked": "Reservation {reference} matches this invoice."
+  },
   "developers": {
     "title": "Developers",
     "keys": "API keys",

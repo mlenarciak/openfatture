@@ -9,6 +9,7 @@ import { Link, useBlocker, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, LoaderCircle, Plus, Save, Stamp, Trash2 } from 'lucide-react';
 import type { Operator } from './commercial-workspace';
+import { DeliveryOrigin } from './delivery-origin';
 import { QuoteOrigin } from './quote-origin';
 import { markUnsaved } from '@/api';
 import { useBilling } from './billing';
@@ -100,6 +101,7 @@ export function Editor({ company, invoice, source, onCreated, quote }: { company
   const [foreignVatRequired, setForeignVatRequired] = useState(false);
   const regime = choices.operation || fiscal?.tax_regime || invoice?.tax_regime || (ordinaryPreview ? 'RF01' : undefined);
   const note = invoice?.type === 'credit_note' || invoice?.type === 'debit_note';
+  const delivery = !!invoice?.origin_deliveries;
   const corporate = fiscal ? isCompany(fiscal) : regime === 'RF01' || !!choices.operation;
   const enabled = fiscal ? fiscal.ordinario?.additional_tax_regimes ?? [] : undefined;
   const forfettario = regime === 'RF19';
@@ -170,6 +172,7 @@ export function Editor({ company, invoice, source, onCreated, quote }: { company
   const showVat = regime ? !forfettario : !rights.profile && abroad && foreignVatRequired;
   // Anything an API-written draft holds beyond a plain invoice: the preview and finalize use it as stored.
   const apiSettings = Object.entries(draft.extra).some(([key, value]) => {
+    if (delivery && (key === 'document_type' || (key === 'references' && Object.keys(value ?? {}).every(name => name === 'delivery_notes')))) return false;
     if (['type', 'client_reference_id', 'related_document', 'operation_regime'].includes(key)) return false;
     if (corporate && (key === 'series' || (key === 'document_type' && value !== 'TD24'))) return false;
     return !(typeof value === 'object' && value !== null && Object.keys(value).length === 0);
@@ -276,6 +279,7 @@ export function Editor({ company, invoice, source, onCreated, quote }: { company
       <span className="status-badges"><Badge variant="outline">{t(quote ? 'quote.commercial' : 'invoices.status.draft')}</Badge>{!live && <TestBadge />}</span>
       {invoice && !dirty.current && !busy && !elsewhere && !invoice.derivation_stale && <PdfDownload company={company} invoice={invoice} />}
     </div>
+    {invoice?.origin_deliveries && <DeliveryOrigin company={company} invoice={invoice} />}
     {invoice?.origin_quote && <QuoteOrigin company={company} invoice={invoice} />}
     {quote && <p className="field-hint">{t('quote.intro')}</p>}
     {chips.length > 0 && <div className="regime">
@@ -295,7 +299,11 @@ export function Editor({ company, invoice, source, onCreated, quote }: { company
       <section ref={form} className="editor-form" aria-labelledby="editor-form-title" inert={busy !== undefined}>
         <h2 id="editor-form-title" ref={editTitle} tabIndex={-1}>{t(quote ? 'quote.details' : 'invoices.editor.formTitle')}</h2>
         {submitted && Object.keys(errors).length > 0 && <p className="form-summary" role="alert">{t('onboarding.f.errors.summary')}</p>}
-        {note ? <div className="setup-tip">
+        {delivery ? <div className="setup-tip delivery-locked">
+          <strong>{draft.customerName}</strong>
+          <p>{t('assignments.edit')}</p>
+          {shown('customer') && <p className="field-error" role="alert">{shown('customer')}</p>}
+        </div> : note ? <div className="setup-tip">
           <strong>{draft.customerName}</strong>
           {invoice.related_document && invoice.origin_invoice && <p><Link to={live ? '/reale/fatture/$id' : '/fatture/$id'} params={{ id: invoice.origin_invoice }} state={{ workspaceCompany: company }}>
             {t('srl.doc.original')} · {invoice.related_document.number} · {i18n.date(invoice.related_document.date, 'long')}
@@ -311,7 +319,7 @@ export function Editor({ company, invoice, source, onCreated, quote }: { company
         {hasRegister && <Suspense fallback={<Pending />}>
           <DocumentFields register={register} draft={draft} enabled={enabled} shown={shown} held={!!invoice?.number} note={note} choose={choose} />
         </Suspense>}
-        <section className="editor-lines" aria-labelledby="lines-title">
+        {!delivery && <section className="editor-lines" aria-labelledby="lines-title">
           <h3 id="lines-title">{t('invoices.editor.lines')}</h3>
           {draft.lines.map((line, index) => <fieldset key={line.key} className="editor-line">
             <legend>{lineLabel(index)}</legend>
@@ -340,10 +348,10 @@ export function Editor({ company, invoice, source, onCreated, quote }: { company
             {rights.products && (forfettario || ordinary || !rights.profile) && <Catalogue company={company} ordinary={ordinary} insert={line => insertLine(line, true)} onChange={() => setCatalogueVersion(value => value + 1)} />}
           </div>
           {forfettario && <p className="field-hint">{t('invoices.editor.noVatHint')}</p>}
-        </section>
-        {corporate && !invoice?.origin_import && <Suspense fallback={<Pending />}><DutyFields draft={draft} enabled={enabled} shown={shown} choose={choose} /></Suspense>}
+        </section>}
+        {corporate && !delivery && !invoice?.origin_import && <Suspense fallback={<Pending />}><DutyFields draft={draft} enabled={enabled} shown={shown} choose={choose} /></Suspense>}
         <section className="field-grid" aria-label={t('invoices.editor.details')}>
-          {!quote && <TextField type="date" name="date" label={t('invoices.editor.date')} hint={t(rejected ? 'invoices.editor.dateHeld' : held ? 'invoices.editor.dateHeldFailed' : 'invoices.editor.dateHint')} value={draft.date} readOnly={held}
+          {!quote && <TextField type="date" name="date" label={t('invoices.editor.date')} hint={t(delivery ? 'assignments.date' : rejected ? 'invoices.editor.dateHeld' : held ? 'invoices.editor.dateHeldFailed' : 'invoices.editor.dateHint')} value={draft.date} readOnly={held || delivery}
             onChange={event => change(current => ({ ...current, date: event.target.value }), 'date')} error={shown('date')} />}
           {!invoice?.origin_import && <><div className="text-field"><label htmlFor="payment-method">{t('invoices.editor.payment.method')}</label>
             <NativeSelect id="payment-method" aria-describedby="payment-method-hint" value={draft.method} onChange={event => change(current => ({ ...current, method: event.target.value }))}>

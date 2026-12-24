@@ -3618,6 +3618,19 @@
     "invalid": "I dati di consegna o della fattura non coincidono più. Aggiorna il DDT e ricontrolla le quantità.",
     "recover": "Se la conferma si è interrotta, verifica le fatture collegate o riprova con lo stesso riferimento e la stessa selezione. Aggiorna i documenti modificati prima di ricominciare."
   },
+  "assignments": {
+    "reference": "DDT",
+    "lines": "Righe fattura {list}",
+    "title": "Fattura differita da DDT",
+    "bound": "Le quantità sono impegnate. Controlla in fattura le date delle consegne e i riferimenti alle righe.",
+    "edit": "Cliente, beni, quantità, prezzi e IVA provengono dai DDT. Verificali in anteprima. Per correggere il recapito aggiorna la scheda cliente e ricontrolla l’anteprima.",
+    "date": "Data dell’ultima consegna selezionata.",
+    "release": "L’operazione libera anche le quantità impegnate sui DDT. Numeri e storico restano nel registro.",
+    "verify": "Verifica DDT collegati",
+    "close": "Nascondi DDT",
+    "loading": "Verifica dell’impegno in corso…",
+    "checked": "L’impegno {reference} corrisponde alla fattura."
+  },
   "developers": {
     "title": "Sviluppatori",
     "keys": "Chiavi API",

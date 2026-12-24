@@ -7,6 +7,7 @@ import { errorMessage, useI18n } from '@/i18n';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { ifMatch, keys, type Invoice } from './model';
+import { useRights } from '../access/rights';
 import { euro } from './money';
 
 /** A draft can be deleted only before it has a number. The server decides whether a held number is the last one. */
@@ -18,7 +19,8 @@ export function DiscardInvoice({ company, invoice, disabled }: { company: string
   const [snapshot, setSnapshot] = useState<Invoice>();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
-  if (invoice.livemode || invoice.sdi || invoice.exported_at || !['draft', 'finalized'].includes(invoice.status)) return null;
+  const { writeDelivery } = useRights();
+  if ((invoice.origin_deliveries && !writeDelivery) || invoice.livemode || invoice.sdi || invoice.exported_at || !['draft', 'finalized'].includes(invoice.status)) return null;
   const release = !!invoice.number;
   const action = t(release ? 'invoices.tools.void' : 'invoices.tools.delete');
   async function confirm() {
@@ -36,6 +38,7 @@ export function DiscardInvoice({ company, invoice, disabled }: { company: string
         await navigate({ to: '/fatture', replace: true });
         cache.removeQueries({ queryKey: key });
       }
+      if (snapshot.origin_deliveries) void cache.invalidateQueries({ queryKey: keys.deliveries(company) });
       void cache.invalidateQueries({ queryKey: keys.lists(company) });
     } catch (error) {
       setFailure(error instanceof V1ProblemError && error.code === 'void_not_highest' ? t('invoices.tools.notLast') : errorMessage(error, i18n));
@@ -51,6 +54,7 @@ export function DiscardInvoice({ company, invoice, disabled }: { company: string
           <DialogTitle>{action}</DialogTitle>
           <DialogDescription>{t(release ? 'invoices.tools.voidDescription' : 'invoices.tools.deleteDescription', { number: invoice.number ?? '' })}</DialogDescription>
         </DialogHeader>
+        {invoice.origin_deliveries && <p>{t('assignments.release')}</p>}
         <p className="test-strip">{'name' in customer ? customer.name : customer.first_name + ' ' + customer.last_name} · {euro(invoice.totals.document_total, locale)}</p>
         {failure && <p className="form-failure" role="alert">{failure}</p>}
         <DialogFooter>

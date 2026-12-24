@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { errorMessage, LocalizedError, useI18n } from '@/i18n';
 import { assertCurrent, useBilling } from './billing';
 import { canConfirm, sameDecision, sameDocument, type DirectAction } from './direct-action';
+import { deliveryRefs } from './delivery-links';
 import { actionHeaders, type Invoice, type Preview } from './model';
 import { euro } from './money';
 import { DEFAULT_SERIES_CODE, useInvoiceSeries } from './series-query';
@@ -131,6 +132,8 @@ export function DirectConfirm({ company, invoice, action, expected, next, onClos
         {corporate && <div><dt>{t('invoices.document.type')}</dt><dd>{t(docLabel(invoice.document_type))} · {invoice.tax_regime}</dd></div>}
         {corporate && invoice.related_document && <div><dt>{t('srl.doc.original')}</dt>
           <dd>{invoice.related_document.number} · {date(invoice.related_document.date, 'long')} · {invoice.related_document.sdi_id}</dd></div>}
+        {invoice.origin_deliveries && <div><dt>{t('assignments.reference')}</dt>
+          <dd>{deliveryRefs(invoice.references?.delivery_notes).map(ref => ref.number).join(', ')}</dd></div>}
         <div><dt>{t('direct.numberDate')}</dt><dd>{number ?? t('direct.next')} · {date(invoice.date, 'long')}</dd></div>
         {corporate && <div><dt>{t('srl.series.current')}</dt><dd>{invoice.series ?? DEFAULT_SERIES_CODE}</dd></div>}
         <div><dt>{t('direct.total')}</dt><dd className="money">{euro(amount, locale)}</dd></div>

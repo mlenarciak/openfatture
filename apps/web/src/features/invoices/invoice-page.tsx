@@ -28,6 +28,7 @@ import { DiscardInvoice } from './discard';
 import { canCopy, downloadable, ifMatch, IN_FLIGHT, SENT, statusKey, statusLabel, type Invoice, type Status, type Transmission } from './model';
 import { docLabel } from './vat-model';
 import { DocumentView } from './preview';
+import { DeliveryOrigin } from './delivery-origin';
 import { QuoteOrigin } from './quote-origin';
 import { Failure, PageTitle } from './routes';
 import { FinalizeDialog, ReceiptPanel, SendPanel, type Outcome } from './send';
@@ -271,6 +272,7 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
         <Link to="/reale/fatture" state={{ workspaceCompany: company }}>{t('direct.toList')}</Link>
       </Button>}
     </div>
+    {invoice.origin_deliveries && <DeliveryOrigin company={company} invoice={invoice} />}
     {invoice.origin_quote && <QuoteOrigin company={company} invoice={invoice} />}
     <div className="invoice-columns">
       <div className="invoice-history">
@@ -287,7 +289,7 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
           <Suspense fallback={null}><DocumentBalance key={invoice.id} company={company} id={invoice.id} inline /></Suspense>}
         {!alarm && invoice.sdi && invoice.fiscal_issuance === 'issued' && (invoice.status === 'delivered' || invoice.status === 'not_delivered') &&
           <PreservationPanel key={'preservation-' + invoice.id} company={company} source={invoice.id} />}
-        {issue && live && !alarm && invoice.status === 'draft' && !draft && (!invoice.origin_import || manages) &&
+        {issue && live && !alarm && invoice.status === 'draft' && (!draft || (invoice.origin_deliveries && !customers)) && (!invoice.origin_import || manages) &&
           <DirectStored company={company} invoice={invoice} />}
         {issue && !live && !alarm && (!invoice.origin_import || manages) && invoice.status === 'draft' && (stale ? <section className="next-step">
           <p role="alert">{t('srl.recheck.stale')}</p>

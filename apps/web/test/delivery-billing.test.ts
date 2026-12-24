@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
 import { checksum } from '../src/lib/checksum';
 import { typed } from '../src/features/invoices/money';
+import type { Invoice } from '../src/features/invoices/model';
 import type { Note } from '../src/features/invoices/delivery-model';
 import {
-  compatible, inspectHistory, inspectPreview, inspectReservation, pick, quantityError, remaining, selection,
+  compatible, inspectHistory, inspectLink, inspectPreview, inspectReservation, pick, quantityError, remaining, selection,
   type History, type Preview, type Reservation,
 } from '../src/features/invoices/delivery-billing-model';
 
@@ -95,4 +96,21 @@ it('does not present a stale or unrelated booking as a current invoice', async (
   await expect(inspectHistory(list, scope, { ...row, terms_sha256: 'd'.repeat(64) })).rejects.toThrow();
   await expect(inspectReservation({ ...saved, status: 'released' }, scope, row)).rejects.toThrow();
   await expect(inspectReservation({ ...saved, invoice: '../other' }, scope, row)).rejects.toThrow();
+});
+
+it('links only the matching reservation in the current company, mode and invoice state', async () => {
+  const { saved, value } = await preview();
+  const document = { ...value.document, id: saved.invoice, livemode: false, status: 'draft',
+    customer_tax_ids: { vat: { country: 'IT', id: '01234567897' } },
+    origin_deliveries: { id: saved.id, review_sha256: saved.review_sha256, draft_review_hash: saved.draft_review_hash },
+  } as unknown as Invoice;
+  expect(await inspectLink(saved, scope, document)).toEqual(saved);
+  const released = { ...saved, status: 'released', release: { reason: 'invoice_voided', actor, at: saved.created } } as Reservation;
+  await expect(inspectLink(released, scope, document)).rejects.toThrow();
+  expect(await inspectLink(released, scope, { ...document, status: 'voided' })).toEqual(released);
+  await expect(inspectLink(saved, { ...scope, company: 'other' }, document)).rejects.toThrow();
+  for (const patch of [{ id: 'inv_2' }, { livemode: true }, { customer: 'cus_3' }, { origin_deliveries: undefined },
+    { references: {} }, { lines: [{ ...document.lines[0]!, quantity: '5.00' }] }]) {
+    await expect(inspectLink(saved, scope, { ...document, ...patch })).rejects.toThrow();
+  }
 });

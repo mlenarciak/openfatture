@@ -498,6 +498,10 @@
 .defaults li,.checklist li { display: grid; grid-template-columns: 18px 1fr; gap: 10px; font-size: 13px; line-height: 1.7; }
 .defaults li p,.checklist li p { color: var(--muted-foreground); }
 .next-step { display: grid; gap: 12px; padding: 18px 20px; border: 1px solid var(--border); font-size: 13px; line-height: 1.8; }
+.delivery-origin { overflow-wrap: anywhere; }
+.delivery-origin button { justify-self: start; }
+.delivery-origin ul { display: grid; gap: 6px; margin-top: 6px; }
+.delivery-reference { overflow-wrap: anywhere; }
 .next-step>h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .sandbox-list { padding-left: 18px; display: grid; gap: 6px; font-size: 13px; }
 .consent-documents { padding-left: 18px; display: grid; gap: 6px; font-size: 13px; line-height: 1.7; }
