@@ -7,8 +7,7 @@
  * `renders/` after 400: the download checks the object first (`exists`).
  *
  * The presigned URL is signed here (AWS Signature Version 4, query-string authentication) with the role's
- * credentials, so the API needs no presigner package: the SdI gateway image hashes the root lockfile, and a new
- * dependency would move that owner-gated asset for no reason.
+ * credentials. The API does not require a separate presigner package.
  */
 import { createHash, createHmac } from 'node:crypto';
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';

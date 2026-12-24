@@ -18,8 +18,7 @@ import type { SdiGatewayConfig } from './sdi-gateway-config.js';
  * in step with the Dockerfile's COPY lines: infra/test/sdi-gateway.test.ts compares the staged context with them.
  */
 export const SDI_IMAGE_CONTEXT = [
-  'package.json', 'package-lock.json',
-  'apps/api/package.json', 'apps/web/package.json', 'packages/domain/package.json', 'infra/package.json',
+  'apps/sdi-gateway/package-lock.json',
   'apps/sdi-gateway/package.json', 'apps/sdi-gateway/src', 'apps/sdi-gateway/Dockerfile',
 ] as const;
 
