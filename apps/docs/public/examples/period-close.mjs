@@ -4,7 +4,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
 const check = (condition, name) => { if (!condition) throw Error('Check failed — ' + name); };
-function canonical(x) {
+export function canonical(x) {
   if (Array.isArray(x)) return '[' + x.map(canonical).join(',') + ']';
   if (!x || typeof x !== 'object') return JSON.stringify(x);
   return '{' + Object.keys(x).sort().map(k => JSON.stringify(k) + ':' + canonical(x[k])).join(',') + '}';

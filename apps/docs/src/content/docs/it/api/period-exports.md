@@ -66,6 +66,36 @@ Per ciascun lato, **saldo iniziale netto + nuovi importi dovuti − note applica
 
 Confronta gli originali emessi e ricevuti con il [registro delle prove di conservazione](/docs/it/api/preservation/) prima di cambiare servizio.
 
+## Consegnare una copia al cliente
+
+Il prospetto copre i registri operativi fino alla data indicata, incluse le attività precedenti. Preparane uno aggiornato dopo le ricevute tardive. Conserva separatamente l’ID e l’impronta SHA-256 del prospetto approvato. L’attività può recuperare i propri documenti anche dopo aver [disconnesso un’app](/docs/it/api/apps/).
+
+Scarica nella stessa cartella le versioni corrispondenti di [handover.mjs](/docs/examples/handover.mjs) e [period-close.mjs](/docs/examples/period-close.mjs). Usa Node.js 22 o successivo su un filesystem privato con permessi Unix. Inizia con un’attività di prova e dati fittizi. Crea una chiave operativa di breve durata intestata direttamente all’attività con i soli permessi `exports:read`, `invoices:read`, `received_invoices:read` e `collections:read`. Passa `OF_API_KEY` da un gestore di segreti. Lo script rifiuta chiavi con permessi aggiuntivi, chiavi di app e credenziali per agenti. Sostituisci l’attività di esempio e imposta le variabili del prospetto.
+
+```sh
+umask 077
+export OF_COMPANY=cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+export OF_MODE=test
+export OF_ORIGIN=https://api.openfatture.com
+node handover.mjs collect ./copy-01 "$REPORT_ID" "$REPORT_SHA256"
+```
+
+Usa `OF_MODE=live` solo con la chiave e il prospetto di produzione dell’attività interessata. In locale puoi usare un’origine HTTP su `127.0.0.1` per le prove. Il programma usa richieste GET e verifica prima il prospetto e i totali contabili. Recupera le coppie disponibili di fattura trasmessa e ricevuta RC, MC o NS del canale diretto, gli originali ricevuti e i metadati. Non richiede mai l’XML di lavoro delle vendite. Per i collegamenti temporanei all’archivio usa richieste separate senza credenziali API. In prova le vendite non hanno ricevute di produzione.
+
+Conserva separatamente il valore `manifest_sha256` restituito. Revoca la chiave temporanea. Sul sistema del destinatario ripristina la cartella con permessi privati ed esegui il controllo senza rete né credenziali.
+
+```sh
+node handover.mjs verify ./copy-01 "$REPORT_SHA256" "$MANIFEST_SHA256"
+```
+
+`report.json` contiene il prospetto completo. `manifest.json` collega la fattura e il tentativo oppure la fattura ricevuta e la relativa parte al file `files/<sha256>.bin`. I file identici occupano una sola copia. Il programma ricostruisce l’elenco atteso dal prospetto, verifica tutte le impronte, rifiuta file mancanti o estranei e richiede cartelle e file privati. Proteggi tutto il pacchetto, prospetto incluso. Concorda separatamente il trasferimento sicuro con il cliente.
+
+- **Uscita 0** indica che i file operativi coincidono e non risultano anomalie né voci storiche separate.
+- **Uscita 2** conserva un pacchetto verificato con elementi da controllare. Esamina `gaps`, le motivazioni, le anomalie del prospetto e lo [storico importato](/docs/it/api/history/). Una coppia incompleta, un esito in attesa, nessun file verificato o una scadenza mancante richiedono attenzione.
+- **Uscita 1** indica dati errati, problemi di accesso, interruzione o un controllo di integrità fallito. Non usare file parziali. Risolvi la causa e ripeti in una cartella nuova.
+
+Conserva separatamente le [prove di conservazione](/docs/it/api/preservation/), i pacchetti del gestore e il [confronto bancario](/docs/it/api/statement-exports/). La verifica riguarda il prospetto salvato e le prove collegate. Non certifica la conservazione a norma né la completezza dei dati esterni.
+
 ## Verifica un cambio di categoria
 
 La voce **Categoria all’esportazione** nell’elenco dei documenti riporta la decisione alla data di preparazione del prospetto. Dopo una correzione, prepara un nuovo prospetto dello stesso mese per confrontare le due versioni. Per consultare la cronologia attuale apri [Fatture ricevute](/docs/it/api/purchases/).

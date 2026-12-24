@@ -1,3 +1,9 @@
+import { execFile } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MemoryKV, type KeyValueStore } from '@openfatture/storage';
@@ -213,3 +219,60 @@ it('refuses ambiguous key identities instead of attributing the key to one actor
   expect(result.statusCode).toBe(409);
   expect(result.json().code).toBe('access_changed');
 });
+
+it('pins before and after reports offline and distinguishes one revoked app from independent authority', async () => {
+  const t = await setup();
+  const test = { 'openfatture-mode': 'test' };
+  const scopes = ['webhooks:write', 'invoices:read'];
+  const app = await t.create('/v1/app_installations', { name: 'Private app', publisher: 'Private partner', reference: 'first',
+    scopes, expires_at: null }, 'anna', test);
+  const delegated = await t.issue({ ...customer, scopes, installation: app.id });
+  await t.create('/v1/webhook_endpoints', hook, delegated.secret);
+  const separate = await t.issue(customer);
+  await t.join(t.c, 'admin', 'admin');
+  const before = await t.report();
+  const limitedBefore = await t.report('admin');
+  t.advance(30);
+  const active = await t.report();
+  const revoke = await t.call({ url: '/v1/app_installations/' + app.id, method: 'DELETE', headers: t.as('anna', { ...test, 'openfatture-company': t.c.id }) });
+  expect(revoke.statusCode).toBe(204);
+  const after = await t.report();
+  const limitedAfter = await t.report('admin');
+  const path = fileURLToPath(new URL('../../docs/public/examples/handover.mjs', import.meta.url));
+  const dir = await mkdtemp(join(tmpdir(), 'openfatture-disconnect-'));
+  async function check(first: typeof before, second: typeof after, code: number, pin = second.sha256) {
+    const a = join(dir, 'before.json');
+    const b = join(dir, 'after.json');
+    await writeFile(a, JSON.stringify(first), { mode: 0o600 });
+    await writeFile(b, JSON.stringify(second), { mode: 0o600 });
+    const args = [path, 'check-access', app.id, a, first.sha256, b, pin];
+    const res = await promisify(execFile)(process.execPath, args, { env: {} })
+      .then(data => ({ ...data, code: 0 }), (err: { code: number; stdout: string; stderr: string }) => err);
+    expect(res.code, res.stdout + res.stderr).toBe(code);
+    for (const value of ['anna', 'admin', app.id, t.c.id, delegated.key.id, delegated.secret, separate.key.id]) {
+      expect(res.stdout + res.stderr).not.toContain(value);
+    }
+    if (code === 1) { expect(res.stdout).toBe(''); return; }
+    return JSON.parse(res.stdout);
+  }
+  function altered(changes: Partial<typeof before>) {
+    const { sha256: _digest, ...body } = { ...after, ...changes };
+    return { ...body, sha256: sha256(canonical(body)) };
+  }
+  try {
+    expect(await check(before, after, 0)).toMatchObject({
+      installation_sha256: sha256(app.id), status: 'matched', mode: 'test', installation_revoked: true,
+      linked_keys: 1, linked_webhooks: 1, keys_to_check: 0, webhooks_to_check: 0,
+      review_separately: { other_active_keys: 1, people: 2 },
+    });
+    expect(await check(before, active, 2)).toMatchObject({ installation_revoked: false, keys_to_check: 1, webhooks_to_check: 1 });
+    expect(await check(before, altered({ keys: [] }), 2)).toMatchObject({ keys_to_check: 1 });
+    expect(await check(before, altered({ webhooks: [] }), 2)).toMatchObject({ webhooks_to_check: 1 });
+    expect(await check(before, altered({ webhooks: before.webhooks }), 2)).toMatchObject({ webhooks_to_check: 1 });
+    expect(await check(limitedBefore, limitedAfter, 2)).toMatchObject({ account_keys_included: false });
+    await check(before, after, 1, 'f'.repeat(64));
+    await check(before, altered({ company: 'cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB' }), 1);
+    await check(after, before, 1);
+    await check(before, limitedAfter, 1);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+}, 15000);
