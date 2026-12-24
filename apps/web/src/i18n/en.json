@@ -3943,6 +3943,14 @@
     "hint": "If a reply went missing, retry the same test or refresh the history.",
     "done": "Test {number} recorded. No file was sent."
   },
+  "erp": {
+    "label": "Who assigns invoice numbers?",
+    "internal": "OpenFatture",
+    "external": "My ERP",
+    "writer": "ERP numbers only",
+    "hint": "Choose a new series for your ERP files. You cannot switch its writer later or use it for ordinary drafts in OpenFatture.",
+    "confirm": "Reserve {code} for my ERP in the sandbox, including future years."
+  },
   "developers": {
     "title": "Developers",
     "keys": "API keys",
@@ -4097,7 +4105,7 @@
     },
     "series": {
       "title": "Test numbering series",
-      "info": "Check the last issued number and date in the previous register. Finalization assigns the actual number.",
+      "info": "Check the last issued number and date in the previous register. OpenFatture assigns the number at finalization for its own series.",
       "add": "Add series",
       "year": "Year",
       "code": "Series code",

@@ -90,7 +90,13 @@ Choose the current year in Rome or next year. Keep the code as text. Set `"serie
 
 Read [GET /v1/numbering_series](/docs/en/api/operations/list-numbering-series/) with `invoices:read` or `invoices:write` and an optional `year`. Test and live counters are independent. Treat `next_number` as a preview. After a lost response or `409 numbering_series_exists`, compare the existing register before proceeding. Its code, format and opening terms cannot be overwritten.
 
-If the source already assigned the number, pass `expected_number`, `expected_date` and `expected_total` when finalizing and sending. For example, `{"expected_number":"213/01","expected_date":"2026-12-04","expected_total":"122.00"}` requires all three values to match. A mismatch returns `422` before assigning a new number or queueing a send. Reconcile concurrent writers before retrying.
+### Choose who assigns the number
+
+Each series has one `numbering_authority`, fixed across years. Existing series and every live series use `openfatture`. Use an ordinary series when OpenFatture issues the number. If your source proposes the next number, pass `expected_number`, `expected_date` and `expected_total` when finalizing and sending. For example, `{"expected_number":"213/01","expected_date":"2026-12-04","expected_total":"122.00"}` requires all three values to match. A mismatch returns `422` before assigning a new number or queueing a send. Reconcile concurrent writers before retrying.
+
+An ERP that issues numbers itself needs a separate series. In the sandbox an owner can open one under **Profile → Test numbering series**. Choose **My ERP** and confirm the code. The equivalent session request to `POST /v1/numbering_series` uses the current Rome year and an unused code, for example `{"code":"ERP","year":2026,"next_invoice_number":1,"numbering_authority":"erp","confirm_external_writer":true}`. An administrator or key cannot make this designation. Existing registers cannot switch writer.
+
+Read `next_number` as the number expected in the external file. An ordinary draft, finalization or OpenFatture handover cannot use that series. The [XML comparison](#compare-a-file-numbered-by-your-erp) reports the writer and binds it to the review digest. It leaves the number free. Keep the existing provider in charge of live ERP files until you have reconciled and approved a cutover.
 
 ## Simulate and observe
 

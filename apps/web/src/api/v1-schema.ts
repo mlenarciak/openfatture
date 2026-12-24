@@ -1780,7 +1780,7 @@ export type paths = {
         put?: never;
         /**
          * Open a numbering series
-         * @description Open an immutable annual register in this mode. Provide the reconciled next number, never a count of rows. Creating the same code again returns 409 and cannot reset a counter. Use the code in the series field of a draft. Owners, administrators or company:write keys.
+         * @description Open an immutable annual register in this mode. Provide the reconciled next number, never a count of rows. Creating the same code again returns 409 and cannot reset a counter. Use an OpenFatture code in the series field of a draft. Owners, administrators or company:write keys. In test mode only, an owner session can instead declare an erp series with confirm_external_writer. Its code is excluded from in-app numbering in every year.
          */
         post: operations["createNumberingSeries"];
         delete?: never;
@@ -4718,6 +4718,11 @@ export type components = {
         CreateNumberingSeriesRequest: {
             /** @description Unique, case-sensitive series code. Preserve leading zeros. FV belongs to the default series. */
             code: string;
+            /**
+             * @description Required only for erp. Confirm this register is reserved for numbers supplied by the ERP.
+             * @constant
+             */
+            confirm_external_writer?: true;
             /** @description Defaults to {seq}/{code}, for example 17/01. Use {seq:4}/{code} for 0017/01. */
             format?: string;
             /**
@@ -4734,6 +4739,11 @@ export type components = {
              * @example 2026-12-01
              */
             not_before?: string;
+            /**
+             * @description Defaults to openfatture. Only an owner session can open a dedicated ERP register in test mode.
+             * @enum {string}
+             */
+            numbering_authority?: "openfatture" | "erp";
             /** @description First calendar year, current year in Rome or next year. Each later year starts at 1. */
             year: number;
         };
@@ -13423,8 +13433,8 @@ export type components = {
             next_number: string | null;
             /** @constant */
             number_reserved: false;
-            /** @constant */
-            numbering_authority: "openfatture";
+            /** @enum {string} */
+            numbering_authority: "openfatture" | "erp";
             /** @constant */
             object: "invoice_submission_preview";
             profile_version: number;
@@ -13994,6 +14004,7 @@ export type components = {
         /**
          * @example {
          *       "object": "numbering_series",
+         *       "numbering_authority": "openfatture",
          *       "id": "ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
          *       "livemode": false,
          *       "code": "01",
@@ -14014,9 +14025,14 @@ export type components = {
             last_date: string | null;
             livemode: boolean;
             next_invoice_number: number | null;
-            /** @description A preview only. Finalization assigns the actual number transactionally. Null if unavailable. */
+            /** @description A preview only. Ordinary invoice finalization assigns OpenFatture numbers. An ERP series shows the next number expected from the external system. Null if unavailable. */
             next_number: string | null;
             not_before: string | null;
+            /**
+             * @description The single number writer, fixed for the life of this series. ERP registers are sandbox-only.
+             * @enum {string}
+             */
+            numbering_authority: "openfatture" | "erp";
             /** @constant */
             object: "numbering_series";
             opening_id?: string;
@@ -14030,6 +14046,7 @@ export type components = {
          *       "data": [
          *         {
          *           "object": "numbering_series",
+         *           "numbering_authority": "openfatture",
          *           "id": "ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
          *           "livemode": false,
          *           "code": "01",

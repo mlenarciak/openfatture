@@ -128,3 +128,44 @@ it.runIf(endpoint)('fences the register code and counter on DynamoDB Local', asy
   const local = await createLocalLedger(endpoint!);
   try { await race(new DynamoKV({ client: local.client, table: local.table })); } finally { await local.drop(); }
 }, 30_000);
+
+async function externalRegister(kv?: KeyValueStore) {
+  const h = await setup(kv, false);
+  await h.join(h.company, 'admin', 'admin');
+  const external = { ...seed, numbering_authority: 'erp', confirm_external_writer: true };
+  for (const actor of [h.asUser('admin'), h.asUser('owner', 'live'),
+    h.as(h.key({ account: h.company.account, company: h.company.id }, 'test', ['company:write']))]) {
+    expect((await h.register(external, actor)).statusCode).toBe(403);
+  }
+  expect((await h.register({ ...seed, numbering_authority: 'erp' })).statusCode).toBe(422);
+  expect((await h.register({ ...seed, confirm_external_writer: true })).statusCode).toBe(422);
+  const created = await h.register(external);
+  expect(created.statusCode, created.body).toBe(201);
+  expect(created.json()).toMatchObject({ numbering_authority: 'erp', next_number: '213/01', is_default: false, livemode: false });
+  expect((await h.register(seed)).statusCode).toBe(409);
+  expect((await h.register({ ...external, code: 'FV' })).statusCode).toBe(409);
+  for (const [year, next_number] of [[2026, '213/01'], [2027, '1/01']] as const) {
+    expect((await h.list('?year=' + year)).json().data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: '01', next_number, numbering_authority: 'erp' }),
+      expect.objectContaining({ code: 'FV', numbering_authority: 'openfatture' }),
+    ]));
+  }
+  const rejected = await h.draft('01');
+  expect(rejected.statusCode, rejected.body).toBe(422);
+  expect(rejected.json().errors).toContainEqual(expect.objectContaining({ code: 'numbering.external_writer', pointer: '/series' }));
+  const issued = await h.finalize('FV');
+  expect(issued.statusCode, issued.body).toBe(200);
+  // This hosted professional's opening FV number is 7. A new ERP series cannot move it.
+  expect(issued.json().number).toBe('7');
+  expect((await h.register(seed, h.asUser('owner', 'live'))).json()).toMatchObject({ numbering_authority: 'openfatture', livemode: true });
+  const result = await Promise.all([h.register({ ...seed, code: '02' }), h.register({ ...external, code: '02' })]);
+  expect(result.map(r => r.statusCode).sort()).toEqual([201, 409]);
+  const writer = result.find(r => r.statusCode === 201)!.json().numbering_authority;
+  expect((await h.draft('02')).statusCode).toBe(writer === 'erp' ? 422 : 201);
+}
+
+it('limits immutable ERP register declarations to sandbox owners and excludes local numbering', () => externalRegister());
+it.runIf(endpoint)('serializes competing authorities for an unused series on DynamoDB Local', async () => {
+  const local = await createLocalLedger(endpoint!);
+  try { await externalRegister(new DynamoKV({ client: local.client, table: local.table })); } finally { await local.drop(); }
+});

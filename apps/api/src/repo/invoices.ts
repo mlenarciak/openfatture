@@ -232,6 +232,7 @@ export function creditBalanceKey(scope: TenantScope, invoice: string) {
 /** Legacy FV seeds have no format or opening date. Additional registers have immutable opening terms. */
 export const seriesSchema = z.looseObject({
   object: z.literal('numbering_series'), id: z.string().regex(SERIES_ID), code: z.string().min(1).max(10), default: z.boolean().optional(),
+  numbering_authority: z.enum(['openfatture', 'erp']).optional(),
   format: z.string().min(1).max(40).optional(), start: z.int().min(1).optional(), not_before: civilDateSchema.optional(),
 });
 export type Series = z.output<typeof seriesSchema>;

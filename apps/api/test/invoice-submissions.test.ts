@@ -133,3 +133,20 @@ describe('existing invoice file comparison', () => {
     }
   });
 });
+
+it('compares a supplied number with the ERP register without taking it or changing its designated writer', async () => {
+  const h = await setup();
+  const result = await h.call({ method: 'POST', url: '/v1/numbering_series', headers: h.staff('owner'), payload: {
+    code: 'B', year: 2026, next_invoice_number: 7, numbering_authority: 'erp', confirm_external_writer: true,
+  } });
+  expect(result.statusCode, result.body).toBe(201);
+  const before = h.kv.snapshot();
+  const input = { ...original, series: 'B', xml: source.replace('<Numero>1</Numero>', '<Numero>7/B</Numero>') };
+  const reviewed = await h.compare(input);
+  expect(reviewed).toMatchObject({ matches: true, numbering_authority: 'erp', next_number: '7/B', number_reserved: false });
+  const other = await h.compare({ ...input, series: 'FV', expected: { review_sha256: reviewed.review_sha256 } });
+  expect(other.numbering_authority).toBe('openfatture');
+  expect(other.findings).toEqual(expect.arrayContaining(['number_mismatch', 'review_changed']));
+  expect(h.kv.snapshot()).toEqual(before);
+  expect(h.jobs).not.toHaveBeenCalled();
+});

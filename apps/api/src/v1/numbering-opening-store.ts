@@ -104,6 +104,7 @@ export async function propose({ storage, now }: OpeningPorts, who: Operator, inp
       (previous.separate_reviewer && !separate_reviewer))) throw stale();
   const prior = await inspectPrior(storage, scope, book, vat);
   const known = await findSeries(storage, scope, code);
+  if (known?.numbering_authority === 'erp') throw stale();
   if (!known && (code === 'FV' || previous)) throw stale();
   const series: Series = known ?? { object: 'numbering_series', id: `ser_${ulid(stamp.getTime())}`, code,
     default: false, format: book.format, not_before: `${year}-01-01`, start: 1 };
