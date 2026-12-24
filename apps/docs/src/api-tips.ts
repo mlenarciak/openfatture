@@ -494,6 +494,22 @@ const notes: Record<string, [string, string]> = {
     'Confronta l’impronta con la prova selezionata. Non inviare il file allo SdI.',
     'Compare the digest with that attempt. Never submit a test file to SdI.',
   ],
+  simulateInvoiceSubmission: [
+    'Ripeti il confronto sul file di prova. Dopo uno scarto usa corrects per tenere il numero e il riferimento originali.',
+    'Repeat the comparison with the marked file. After a rejection use corrects to keep the original number and reference.',
+  ],
+  listInvoiceSubmissionSimulations: [
+    'Filtra per riferimento del gestionale. Segui next_cursor anche dopo una pagina vuota.',
+    'Filter by the ERP reference. Follow next_cursor even after an empty page.',
+  ],
+  retrieveInvoiceSubmissionSimulation: [
+    'Controlla il primo tentativo e il numero di prova. Questa simulazione non produce una ricevuta dello SdI.',
+    'Check the first attempt and test number. This exercise cannot produce an SdI receipt.',
+  ],
+  downloadInvoiceSubmissionSimulation: [
+    'Decodifica content_base64 e verifica entrambe le impronte. Non inviare il file di prova.',
+    'Decode content_base64 and verify both hashes. Never send this test file.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

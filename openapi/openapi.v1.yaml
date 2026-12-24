@@ -9237,6 +9237,326 @@ components:
           review_token: "6666666666666666666666666666666666666666666666666666666666666666"
           latest: null
           external_evidence_verified: false
+    InvoiceSubmissionSimulation:
+      type: object
+      properties:
+        object:
+          type: string
+          const: invoice_submission_simulation
+        id:
+          type: string
+          pattern: ^ers_[0-9A-HJKMNP-TV-Z]{26}$
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+          const: false
+        simulated:
+          type: boolean
+          const: true
+        dispatch_allowed:
+          type: boolean
+          const: false
+        test_marker:
+          type: boolean
+          const: true
+        actor:
+          type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - user
+                - api_key
+            id:
+              type: string
+              pattern: ^[A-Za-z0-9_-]{1,128}$
+          required:
+            - type
+            - id
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        profile_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        client_reference_id:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._/-]{0,95}$
+        corrects:
+          anyOf:
+            - type: string
+              pattern: ^ers_[0-9A-HJKMNP-TV-Z]{26}$
+            - type: "null"
+        first_attempt:
+          type: string
+          pattern: ^ers_[0-9A-HJKMNP-TV-Z]{26}$
+        attempt:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        outcome:
+          type: string
+          enum:
+            - NS
+            - RC
+            - MC
+        numbering_authority:
+          type: string
+          const: erp
+        series:
+          type: string
+          pattern: ^[A-Z0-9][A-Z0-9_-]{0,9}$
+        series_id:
+          type: string
+          pattern: ^ser_[0-9A-HJKMNP-TV-Z]{26}$
+        year:
+          type: integer
+          minimum: 2000
+          maximum: 2999
+        sequence:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 999999999
+        supplier_vat_number:
+          type: string
+          pattern: ^\d{11}$
+        source_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        number:
+          type: string
+          minLength: 1
+          maxLength: 20
+        date:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        document_total:
+          type: string
+          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        buyer_vat_number:
+          type: string
+          pattern: ^\d{11}$
+        document_type:
+          type: string
+          const: TD01
+        currency:
+          type: string
+          const: EUR
+        bytes:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        simulated_file_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        transformation:
+          type: string
+          const: none
+        schemas:
+          minItems: 1
+          type: array
+          items:
+            type: string
+        simulation_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+        - object
+        - id
+        - company
+        - livemode
+        - simulated
+        - dispatch_allowed
+        - test_marker
+        - actor
+        - created
+        - profile_version
+        - client_reference_id
+        - corrects
+        - first_attempt
+        - attempt
+        - outcome
+        - numbering_authority
+        - series
+        - series_id
+        - year
+        - sequence
+        - supplier_vat_number
+        - source_sha256
+        - review_sha256
+        - number
+        - date
+        - document_total
+        - buyer_vat_number
+        - document_type
+        - currency
+        - bytes
+        - simulated_file_sha256
+        - transformation
+        - schemas
+        - simulation_sha256
+      examples:
+        - object: invoice_submission_simulation
+          id: ers_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD
+          livemode: false
+          simulated: true
+          dispatch_allowed: false
+          test_marker: true
+          actor:
+            type: user
+            id: operator
+          created: "2026-12-01T10:00:00.000Z"
+          profile_version: 1
+          client_reference_id: order-113
+          corrects: null
+          first_attempt: ers_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          attempt: 1
+          outcome: RC
+          numbering_authority: erp
+          series: ERP
+          series_id: ser_01JF9B6Z3V8Q4W2N7R5T0YXKCE
+          year: 2026
+          sequence: 7
+          supplier_vat_number: "20150261996"
+          number: 7/ERP
+          date: "2026-12-01"
+          document_total: "122.00"
+          buyer_vat_number: "73635221994"
+          source_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          review_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          document_type: TD01
+          currency: EUR
+          bytes: 3050
+          simulated_file_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          transformation: none
+          schemas:
+            - fatturapa-1.2.3
+          simulation_sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+    InvoiceSubmissionSimulationList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvoiceSubmissionSimulation"
+        next_cursor:
+          type:
+            - string
+            - "null"
+        has_more:
+          type: boolean
+      required:
+        - object
+        - data
+        - next_cursor
+        - has_more
+      examples:
+        - object: list
+          data:
+            - object: invoice_submission_simulation
+              id: ers_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD
+              livemode: false
+              simulated: true
+              dispatch_allowed: false
+              test_marker: true
+              actor:
+                type: user
+                id: operator
+              created: "2026-12-01T10:00:00.000Z"
+              profile_version: 1
+              client_reference_id: order-113
+              corrects: null
+              first_attempt: ers_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              attempt: 1
+              outcome: RC
+              numbering_authority: erp
+              series: ERP
+              series_id: ser_01JF9B6Z3V8Q4W2N7R5T0YXKCE
+              year: 2026
+              sequence: 7
+              supplier_vat_number: "20150261996"
+              number: 7/ERP
+              date: "2026-12-01"
+              document_total: "122.00"
+              buyer_vat_number: "73635221994"
+              source_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              review_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+              document_type: TD01
+              currency: EUR
+              bytes: 3050
+              simulated_file_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              transformation: none
+              schemas:
+                - fatturapa-1.2.3
+              simulation_sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+          next_cursor: null
+          has_more: false
+    InvoiceSubmissionFile:
+      type: object
+      properties:
+        object:
+          type: string
+          const: invoice_submission_file
+        id:
+          type: string
+          pattern: ^ers_[0-9A-HJKMNP-TV-Z]{26}$
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+          const: false
+        bytes:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        source_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        simulated_file_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        content_base64:
+          type: string
+          format: base64
+          contentEncoding: base64
+          pattern: ^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$
+      required:
+        - object
+        - id
+        - company
+        - livemode
+        - bytes
+        - source_sha256
+        - simulated_file_sha256
+        - content_base64
+      examples:
+        - object: invoice_submission_file
+          id: ers_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD
+          livemode: false
+          bytes: 6
+          source_sha256: 6eb820e0f9762c611c2a77189f686afeca64dfb212e023017e0346e7ab826c39
+          simulated_file_sha256: 6eb820e0f9762c611c2a77189f686afeca64dfb212e023017e0346e7ab826c39
+          content_base64: PHhtbC8+
     NumberingSeries:
       type: object
       properties:
@@ -9388,6 +9708,13 @@ components:
         transformation:
           type: string
           const: none
+        corrects:
+          anyOf:
+            - type: string
+              pattern: ^ers_[0-9A-HJKMNP-TV-Z]{26}$
+            - type: "null"
+        test_marker:
+          type: boolean
         numbering_authority:
           type: string
           enum:
@@ -9636,6 +9963,8 @@ components:
         - dispatch_allowed
         - number_reserved
         - transformation
+        - corrects
+        - test_marker
         - numbering_authority
         - filing_status
         - source_sha256
@@ -9663,6 +9992,8 @@ components:
           livemode: false
           profile_version: 1
           matches: false
+          corrects: null
+          test_marker: false
           dispatch_allowed: false
           number_reserved: false
           transformation: none
@@ -29991,6 +30322,102 @@ components:
           originals_and_receipts_checked: true
           full_credit_register_reconciled: true
           previous_writer_stopped: true
+    InvoiceSubmissionSimulationRequest:
+      type: object
+      properties:
+        xml:
+          description: UTF-8 XML. Use xml_base64 to preserve original file bytes in other encodings.
+          type: string
+          minLength: 1
+        xml_base64:
+          description: Original file bytes in canonical RFC 4648 base64, without line breaks.
+          type: string
+          minLength: 4
+          format: base64
+          contentEncoding: base64
+          pattern: ^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$
+        series:
+          type: string
+          pattern: ^[A-Z0-9][A-Z0-9_-]{0,9}$
+        filing_status:
+          type: string
+          const: not_submitted
+        expected:
+          type: object
+          properties:
+            source_sha256:
+              type: string
+              pattern: ^[0-9a-f]{64}$
+            review_sha256:
+              type: string
+              pattern: ^[0-9a-f]{64}$
+            number:
+              type: string
+              minLength: 1
+              maxLength: 20
+            date:
+              type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            document_total:
+              type: string
+              description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+              examples:
+                - "1500.00"
+              pattern: ^-?\d{1,11}\.\d{2}$
+            buyer_vat_number:
+              type: string
+              pattern: ^\d{11}$
+          required:
+            - source_sha256
+            - review_sha256
+            - number
+            - date
+            - document_total
+            - buyer_vat_number
+          additionalProperties: false
+        client_reference_id:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._/-]{0,95}$
+          description: One stable ERP transaction reference. Keep it when correcting a simulated rejection.
+        corrects:
+          description: Only the most recent rejected simulation in this lineage, confirmed again in the comparison.
+          type: string
+          pattern: ^ers_[0-9A-HJKMNP-TV-Z]{26}$
+        outcome:
+          type: string
+          enum:
+            - NS
+            - RC
+            - MC
+          description: Choose one sandbox outcome. Only NS can be corrected.
+      required:
+        - series
+        - filing_status
+        - expected
+        - client_reference_id
+        - outcome
+      additionalProperties: false
+      oneOf:
+        - required:
+            - xml
+        - required:
+            - xml_base64
+      examples:
+        - series: ERP
+          client_reference_id: order-113
+          filing_status: not_submitted
+          expected:
+            number: 7/ERP
+            date: "2026-12-01"
+            document_total: "122.00"
+            buyer_vat_number: "73635221994"
+            source_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            review_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          outcome: RC
+          xml: <FatturaElettronica versione="FPR12"/>
     CreateNumberingSeriesRequest:
       type: object
       properties:
@@ -30048,6 +30475,10 @@ components:
     InvoiceSubmissionPreviewRequest:
       type: object
       properties:
+        corrects:
+          description: Test ERP files only. Identify the latest rejected simulation to compare a correction under its held number.
+          type: string
+          pattern: ^ers_[0-9A-HJKMNP-TV-Z]{26}$
         xml:
           description: UTF-8 XML. Use xml_base64 to preserve original file bytes in other encodings.
           type: string
@@ -43744,6 +44175,279 @@ paths:
         exercise:
           en: Follow a purchase to its draft and reconcile the VAT summaries. Confirm a small non-territorial purchase has no draft.
           it: Apri la bozza dall’acquisto e confronta i riepiloghi IVA. Verifica che un piccolo acquisto non territoriale sia senza bozza.
+  /v1/test_helpers/invoice_submissions:
+    post:
+      operationId: simulateInvoiceSubmission
+      summary: Rehearse an ERP invoice
+      tags:
+        - Test helpers
+      description: Test only, 404 in live. Repeat the review with exact marked XML, a dedicated ERP register, independent expected values and an opaque reference. Only a simulated NS can be corrected. Keep the previous buyer, date, issuer, number and reference. Identical retries by the same actor return the existing attempt. Use a session or an explicitly scoped, non-agent company key. No sale, posting or real dispatch.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvoiceSubmissionSimulationRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Prova una fattura del gestionale
+      x-openfatture-scopes:
+        - invoices:read
+        - invoice_submissions:read
+        - invoices:issue
+      responses:
+        "200":
+          description: Previous outcome for an identical request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoiceSubmissionSimulation"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        "201":
+          description: Recorded a new sandbox outcome.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoiceSubmissionSimulation"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Location:
+              $ref: "#/components/headers/Location"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: test_only
+        test_effect: simulated
+        exercise:
+          en: Rehearse a rejection for one marked ERP document. Repeat the same request and verify that the register moved only once.
+          it: Simula uno scarto per un file di prova del gestionale. Ripeti la richiesta e verifica che il sezionale sia avanzato una sola volta.
+    get:
+      operationId: listInvoiceSubmissionSimulations
+      summary: List ERP invoice rehearsals
+      tags:
+        - Test helpers
+      description: Test only, 404 in live. Follow next_cursor through empty filtered pages. Use a series code or an opaque reference to locate all attempts for one document. Use a session or an explicitly scoped, non-agent company key. No sale, posting or real dispatch.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            pattern: ^[A-Z0-9][A-Z0-9_-]{0,9}$
+          in: query
+          name: series
+          required: false
+        - schema:
+            type: string
+            pattern: ^[A-Za-z0-9][A-Za-z0-9._/-]{0,95}$
+          in: query
+          name: client_reference_id
+          required: false
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca le prove del gestionale
+      x-openfatture-scopes:
+        - invoices:read
+        - invoice_submissions:read
+      x-openfatture-default-sort: id desc
+      responses:
+        "200":
+          description: Attempts with unchanged source and simulated file hashes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoiceSubmissionSimulationList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: test_only
+        test_effect: read
+        exercise:
+          en: Follow an ERP correction to its first attempt. Decode the original and compare both digests with the same bytes.
+          it: Risali dalla correzione al primo tentativo del gestionale. Decodifica il file originale e confronta entrambe le impronte con gli stessi byte.
+  /v1/test_helpers/invoice_submissions/{id}:
+    get:
+      operationId: retrieveInvoiceSubmissionSimulation
+      summary: Read an ERP rehearsal
+      tags:
+        - Test helpers
+      description: Test only, 404 in live. Check the outcome and the first attempt. A trial never becomes an invoice or an SdI receipt. Use a session or an explicitly scoped, non-agent company key. No sale, posting or real dispatch.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^ers_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Leggi una prova del gestionale
+      x-openfatture-scopes:
+        - invoices:read
+        - invoice_submissions:read
+      responses:
+        "200":
+          description: A single immutable ERP attempt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoiceSubmissionSimulation"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: test_only
+        test_effect: read
+        exercise:
+          en: Follow an ERP correction to its first attempt. Decode the original and compare both digests with the same bytes.
+          it: Risali dalla correzione al primo tentativo del gestionale. Decodifica il file originale e confronta entrambe le impronte con gli stessi byte.
+  /v1/test_helpers/invoice_submissions/{id}/file:
+    get:
+      operationId: downloadInvoiceSubmissionSimulation
+      summary: Retrieve the exact ERP test file
+      tags:
+        - Test helpers
+      description: Test only, 404 in live. Decode content_base64. Verify the byte count and both SHA-256 values. The same bytes back the original and the simulated payload. Never submit the file. Use a session or an explicitly scoped, non-agent company key. No sale, posting or real dispatch.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^ers_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Recupera il file di prova originale del gestionale
+      x-openfatture-scopes:
+        - invoices:read
+        - invoice_submissions:read
+      responses:
+        "200":
+          description: The original marked XML bytes in base64.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoiceSubmissionFile"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: test_only
+        test_effect: read
+        exercise:
+          en: Follow an ERP correction to its first attempt. Decode the original and compare both digests with the same bytes.
+          it: Risali dalla correzione al primo tentativo del gestionale. Decodifica il file originale e confronta entrambe le impronte con gli stessi byte.
   /v1/invoice_imports:
     post:
       operationId: createInvoiceImport

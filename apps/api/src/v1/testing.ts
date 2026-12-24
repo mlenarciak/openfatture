@@ -743,6 +743,20 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Scarica il file XML di prova. Verifica l’impronta del tentativo selezionato e controlla che la bozza sia senza numero.',
     },
   },
+  {
+    ids: ['simulateInvoiceSubmission'], partition: 'test_only', test_effect: 'simulated',
+    exercise: {
+      en: 'Rehearse a rejection for one marked ERP document. Repeat the same request and verify that the register moved only once.',
+      it: 'Simula uno scarto per un file di prova del gestionale. Ripeti la richiesta e verifica che il sezionale sia avanzato una sola volta.',
+    },
+  },
+  {
+    ids: ['listInvoiceSubmissionSimulations', 'retrieveInvoiceSubmissionSimulation', 'downloadInvoiceSubmissionSimulation'], partition: 'test_only', test_effect: 'read',
+    exercise: {
+      en: 'Follow an ERP correction to its first attempt. Decode the original and compare both digests with the same bytes.',
+      it: 'Risali dalla correzione al primo tentativo del gestionale. Decodifica il file originale e confronta entrambe le impronte con gli stessi byte.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {
