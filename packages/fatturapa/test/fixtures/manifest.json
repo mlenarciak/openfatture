@@ -366,6 +366,45 @@
       }
     },
     {
+      "file": "golden/self-td17.xml",
+      "kind": "golden",
+      "description": "EU service bought by a forfettario",
+      "schemas": {
+        "fatturapa-1.2.3": true,
+        "fatturapa-1.2.4": true
+      },
+      "codes": [],
+      "context": {
+        "reception_date": "2026-12-01"
+      }
+    },
+    {
+      "file": "golden/self-td18.xml",
+      "kind": "golden",
+      "description": "Intra-EU goods bought by an S.r.l.",
+      "schemas": {
+        "fatturapa-1.2.3": true,
+        "fatturapa-1.2.4": true
+      },
+      "codes": [],
+      "context": {
+        "reception_date": "2026-12-01"
+      }
+    },
+    {
+      "file": "golden/self-td19.xml",
+      "kind": "golden",
+      "description": "Goods already in Italy from a non-EU supplier",
+      "schemas": {
+        "fatturapa-1.2.3": true,
+        "fatturapa-1.2.4": true
+      },
+      "codes": [],
+      "context": {
+        "reception_date": "2026-12-01"
+      }
+    },
+    {
       "file": "l1/00001.xml",
       "kind": "l1",
       "description": "A file name with a 6-character progressive (from golden/srl-22.xml)",

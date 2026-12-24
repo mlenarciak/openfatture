@@ -141,6 +141,8 @@ export interface RulePack {
 
   readonly vat: {
     readonly rates: RuleParameter<readonly Decimal[]>;
+    /** A single purchase outside Italian VAT territorial scope. Never a general small-purchase exemption. */
+    readonly foreign_outside_limit: RuleParameter<Decimal>;
     /** Mandatory wording of the chosen operation, separate from the operator's line references. */
     readonly operation_annotations: RuleParameter<Readonly<Record<'N5' | 'N3.6' | 'N4', string>>>;
     /**

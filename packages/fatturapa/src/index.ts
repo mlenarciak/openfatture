@@ -6,6 +6,7 @@ export * from './xml.js';
 export * from './references.js';
 export { MAX_INVOICE_FILE_BYTES, parseXml, XmlInputError, type XmlInputFailure } from './libxml.js';
 export * from './render.js';
+export * from './self-invoice.js';
 export * from './test-mode.js';
 export * from './transmission-profile.js';
 export * from './filename.js';
