@@ -77,6 +77,34 @@ The first write returns `201` and `Location`. On a lost response submit exactly 
 - `GET /v1/self_invoices?document_type=TD17&date_from=2026-12-01&date_to=2026-12-31` lists drafts by document date. The date index can lag. Follow the saved ID directly for immediate reads.
 - Follow `next_cursor` with the same filters even through an empty page. Keep company and mode unchanged.
 
+## Rehearse a rejection in test mode
+
+Use a **synthetic** purchase with a linked draft in a test company. For the first attempt load the following JSON as `scenario`. The authenticated `bytes` helper must return the raw response as an ArrayBuffer. Every route in this exercise returns 404 in production.
+
+```json
+{
+  "attempt": 1,
+  "simulation_only": true,
+  "outcome": "NS"
+}
+```
+
+```js
+const url = "/v1/test_helpers/self_invoices/" + saved.self_invoice + "/simulations";
+const state = await get(url);
+if (state.next_attempt !== scenario.attempt) throw new Error("Check history");
+const command = { ...scenario, review_sha256: saved.review_sha256 };
+const trial = await post(url, command);
+const file = await bytes(url + "/" + trial.attempt + "/xml");
+const sha = await crypto.subtle.digest("SHA-256", file);
+const hex = Array.from(new Uint8Array(sha), n => n.toString(16).padStart(2, "0")).join("");
+if (file.byteLength !== trial.xml.bytes || hex !== trial.xml.sha256) throw new Error("Check XML");
+```
+
+The simulation stores the marked XML and the chosen outcome together. The number `TEST-AF/1` belongs to the test company and document year. Never submit the file. The draft stays unnumbered. No receipt is requested from SdI. `NS` simulates rejection, `RC` delivery and `MC` non-delivery. These are independent exercises. They do not predict how SdI would process the document.
+
+After a lost response, retry **the exact POST** with the same identity, attempt and outcome. The response is `200` instead of `201`. Changing an occupied attempt or using an outdated review produces `409 self_invoice_simulation_conflict`. To run a different exercise, review the history before choosing `next_attempt`. After 20 trials it is `null`. You can still retrieve past XML by attempt.
+
 ## Classify the transaction
 
 | Input | Scope and dates |

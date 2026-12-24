@@ -14,6 +14,8 @@ import {
 import { checkEntry, checkSource, readDraft, readSource, recordPurchase } from './foreign-store.js';
 import { fileRoute } from './invoice-files.js';
 import { json, problemResponses } from './schemas.js';
+import { history, request as simulationRequest, simulation } from './self-invoice-schemas.js';
+import { historyFor, simulate, trialXML } from './self-invoice-simulations.js';
 
 const sources = '/foreign_purchases';
 const drafts = '/self_invoices';
@@ -28,13 +30,58 @@ export function foreignRoutes(app: FastifyInstance, services: Services) {
   const { storage, now } = services;
   const api = app.withTypeProvider<ZodTypeProvider>();
   const repo = storage.repository;
-  async function access(request: FastifyRequest, reply: FastifyReply, write = false) {
+  async function access(request: FastifyRequest, reply: FastifyReply, write = false, sandbox = false) {
     reply.header('Cache-Control', 'private, no-store');
     const ctx = await companyAccess(request, repo);
+    if (sandbox && ctx.mode !== 'test') throw new ProblemError('route_not_found');
     requirePermission(ctx.subject, write ? 'self_invoices.write' : 'self_invoices.read');
     requirePermission(ctx.subject, 'company.read');
     return ctx;
   }
+  const simulations = '/test_helpers/self_invoices/:id/simulations';
+  const trial = (operation: string, title: string, it: string, details: string, write = false) => ({
+    ...spec(operation, title, it, 'Test only, 404 in live. ' + details, write), tags: ['Test helpers'],
+    params: z.object({ id: draftId }),
+  });
+  api.get(simulations, {
+    schema: {
+      ...trial('listSelfInvoiceSimulations', 'Check the test history for a self-invoice', 'Consulta le prove di un’autofattura',
+        'Each test is independent. Use next_attempt to run another scenario, up to 20 per draft.'),
+      response: { 200: json('Trials in attempt order and the next available attempt.', history), ...problemResponses },
+    },
+  }, async (request, reply) => historyFor(services, (await access(request, reply, false, true)).scope, request.params.id));
+
+  api.post(simulations, {
+    ...fileRoute,
+    schema: {
+      ...trial('simulateSelfInvoice', 'Simulate a self-invoice outcome', 'Simula un esito per un’autofattura',
+        'Choose an outcome to exercise. Recheck the approved example and store the marked XML with an annual sandbox number. The draft stays unnumbered. Retry the same attempt, actor, outcome and digest to recover a lost response.', true),
+      body: simulationRequest,
+      response: { 201: json('New test result.', simulation), 200: json('Same test result.', simulation), ...problemResponses },
+    },
+  }, async (request, reply) => {
+    const ctx = await access(request, reply, true, true);
+    const result = await simulate(services, ctx, request.params.id, request.body, request.locale!);
+    return reply.code(result.created ? 201 : 200).send(result.data);
+  });
+
+  api.get(simulations + '/:attempt/xml', {
+    schema: {
+      ...trial('downloadSelfInvoiceSimulation', 'Download the marked XML for a test', 'Scarica il file XML della prova',
+        'Return the exact XML saved for this simulation. Compare the bytes and SHA-256 with that attempt. Never submit this file.'),
+      params: z.object({ id: draftId, attempt: z.string().regex(/^(?:[1-9]|1\d|20)$/) }),
+      response: {
+        200: { description: 'Marked sandbox XML as an attachment.', content: { 'application/xml': { schema: z.string() } } },
+        ...problemResponses,
+      },
+    },
+  }, async (request, reply) => {
+    const { id, attempt } = request.params;
+    const { scope } = await access(request, reply, false, true);
+    const xml = await trialXML(services, scope, id, Number(attempt));
+    return reply.type('application/xml; charset=utf-8').header('Content-Disposition', `attachment; filename="TEST-${id}-${attempt}.xml"`).send(xml);
+  });
+
   api.post(sources + '/preview', {
     ...fileRoute,
     schema: {

@@ -1096,6 +1096,7 @@ All sources (Aruba push, Aruba poll, sandbox, manual import, PEC) produce `Provi
 - **Event types (v1):**
   - `invoice.{created, updated, deleted, finalized, reopened, voided, queued, submitting, submitted, delivered, not_delivered, rejected, transmission_failed, reconciling, payment_recorded, paid, overdue, credit_noted}`;
   - `foreign_purchase.recorded` (internal, reviewed supplier evidence with or without a linked self-invoice draft),
+  - `self_invoice.simulated` (internal sandbox exercise, never a submission or an SdI notification),
   - `self_invoice.{created, finalized, submitted, delivered, rejected}`;
   - `received_invoice.{created, updated}`;
   - `sdi_notification.received`, `transmission_exception.acknowledged`. Taking responsibility for a specific pair of invoice and attempt versions records follow-up without changing transmission evidence, fiscal issuance or an operator alarm.

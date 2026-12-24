@@ -482,6 +482,18 @@ const notes: Record<string, [string, string]> = {
     'Confronta fornitore e acquirente e separa il totale del fornitore dall’IVA calcolata in Italia.',
     'Check supplier and buyer roles and distinguish the supplier amount from the VAT calculated in Italy.',
   ],
+  simulateSelfInvoice: [
+    'Conferma l’impronta della verifica e usa il prossimo tentativo disponibile. La prova non lascia l’ambiente di test.',
+    'Use the review digest and the next available attempt. This exercise stays in the sandbox.',
+  ],
+  listSelfInvoiceSimulations: [
+    'Ogni prova è indipendente. Un esito simulato non cambia la bozza.',
+    'Each trial is independent. The draft remains unchanged after a simulation.',
+  ],
+  downloadSelfInvoiceSimulation: [
+    'Confronta l’impronta con la prova selezionata. Non inviare il file allo SdI.',
+    'Compare the digest with that attempt. Never submit a test file to SdI.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

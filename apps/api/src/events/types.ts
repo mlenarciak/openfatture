@@ -7,7 +7,7 @@ export const EVENT_TYPES = [
   'invoice.created', 'invoice.updated', 'invoice.deleted', 'invoice.finalized', 'invoice.reopened', 'invoice.voided',
   'invoice.queued', 'invoice.submitting', 'invoice.submitted', 'invoice.delivered', 'invoice.not_delivered', 'invoice.rejected',
   'invoice.transmission_failed', 'invoice.reconciling', 'invoice.payment_recorded', 'invoice.paid', 'invoice.overdue', 'invoice.credit_noted',
-  'foreign_purchase.recorded',
+  'foreign_purchase.recorded', 'self_invoice.simulated',
   'self_invoice.created', 'self_invoice.finalized', 'self_invoice.submitted', 'self_invoice.delivered', 'self_invoice.rejected',
   'app_installation.created', 'app_installation.revoked',
   'received_invoice.created', 'received_invoice.updated', 'received_invoice.reviewed', 'purchase.created', 'purchase.classified',

@@ -77,6 +77,34 @@ La prima registrazione restituisce `201` e `Location`. Se perdi la risposta, rip
 - `GET /v1/self_invoices?document_type=TD17&date_from=2026-12-01&date_to=2026-12-31` elenca le bozze per data del documento. L’indice può aggiornarsi con ritardo. Per la lettura immediata usa l’identificativo ricevuto.
 - Segui `next_cursor` mantenendo gli stessi filtri anche se una pagina è vuota. Mantieni azienda e ambiente.
 
+## Simula uno scarto in modalità test
+
+Usa un acquisto **fittizio** con una bozza collegata, in un’azienda di prova. Per il primo tentativo carica il JSON seguente come `scenario`. La funzione autenticata `bytes` deve restituire i byte originali della risposta in un ArrayBuffer. In produzione queste operazioni restituiscono 404.
+
+```json
+{
+  "attempt": 1,
+  "simulation_only": true,
+  "outcome": "NS"
+}
+```
+
+```js
+const url = "/v1/test_helpers/self_invoices/" + saved.self_invoice + "/simulations";
+const state = await get(url);
+if (state.next_attempt !== scenario.attempt) throw new Error("Check history");
+const command = { ...scenario, review_sha256: saved.review_sha256 };
+const trial = await post(url, command);
+const file = await bytes(url + "/" + trial.attempt + "/xml");
+const sha = await crypto.subtle.digest("SHA-256", file);
+const hex = Array.from(new Uint8Array(sha), n => n.toString(16).padStart(2, "0")).join("");
+if (file.byteLength !== trial.xml.bytes || hex !== trial.xml.sha256) throw new Error("Check XML");
+```
+
+La simulazione salva insieme l’XML contrassegnato come prova e l’esito scelto. Il numero `TEST-AF/1` appartiene all’azienda di prova e all’anno del documento. Non inviare il file. La bozza resta senza numero. Non viene richiesta alcuna ricevuta allo SdI. `NS` simula uno scarto, `RC` la consegna e `MC` la mancata consegna. Sono prove indipendenti. Non prevedono come lo SdI tratterà il documento.
+
+Se perdi la risposta, ripeti **la stessa POST** con identità, tentativo ed esito invariati. Ricevi `200` al posto di `201`. Se modifichi una prova già registrata o usi una verifica superata, ricevi `409 self_invoice_simulation_conflict`. Per una prova diversa, consulta lo storico prima di scegliere `next_attempt`. Dopo 20 prove vale `null`. Puoi ancora scaricare i file XML dei tentativi precedenti.
+
 ## Classifica l’operazione
 
 | Valore | Ambito e date |
