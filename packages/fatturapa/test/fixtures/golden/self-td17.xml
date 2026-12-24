@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<p:FatturaElettronica xmlns:p="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2" versione="FPR12" SistemaEmittente="OPENFATT">
+  <FatturaElettronicaHeader>
+    <DatiTrasmissione>
+      <IdTrasmittente>
+        <IdPaese>IT</IdPaese>
+        <IdCodice>XXXLVM90D52G273N</IdCodice>
+      </IdTrasmittente>
+      <ProgressivoInvio>TESTAF0</ProgressivoInvio>
+      <FormatoTrasmissione>FPR12</FormatoTrasmissione>
+      <CodiceDestinatario>0000000</CodiceDestinatario>
+    </DatiTrasmissione>
+    <CedentePrestatore>
+      <DatiAnagrafici>
+        <IdFiscaleIVA>
+          <IdPaese>IE</IdPaese>
+          <IdCodice>1234567AA</IdCodice>
+        </IdFiscaleIVA>
+        <Anagrafica>
+          <Denominazione>Fornitore &amp; Esempio</Denominazione>
+        </Anagrafica>
+        <RegimeFiscale>RF18</RegimeFiscale>
+      </DatiAnagrafici>
+      <Sede>
+        <Indirizzo>Via di Prova</Indirizzo>
+        <NumeroCivico>3</NumeroCivico>
+        <CAP>00000</CAP>
+        <Comune>Dublin</Comune>
+        <Nazione>IE</Nazione>
+      </Sede>
+    </CedentePrestatore>
+    <CessionarioCommittente>
+      <DatiAnagrafici>
+        <IdFiscaleIVA>
+          <IdPaese>IT</IdPaese>
+          <IdCodice>12059141999</IdCodice>
+        </IdFiscaleIVA>
+        <CodiceFiscale>XXXLVM90D52G273N</CodiceFiscale>
+        <Anagrafica>
+          <Nome>Sandbox</Nome>
+          <Cognome>Professionista Forfettario</Cognome>
+        </Anagrafica>
+      </DatiAnagrafici>
+      <Sede>
+        <Indirizzo>Via di Prova</Indirizzo>
+        <NumeroCivico>1</NumeroCivico>
+        <CAP>00100</CAP>
+        <Comune>Roma</Comune>
+        <Provincia>RM</Provincia>
+        <Nazione>IT</Nazione>
+      </Sede>
+    </CessionarioCommittente>
+    <SoggettoEmittente>CC</SoggettoEmittente>
+  </FatturaElettronicaHeader>
+  <FatturaElettronicaBody>
+    <DatiGenerali>
+      <DatiGeneraliDocumento>
+        <TipoDocumento>TD17</TipoDocumento>
+        <Divisa>EUR</Divisa>
+        <Data>2026-12-01</Data>
+        <Numero>TEST-AF/0</Numero>
+        <ImportoTotaleDocumento>59.78</ImportoTotaleDocumento>
+        <Causale>DOCUMENTO DI PROVA - NON VALIDO AI FINI FISCALI</Causale>
+      </DatiGeneraliDocumento>
+      <DatiFattureCollegate>
+        <IdDocumento>SRC/487</IdDocumento>
+        <Data>2026-11-30</Data>
+      </DatiFattureCollegate>
+    </DatiGenerali>
+    <DatiBeniServizi>
+      <DettaglioLinee>
+        <NumeroLinea>1</NumeroLinea>
+        <Descrizione>Servizio software</Descrizione>
+        <PrezzoUnitario>49.00</PrezzoUnitario>
+        <PrezzoTotale>49.00</PrezzoTotale>
+        <AliquotaIVA>22.00</AliquotaIVA>
+      </DettaglioLinee>
+      <DatiRiepilogo>
+        <AliquotaIVA>22.00</AliquotaIVA>
+        <ImponibileImporto>49.00</ImponibileImporto>
+        <Imposta>10.78</Imposta>
+      </DatiRiepilogo>
+    </DatiBeniServizi>
+  </FatturaElettronicaBody>
+</p:FatturaElettronica>

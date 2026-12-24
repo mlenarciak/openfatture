@@ -9,6 +9,7 @@ import type { CoefficientGroup, SdiRuleSet } from '../../src/rule-pack.js';
 export const SOURCES = deepFreeze({
   L_190_2014: 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2014-12-23;190',
   TUIR_2026: 'https://www.normattiva.it/eli/id/2026/07/03/26G00131/ORIGINAL',
+  DLGS_127_2015_ART_1: 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2015-08-05;127~art1',
   TU_IVA_2026: 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-01-19;10',
   REDDITI_PF_2026_LM: 'https://www.agenziaentrate.gov.it/portale/documents/d/guest/pf3_istruzioni_2026_agg-13-05-2026',
   CIRC_32E_2023: 'https://www.agenziaentrate.gov.it/portale/documents/20143/5718712/Circolare_n_32_Regime+forfetario_05_12_2023.pdf/23d1370d-6bba-0eb7-70b8-d1d24d5a1c0f',

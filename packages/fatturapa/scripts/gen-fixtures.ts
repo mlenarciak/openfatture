@@ -18,6 +18,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSyntheticIdentifiers } from '@openfatture/domain';
+import { foreignExamples } from '../test/fixtures/self-invoices.js';
+import { renderSelfInvoiceExample } from '../src/self-invoice.js';
 import { renderInvoice } from '../src/render.js';
 import { BOTH, deriveCase, GOLDEN_CASES, NEITHER, TODAY, type FixtureExpectation } from '../test/fixtures/cases.js';
 
@@ -210,6 +212,11 @@ export function buildFixtures(): Map<string, string> {
     if (!xml) throw new Error(`Unknown golden base ${name}`);
     return xml;
   };
+  for (const { type, title, buyer, purchase } of foreignExamples) {
+    const file = `golden/self-${type.toLowerCase()}.xml`;
+    files.set(file, renderSelfInvoiceExample({ buyer, purchase, as_of: TODAY }).xml);
+    expectations.push({ file, kind: 'golden', description: title, schemas: BOTH, codes: [], context: { reception_date: TODAY } });
+  }
   for (const entry of L1_CASES) {
     const file = `l1/${entry.code}.xml`;
     files.set(file, entry.mutate ? entry.mutate(base(entry.base)) : base(entry.base));

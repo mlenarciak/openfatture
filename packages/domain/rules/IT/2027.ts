@@ -73,6 +73,7 @@ export const IT_2027: RulePack = deepFreeze({
   },
 
   vat: {
+    foreign_outside_limit: p('5000.00', SOURCES.TU_IVA_2026 + '~art77', 'V', { last_reviewed: '2026-12-24' }),
     // TU IVA art. 72 c. 6 lett. b), c) ed e), including travel agencies under art. 141.
     operation_annotations: p({ N5: 'Regime del margine - agenzie di viaggio', 'N3.6': 'Operazione non imponibile', N4: 'Operazione esente' }, SOURCES.TU_IVA_2026 + '~art72', 'V', { last_reviewed: '2026-12-20' }),
     rates: p(['22.00', '10.00', '5.00', '4.00'], SOURCES.TU_IVA_2026, 'S'),

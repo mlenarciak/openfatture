@@ -18,7 +18,8 @@ describe('rule packs (plan §3.10, ADR-0014)', () => {
     for (const [path, parameter] of all) {
       expect(parameter.source_url, path).toMatch(/^https:\/\/[a-z0-9.-]+\//);
       expect(['V', 'S', 'U', 'P'], path).toContain(parameter.confidence);
-      expect(parameter.last_reviewed, path).toBe(path === '/vat/operation_annotations' ? '2026-12-20' : '2026-11-30');
+      expect(parameter.last_reviewed, path).toBe(path === '/vat/foreign_outside_limit' ? '2026-12-24'
+        : path === '/vat/operation_annotations' ? '2026-12-20' : '2026-11-30');
       expect(isEffective(parameter, pack.covers.from) && isEffective(parameter, pack.covers.to), path).toBe(true);
       if (parameter.uncertainty) expect(uncertaintyIds, path).toContain(parameter.uncertainty);
       if (parameter.confidence === 'U') expect(parameter.uncertainty, path).toBeDefined();
