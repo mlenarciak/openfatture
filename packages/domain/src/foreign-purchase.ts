@@ -4,7 +4,7 @@
  * from the supplier's name, description, amount or location. See docs/foreign-purchases.md.
  */
 import { z } from 'zod';
-import { findRulePack, rulePackFor } from '../rules/IT/index.js';
+import type { RulePack } from './rule-pack.js';
 import { addMonths, civilDateSchema, formatCivilDate, parseCivilDate, type CivilDate } from './civil-date.js';
 import { applyPercentage, compareDecimals, sumAmounts } from './money.js';
 import { EU_VAT_PREFIXES, fatturapaTextSchema, foreignAddressSchema, hasEuCountryPrefix } from './parties.js';
@@ -84,7 +84,18 @@ export function foreignDates(purchase: ForeignPurchase) {
   return { eu, date_basis, date, type };
 }
 
-export function reviewForeignPurchase(input: unknown, asOf: CivilDate) {
+/** Project only these inputs for the browser. The service and the form use the
+ * same calculation, the same references and the same effective dates. */
+export function foreignRules(packs: readonly RulePack[]) {
+  return packs.map(({ version, covers, vat, deadlines }) => ({
+    version, covers,
+    threshold: { value: vat.foreign_outside_limit.value, source_url: vat.foreign_outside_limit.source_url },
+    day: deadlines.foreign_purchase_day.value, rates: vat.rates.value,
+  }));
+}
+export type ForeignRules = Readonly<ReturnType<typeof foreignRules>>;
+
+export function assessForeignPurchase(input: unknown, asOf: CivilDate, rules: ForeignRules) {
   const purchase = foreignPurchaseInput.parse(input);
   const { original, operation_on, kind, lines } = purchase;
   const { eu, date_basis, date, type } = foreignDates(purchase);
@@ -93,14 +104,15 @@ export function reviewForeignPurchase(input: unknown, asOf: CivilDate) {
   if (original.received_on > asOf) throw new ForeignPurchaseError('future_date', 'original.received_on');
   // Exercise the reporting threshold on the date of the transaction. Derive
   // the document, VAT and reporting calendar under the corresponding date pack.
-  if (!findRulePack(operation_on)) throw new ForeignPurchaseError('date_not_covered', 'operation_on');
-  if (!findRulePack(date)) throw new ForeignPurchaseError('date_not_covered', date_basis === 'received_on' ? 'original.received_on' : date_basis);
-  const pack = rulePackFor(date);
-  const threshold = rulePackFor(operation_on).vat.foreign_outside_limit;
+  const find = (value: CivilDate) => rules.find(({ covers }) => covers.from <= value && value <= covers.to);
+  const threshold = find(operation_on)?.threshold;
+  if (!threshold) throw new ForeignPurchaseError('date_not_covered', 'operation_on');
+  const pack = find(date);
+  if (!pack) throw new ForeignPurchaseError('date_not_covered', date_basis === 'received_on' ? 'original.received_on' : date_basis);
   const out = outside(kind);
   const groups = new Map<string, string[]>();
   for (const [index, item] of lines.entries()) {
-    if (out ? item.vat_rate !== '0.00' : !pack.vat.rates.value.includes(item.vat_rate)) {
+    if (out ? item.vat_rate !== '0.00' : !pack.rates.includes(item.vat_rate)) {
       throw new ForeignPurchaseError(out ? 'outside_rate' : 'italian_rate', 'lines.' + index + '.vat_rate');
     }
     const group = groups.get(item.vat_rate) ?? [];
@@ -116,7 +128,7 @@ export function reviewForeignPurchase(input: unknown, asOf: CivilDate) {
   const tax = sumAmounts(summaries.map(item => item.tax));
   const excluded = out && compareDecimals(supplier_amount, threshold.value, 'amount') <= 0;
   const month = parseCivilDate(addMonths(date, 1));
-  const reporting_target = excluded ? null : formatCivilDate(month.year, month.month, pack.deadlines.foreign_purchase_day.value);
+  const reporting_target = excluded ? null : formatCivilDate(month.year, month.month, pack.day);
   return {
     purchase,
     assessment: {
@@ -137,4 +149,4 @@ export function reviewForeignPurchase(input: unknown, asOf: CivilDate) {
   };
 }
 
-export type ForeignReview = ReturnType<typeof reviewForeignPurchase>;
+export type ForeignReview = ReturnType<typeof assessForeignPurchase>;

@@ -21,6 +21,7 @@
     "./profile": "./src/profile.ts",
     "./presets": "./src/presets.ts",
     "./invoice": "./src/invoice/index.ts",
+    "./foreign-purchase": "./src/foreign-purchase.ts",
     "./recurrence": "./src/recurrence.ts",
     "./rule-pack": "./src/rule-pack.ts",
     "./rules": "./rules/IT/index.ts"

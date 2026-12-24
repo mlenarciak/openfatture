@@ -1,3 +1,5 @@
+import { IT_RULE_PACKS } from '../../packages/domain/rules/IT/index.ts';
+import { foreignRules } from '../../packages/domain/src/foreign-purchase.ts';
 import { catalogues } from './catalogues.ts';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -46,6 +48,8 @@ function legalTexts(): Plugin {
 }
 
 export default defineConfig({
+  // Only the effective dates, versions, thresholds, rates, sources and reporting days are needed in this screen.
+  define: { __FOREIGN_RULES__: JSON.stringify(foreignRules(IT_RULE_PACKS)) },
   plugins: [
     catalogues(), react(), tailwindcss(), legalTexts(),
     // Compile the Tailwind merge rules for this workspace. The same table is used for dev and production.

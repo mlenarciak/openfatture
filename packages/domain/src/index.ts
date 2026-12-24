@@ -22,5 +22,6 @@ export * from './presets.js';
 // Invoice model, totals, derivation, L3 advisories, the uncertainty register and the rule packs (PR-09).
 export * from './rule-pack.js';
 export * from './foreign-purchase.js';
+export { reviewForeignPurchase } from './review-foreign.js';
 export * from './invoice/index.js';
 export * from '../rules/IT/index.js';

@@ -56,7 +56,7 @@ const Developers = lazy(() => import('@/features/developers/console').then(modul
 const PersonalReview = lazy(() => import('@/features/access/personal-review'));
 const hosted = () => getConfig().auth.mode === 'cognito' && !isPublicDemo() && flag('invoices.editor');
 const canReview = (company?: Membership) => company?.role === 'owner' && !company.sandbox_only && hosted();
-const WORKSPACE_PATH = /^\/(?:fatture|preventivi|ddt|ricevute|scadenziario|clienti|catalogo|profilo|studio|team|sviluppatori)(?:\/|$)/;
+const WORKSPACE_PATH = /^\/(?:fatture|preventivi|ddt|ricevute|estero|scadenziario|clienti|catalogo|profilo|studio|team|sviluppatori)(?:\/|$)/;
 
 function sections(company: Membership, live = false, regime?: string) {
   const rights = rightsFor(company);
@@ -66,6 +66,7 @@ function sections(company: Membership, live = false, regime?: string) {
     { to: live ? '/reale/preventivi' : '/preventivi', key: 'quotes', visible: rights.quotes },
     { to: live ? '/reale/ddt' : '/ddt', key: 'deliveries', visible: rights.deliveries && regime !== 'RF19' },
     { to: live ? '/reale/ricevute' : '/ricevute', key: 'received', visible: rights.received },
+    { to: live ? '/reale/estero' : '/estero', key: 'foreign', visible: rights.foreign },
     { to: live ? '/reale/scadenziario' : '/scadenziario', key: 'balances', visible: rights.collections && (rights.invoices || rights.received) },
     { to: live ? '/reale/clienti' : '/clienti', key: 'customers', visible: rights.customers },
     { to: live ? '/reale/catalogo' : '/catalogo', key: 'products', visible: rights.products },
@@ -240,7 +241,7 @@ function PersonalArea({ me, owner, path, subject }: { me: Me; owner: Membership;
   const visible = sectionsForUser.some(link => link.to === '/reale/' + screen.split('/')[1]);
   const title = t(owner.role === 'owner' ? 'direct.title' : 'liveTeam.workspace');
   const allowed = visible &&
-    /^\/(?:clienti|ricevute|scadenziario|catalogo|profilo|ddt(?:\/(?:nuovo|ddt_[0-9A-HJKMNP-TV-Z]{26}))?|preventivi(?:\/(?:nuovo|qte_[0-9A-HJKMNP-TV-Z]{26}))?|fatture(?:\/(?:ricorrenti(?:\/(?:rcr|inv)_[0-9A-HJKMNP-TV-Z]{26})?|nuova|inv_[a-zA-Z0-9]+))?)$/.test(screen);
+    /^\/(?:clienti|ricevute|estero(?:\/fpu_[0-9A-HJKMNP-TV-Z]{26})?|scadenziario|catalogo|profilo|ddt(?:\/(?:nuovo|ddt_[0-9A-HJKMNP-TV-Z]{26}))?|preventivi(?:\/(?:nuovo|qte_[0-9A-HJKMNP-TV-Z]{26}))?|fatture(?:\/(?:ricorrenti(?:\/(?:rcr|inv)_[0-9A-HJKMNP-TV-Z]{26})?|nuova|inv_[a-zA-Z0-9]+))?)$/.test(screen);
   return <Frame wide>
     <DirectSession.Provider value={{ owner, opened, subject }}>
       <Rights.Provider value={liveRights(owner)}>

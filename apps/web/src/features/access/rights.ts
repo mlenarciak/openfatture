@@ -28,12 +28,14 @@ export function rightsFor({ role, scopes }: Grant) {
       : role === 'accountant' || role === 'viewer' ? READ_SCOPES : [];
   const can = (scope: OperationScope) => grants(permissions, scope);
   const warehouse = manages || role === 'approver' || (role === 'member' && !!scopes);
+  const foreign = can('company:read') && (role === 'accountant' || (warehouse && can('self_invoices:read')));
   const recurring = can('invoices:read') && (role === 'accountant' || (warehouse && can('recurring_invoices:read')));
   const manageRecurring = recurring && warehouse && can('recurring_invoices:write');
   const statementReader = manages || role === 'accountant' || (role === 'member' && !!scopes && can('statements:read') &&
     can('invoices:read') && can('received_invoices:read') && can('collections:read'));
   const statementWriter = statementReader && can('statements:write');
   return {
+    foreign, recordForeign: foreign && warehouse && can('self_invoices:write'),
     deliveries: role === 'accountant' || (warehouse && can('delivery_notes:read')),
     writeDelivery: warehouse && can('delivery_notes:write'),
     prepareDelivery: warehouse && can('delivery_notes:write') && can('customers:read'),

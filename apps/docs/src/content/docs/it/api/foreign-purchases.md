@@ -14,6 +14,12 @@ sources:
 
 Parti dalla fattura del fornitore. Ogni richiesta riguarda una singola operazione con importo positivo in euro. L’originale rimane presso l’acquirente. **La procedura non assegna numeri fiscali, non invia allo SdI e non registra pagamenti.** Continua a usare il canale autorizzato per gli adempimenti. La bozza resta separata da vendite e ricavi.
 
+## Apri il registro
+
+Seleziona **Acquisti esteri** nell’azienda. L’elenco mostra importo del fornitore, riferimento dell’originale e tipo di documento proposto, se previsto. Filtra per operazione. Se la pagina filtrata è vuota, controlla se sono disponibili altre pagine. Aggiornando l’elenco torni alla prima pagina.
+
+Apri una riga per confrontare fornitore, acquirente, date, voci e IVA. In **Prove e verifiche** trovi l’impronta dell’originale, quella della verifica, le regole e la bozza collegata. Se la bozza prevista manca o non corrisponde, il dettaglio resta bloccato. Ricontrolla l’originale prima di riprovare. Il commercialista può consultare il registro. Per i dipendenti, il solo accesso alle fatture ricevute non è sufficiente. Produzione e prova hanno registri separati.
+
 ## Verifica un servizio
 
 Inizia con un’azienda di prova e dati di esempio. Usa una chiave aziendale con `self_invoices:write` e `company:read`. La lettura è inclusa. Per la sola verifica usa `self_invoices:read` e `company:read`. Titolari, amministratori e approvatori possono registrare. I commercialisti possono consultare. Assegna i permessi ai collaboratori in modo esplicito. Le chiavi per agenti, le vecchie chiavi senza limiti e quelle a livello di account non hanno accesso. Per la verifica in produzione serve la fatturazione diretta attiva per l’azienda.
