@@ -253,3 +253,41 @@ console.log(again.matches, again.findings, again.issue_codes)
 - Verify previous filing with the original provider. Set `submitted` for a prior send. Use `not_submitted` only after ruling it out. A clean comparison gives no permission to send. Keep one numbering authority during migration. Do not recreate an already issued document.
 
 Before choosing a route, [check document type, regime, role and environment](/docs/en/api/invoice-support/).
+
+## Rehearse a numbered ERP file
+
+Use a **test** company, a dedicated `erp` series and a synthetic single-body Italian TD01 in EUR with a domestic VAT-registered buyer. Put `DOCUMENTO DI PROVA - NON VALIDO AI FINI FISCALI` in the first `Causale`. Never transmit this file. The exercise writes to the sandbox register only. No invoice, payment, posting, dispatch job or actual SdI receipt is created.
+
+1. Compare the original with `POST /v1/invoice_submissions/preview`. Supply the series and original XML, plus `filing_status` set to `not_submitted` only after independently ruling out any actual filing. Check `matches`, `test_marker` and `numbering_authority`.
+2. Use [the rehearsal operation](/docs/en/api/operations/simulate-invoice-submission/) with the same bytes and declaration, one stable `client_reference_id` and an `outcome` of `RC`, `MC` or `NS`. In `expected` include the two SHA-256 values from the comparison, the exact number and date, the gross total and the buyer's VAT number from your ERP. A session must have all the required permissions. Use an explicit non-agent test company key with `invoices:read` and `invoice_submissions:read` for reading, plus `invoices:issue` to rehearse.
+3. Save the `ers_` ID. On a lost response, repeat the **same request as the same actor**. A committed request returns `200` and the original outcome. A new attempt returns `201`. Two callers cannot take the same number. On `409` check for intervening history, profile, day or register changes.
+4. To correct a simulated `NS`, change the XML and repeat both calls with `corrects` set to the last rejected attempt ID. Keep the company, supplier, buyer, date, number and reference. One successor can hold that number, even after later invoices. `RC` and `MC` are terminal in this exercise.
+
+[Find all attempts](/docs/en/api/operations/list-invoice-submission-simulations/) by opaque reference or series. Follow `next_cursor` through empty pages. [Read one](/docs/en/api/operations/retrieve-invoice-submission-simulation/) and [download the file](/docs/en/api/operations/download-invoice-submission-simulation/). Base64-decode `content_base64`, check `bytes` and compare the SHA-256 with both `source_sha256` and `simulated_file_sha256`. The file remains byte-identical. The two views share one stored copy. Test working copies expire after 90 days. Keep an independent original. Missing evidence returns `410`.
+
+### Run the Node example
+
+[Download erp-submission.mjs](/docs/examples/erp-submission.mjs) and run it with Node 22 or later. No packages are needed. Set `OF_ORIGIN` to the API origin, `OF_COMPANY` to the test company ID and `OF_API_KEY` through your local secret manager. The script accepts the hosted origin and HTTP on `127.0.0.1`. Put the independently checked terms in a private `review.json` file. Replace the company ID and example values with the synthetic case you created.
+
+```json
+{
+  "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD",
+  "synthetic": true,
+  "not_submitted": true,
+  "series": "ERP",
+  "client_reference_id": "sample-7",
+  "number": "7/ERP",
+  "date": "2026-12-01",
+  "buyer_vat_number": "73635221994",
+  "document_total": "1878.80",
+  "outcome": "NS"
+}
+```
+
+```sh
+node erp-submission.mjs compare invoice.xml review.json
+# Review the result, then use its confirmation value.
+node erp-submission.mjs rehearse invoice.xml review.json "$CONFIRMATION"
+```
+
+The local confirmation binds the file, business, review and chosen scenario. On success the client retrieves and compares the stored bytes. Keep the same confirmation for a retry. To exercise a correction add `corrects` to the JSON, update the file and requested outcome, and obtain a fresh confirmation.

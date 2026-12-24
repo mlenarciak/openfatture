@@ -2805,6 +2805,70 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/test_helpers/invoice_submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List ERP invoice rehearsals
+         * @description Test only, 404 in live. Follow next_cursor through empty filtered pages. Use a series code or an opaque reference to locate all attempts for one document. Use a session or an explicitly scoped, non-agent company key. No sale, posting or real dispatch.
+         */
+        get: operations["listInvoiceSubmissionSimulations"];
+        put?: never;
+        /**
+         * Rehearse an ERP invoice
+         * @description Test only, 404 in live. Repeat the review with exact marked XML, a dedicated ERP register, independent expected values and an opaque reference. Only a simulated NS can be corrected. Keep the previous buyer, date, issuer, number and reference. Identical retries by the same actor return the existing attempt. Use a session or an explicitly scoped, non-agent company key. No sale, posting or real dispatch.
+         */
+        post: operations["simulateInvoiceSubmission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/test_helpers/invoice_submissions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read an ERP rehearsal
+         * @description Test only, 404 in live. Check the outcome and the first attempt. A trial never becomes an invoice or an SdI receipt. Use a session or an explicitly scoped, non-agent company key. No sale, posting or real dispatch.
+         */
+        get: operations["retrieveInvoiceSubmissionSimulation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/test_helpers/invoice_submissions/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve the exact ERP test file
+         * @description Test only, 404 in live. Decode content_base64. Verify the byte count and both SHA-256 values. The same bytes back the original and the simulated payload. Never submit the file. Use a session or an explicitly scoped, non-agent company key. No sale, posting or real dispatch.
+         */
+        get: operations["downloadInvoiceSubmissionSimulation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/test_helpers/invoices/{id}/sdi_notifications": {
         parameters: {
             query?: never;
@@ -13356,11 +13420,38 @@ export type components = {
         };
         /**
          * @example {
+         *       "object": "invoice_submission_file",
+         *       "id": "ers_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD",
+         *       "livemode": false,
+         *       "bytes": 6,
+         *       "source_sha256": "6eb820e0f9762c611c2a77189f686afeca64dfb212e023017e0346e7ab826c39",
+         *       "simulated_file_sha256": "6eb820e0f9762c611c2a77189f686afeca64dfb212e023017e0346e7ab826c39",
+         *       "content_base64": "PHhtbC8+"
+         *     }
+         */
+        InvoiceSubmissionFile: {
+            bytes: number;
+            company: string;
+            /** Format: base64 */
+            content_base64: string;
+            id: string;
+            /** @constant */
+            livemode: false;
+            /** @constant */
+            object: "invoice_submission_file";
+            simulated_file_sha256: string;
+            source_sha256: string;
+        };
+        /**
+         * @example {
          *       "object": "invoice_submission_preview",
          *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
          *       "livemode": false,
          *       "profile_version": 1,
          *       "matches": false,
+         *       "corrects": null,
+         *       "test_marker": false,
          *       "dispatch_allowed": false,
          *       "number_reserved": false,
          *       "transformation": "none",
@@ -13405,6 +13496,7 @@ export type components = {
             } | null;
             bytes: number;
             company: string;
+            corrects: string | null;
             /** @constant */
             dispatch_allowed: false;
             documents: {
@@ -13457,6 +13549,7 @@ export type components = {
                 vat_number: string | null;
             } | null;
             tax_regime: string | null;
+            test_marker: boolean;
             /** @constant */
             transformation: "none";
             transmitter: string | null;
@@ -13470,6 +13563,8 @@ export type components = {
          *     }
          */
         InvoiceSubmissionPreviewRequest: {
+            /** @description Test ERP files only. Identify the latest rejected simulation to compare a correction under its held number. */
+            corrects?: string;
             /** @description Compare with an independent ERP snapshot or a previous review. */
             expected?: {
                 buyer_vat_number?: string;
@@ -13496,6 +13591,221 @@ export type components = {
             filing_status?: "not_submitted" | "submitted" | "unverified";
             /** @description Case-sensitive series code. Defaults to the company’s default register. */
             series?: string;
+            /** @description UTF-8 XML. Use xml_base64 to preserve original file bytes in other encodings. */
+            xml?: string;
+            /**
+             * Format: base64
+             * @description Original file bytes in canonical RFC 4648 base64, without line breaks.
+             */
+            xml_base64?: string;
+        } & (unknown | unknown);
+        /**
+         * @example {
+         *       "object": "invoice_submission_simulation",
+         *       "id": "ers_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD",
+         *       "livemode": false,
+         *       "simulated": true,
+         *       "dispatch_allowed": false,
+         *       "test_marker": true,
+         *       "actor": {
+         *         "type": "user",
+         *         "id": "operator"
+         *       },
+         *       "created": "2026-12-01T10:00:00.000Z",
+         *       "profile_version": 1,
+         *       "client_reference_id": "order-113",
+         *       "corrects": null,
+         *       "first_attempt": "ers_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "attempt": 1,
+         *       "outcome": "RC",
+         *       "numbering_authority": "erp",
+         *       "series": "ERP",
+         *       "series_id": "ser_01JF9B6Z3V8Q4W2N7R5T0YXKCE",
+         *       "year": 2026,
+         *       "sequence": 7,
+         *       "supplier_vat_number": "20150261996",
+         *       "number": "7/ERP",
+         *       "date": "2026-12-01",
+         *       "document_total": "122.00",
+         *       "buyer_vat_number": "73635221994",
+         *       "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "review_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *       "document_type": "TD01",
+         *       "currency": "EUR",
+         *       "bytes": 3050,
+         *       "simulated_file_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "transformation": "none",
+         *       "schemas": [
+         *         "fatturapa-1.2.3"
+         *       ],
+         *       "simulation_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+         *     }
+         */
+        InvoiceSubmissionSimulation: {
+            actor: {
+                id: string;
+                /** @enum {string} */
+                type: "user" | "api_key";
+            };
+            attempt: number;
+            buyer_vat_number: string;
+            bytes: number;
+            client_reference_id: string;
+            company: string;
+            corrects: string | null;
+            /** Format: date-time */
+            created: string;
+            /** @constant */
+            currency: "EUR";
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            date: string;
+            /** @constant */
+            dispatch_allowed: false;
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            document_total: string;
+            /** @constant */
+            document_type: "TD01";
+            first_attempt: string;
+            id: string;
+            /** @constant */
+            livemode: false;
+            number: string;
+            /** @constant */
+            numbering_authority: "erp";
+            /** @constant */
+            object: "invoice_submission_simulation";
+            /** @enum {string} */
+            outcome: "NS" | "RC" | "MC";
+            profile_version: number;
+            review_sha256: string;
+            schemas: string[];
+            sequence: number;
+            series: string;
+            series_id: string;
+            /** @constant */
+            simulated: true;
+            simulated_file_sha256: string;
+            simulation_sha256: string;
+            source_sha256: string;
+            supplier_vat_number: string;
+            /** @constant */
+            test_marker: true;
+            /** @constant */
+            transformation: "none";
+            year: number;
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "data": [
+         *         {
+         *           "object": "invoice_submission_simulation",
+         *           "id": "ers_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD",
+         *           "livemode": false,
+         *           "simulated": true,
+         *           "dispatch_allowed": false,
+         *           "test_marker": true,
+         *           "actor": {
+         *             "type": "user",
+         *             "id": "operator"
+         *           },
+         *           "created": "2026-12-01T10:00:00.000Z",
+         *           "profile_version": 1,
+         *           "client_reference_id": "order-113",
+         *           "corrects": null,
+         *           "first_attempt": "ers_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "attempt": 1,
+         *           "outcome": "RC",
+         *           "numbering_authority": "erp",
+         *           "series": "ERP",
+         *           "series_id": "ser_01JF9B6Z3V8Q4W2N7R5T0YXKCE",
+         *           "year": 2026,
+         *           "sequence": 7,
+         *           "supplier_vat_number": "20150261996",
+         *           "number": "7/ERP",
+         *           "date": "2026-12-01",
+         *           "document_total": "122.00",
+         *           "buyer_vat_number": "73635221994",
+         *           "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *           "review_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *           "document_type": "TD01",
+         *           "currency": "EUR",
+         *           "bytes": 3050,
+         *           "simulated_file_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *           "transformation": "none",
+         *           "schemas": [
+         *             "fatturapa-1.2.3"
+         *           ],
+         *           "simulation_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+         *         }
+         *       ],
+         *       "next_cursor": null,
+         *       "has_more": false
+         *     }
+         */
+        InvoiceSubmissionSimulationList: {
+            data: components["schemas"]["InvoiceSubmissionSimulation"][];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
+         * @example {
+         *       "series": "ERP",
+         *       "client_reference_id": "order-113",
+         *       "filing_status": "not_submitted",
+         *       "expected": {
+         *         "number": "7/ERP",
+         *         "date": "2026-12-01",
+         *         "document_total": "122.00",
+         *         "buyer_vat_number": "73635221994",
+         *         "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *         "review_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+         *       },
+         *       "outcome": "RC",
+         *       "xml": "<FatturaElettronica versione=\"FPR12\"/>"
+         *     }
+         */
+        InvoiceSubmissionSimulationRequest: {
+            /** @description One stable ERP transaction reference. Keep it when correcting a simulated rejection. */
+            client_reference_id: string;
+            /** @description Only the most recent rejected simulation in this lineage, confirmed again in the comparison. */
+            corrects?: string;
+            expected: {
+                buyer_vat_number: string;
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date: string;
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                document_total: string;
+                number: string;
+                review_sha256: string;
+                source_sha256: string;
+            };
+            /** @constant */
+            filing_status: "not_submitted";
+            /**
+             * @description Choose one sandbox outcome. Only NS can be corrected.
+             * @enum {string}
+             */
+            outcome: "NS" | "RC" | "MC";
+            series: string;
             /** @description UTF-8 XML. Use xml_base64 to preserve original file bytes in other encodings. */
             xml?: string;
             /**
@@ -30286,6 +30596,206 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatementAdjustment"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listInvoiceSubmissionSimulations: {
+        parameters: {
+            query?: {
+                client_reference_id?: string;
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+                series?: string;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Attempts with unchanged source and simulated file hashes. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceSubmissionSimulationList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    simulateInvoiceSubmission: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceSubmissionSimulationRequest"];
+            };
+        };
+        responses: {
+            /** @description Previous outcome for an identical request. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceSubmissionSimulation"];
+                };
+            };
+            /** @description Recorded a new sandbox outcome. */
+            201: {
+                headers: {
+                    Location: components["headers"]["Location"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceSubmissionSimulation"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveInvoiceSubmissionSimulation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A single immutable ERP attempt. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceSubmissionSimulation"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    downloadInvoiceSubmissionSimulation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The original marked XML bytes in base64. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceSubmissionFile"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

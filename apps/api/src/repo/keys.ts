@@ -36,7 +36,7 @@ const fileNamePrefix = matching(/^[A-Z]{2}[0-9A-Z]{1,28}$/, 'file-name prefix');
 const fileNameProgressive = matching(/^[0-9A-Za-z]{5}$/, 'file-name progressive');
 
 /** Types of the mode partition `CMP#<cmp>#<mode>` addressed by one object ID (§4.5). */
-export const PARTITION_TYPES = ['CUS', 'PRD', 'SER', 'INV', 'SINV', 'FPUR', 'RIN', 'COL', 'PAY', 'STM', 'RCR', 'QTE', 'DDT', 'DBI', 'NTF', 'WE', 'INS', 'PUR', 'IMP', 'EXP', 'EVT', 'AUD', 'MAIL'] as const;
+export const PARTITION_TYPES = ['CUS', 'PRD', 'SER', 'INV', 'SINV', 'FPUR', 'ERP', 'RIN', 'COL', 'PAY', 'STM', 'RCR', 'QTE', 'DDT', 'DBI', 'NTF', 'WE', 'INS', 'PUR', 'IMP', 'EXP', 'EVT', 'AUD', 'MAIL'] as const;
 export type PartitionType = typeof PARTITION_TYPES[number];
 /** GSI1 lists (§4.5 AP2–AP7). */
 export const LIST_TYPES = ['INV', 'SINV', 'RIN', 'COL', 'PAY', 'CUS'] as const;
@@ -103,6 +103,9 @@ export const keys = Object.freeze({
   deliveryNoteNumber: (scope: TenantScope, fingerprint: string): Key => ({ pk: partition(scope), sk: 'DNUM#' + hex(fingerprint) }),
   deliveryNoteAction: (scope: TenantScope, note: string, version: number): Key =>
     ({ pk: partition(scope), sk: `DSTEP#${id(note)}#${padded(version, 9)}` }),
+  submissionReference: (scope: TenantScope, reference: string): Key => ({ pk: partition(scope), sk: 'ERPREF#' + hex(reference) }),
+  submissionSource: (scope: TenantScope, sha256: string): Key => ({ pk: partition(scope), sk: 'ERPFILE#' + hex(sha256) }),
+  submissionCorrection: (scope: TenantScope, first: string): Key => ({ pk: partition(scope), sk: 'ERPNEXT#' + id(first) }),
   selfTrialCounter: (scope: TenantScope, period: number): Key => ({ pk: partition(scope), sk: 'AFTESTSEQ#' + year(period) }),
   selfTrialNumber: (scope: TenantScope, period: number, sequence: number): Key =>
     ({ pk: partition(scope), sk: ['AFTESTNUM', year(period), documentNumber(sequence)].join('#') }),
@@ -318,6 +321,7 @@ export const statementActivityQuery = (scope: TenantScope, source: 'movement' | 
 export const deliveryBillingsFor = (scope: TenantScope, note: string) =>
   ({ pk: partition(scope), sk: { prefix: `DBLINK#${id(note)}#` }, order: 'desc' as const });
 export const deliveryNoteQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'DDT#' }, order: 'desc' as const });
+export const submissionQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'ERP#' }, order: 'desc' as const });
 export const foreignPurchaseQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'FPUR#' }, order: 'desc' as const });
 export const recurringQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'RCR#' }, order: 'desc' as const });
 export const quoteQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'QTE#' }, order: 'desc' as const });

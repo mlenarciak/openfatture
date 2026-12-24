@@ -253,3 +253,41 @@ console.log(again.matches, again.findings, again.issue_codes)
 - Controlla l’invio con il gestore precedente. Indica `submitted` se c’è già stato un invio e `not_submitted` solo dopo averlo escluso. Il confronto non autorizza l’invio. Durante il passaggio usa un solo sistema di numerazione. Evita di ricreare un documento già emesso.
 
 Prima di scegliere un’operazione [controlla tipo documento, regime, ruolo e ambiente](/docs/it/api/invoice-support/).
+
+## Prova un file numerato dal gestionale
+
+Usa un’azienda di **test**, un sezionale dedicato `erp` e una TD01 italiana di fantasia in euro con un solo corpo e un cliente con partita IVA italiana. Inserisci `DOCUMENTO DI PROVA - NON VALIDO AI FINI FISCALI` nella prima `Causale`. Non trasmettere mai il file. La prova aggiorna solo il sezionale di test. Non crea fatture, pagamenti, registrazioni contabili, invii in coda o ricevute effettive dello SdI.
+
+1. Confronta l’originale con `POST /v1/invoice_submissions/preview`. Invia sezionale e XML originale. Indica `not_submitted` in `filing_status` solo dopo aver escluso qualsiasi invio effettivo. Controlla `matches`, `test_marker` e `numbering_authority`.
+2. [Simula l’esito](/docs/it/api/operations/simulate-invoice-submission/) con gli stessi byte e la stessa dichiarazione, un `client_reference_id` stabile e un `outcome` tra `RC`, `MC` e `NS`. In `expected` inserisci le due impronte SHA-256 del confronto e i valori del gestionale per numero esatto, data, totale documento e partita IVA del cliente. Usa una sessione autorizzata oppure una chiave aziendale di prova non assegnata a un agente, con `invoices:read` e `invoice_submissions:read` per leggere e anche `invoices:issue` per la simulazione.
+3. Conserva l’ID `ers_`. Se perdi la risposta, ripeti **la stessa richiesta con la stessa identità**. Una richiesta già registrata restituisce `200` e l’esito originale. Un nuovo tentativo restituisce `201`. Due richieste simultanee non possono occupare lo stesso numero. Con `409` verifica se sono cambiati lo storico, il profilo, il giorno o il sezionale.
+4. Per correggere uno scarto simulato `NS` modifica l’XML e ripeti entrambe le chiamate indicando in `corrects` l’ID dell’ultimo tentativo scartato. Mantieni azienda, fornitore, cliente, data, numero e riferimento. Una sola correzione può riprendere il numero anche dopo altre fatture. Gli esiti `RC` e `MC` chiudono la prova.
+
+[Cerca i tentativi](/docs/it/api/operations/list-invoice-submission-simulations/) per riferimento privo di dati personali o per sezionale. Segui `next_cursor` anche dopo una pagina vuota. [Leggi un tentativo](/docs/it/api/operations/retrieve-invoice-submission-simulation/) e [scarica il file](/docs/it/api/operations/download-invoice-submission-simulation/). Decodifica `content_base64`, controlla `bytes` e confronta l’impronta SHA-256 con `source_sha256` e `simulated_file_sha256`. I byte sono identici e una sola copia rappresenta sia l’originale sia il file simulato. Le copie di lavoro in modalità test scadono dopo 90 giorni. Conserva un originale separato. Se il file manca, la risposta è `410`.
+
+### Esegui l’esempio per Node
+
+[Scarica erp-submission.mjs](/docs/examples/erp-submission.mjs) e usa Node 22 o successivo, senza pacchetti aggiuntivi. Imposta `OF_ORIGIN` con l’origine dell’API, `OF_COMPANY` con l’ID dell’azienda di prova e `OF_API_KEY` tramite il gestore locale dei segreti. Lo script accetta l’origine del servizio e HTTP su `127.0.0.1`. Scrivi i dati verificati separatamente in un file privato `review.json`. Sostituisci l’ID dell’azienda e i valori di esempio con quelli del tuo caso di fantasia.
+
+```json
+{
+  "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD",
+  "synthetic": true,
+  "not_submitted": true,
+  "series": "ERP",
+  "client_reference_id": "sample-7",
+  "number": "7/ERP",
+  "date": "2026-12-01",
+  "buyer_vat_number": "73635221994",
+  "document_total": "1878.80",
+  "outcome": "NS"
+}
+```
+
+```sh
+node erp-submission.mjs compare invoice.xml review.json
+# Controlla il risultato e usa il valore di confirmation.
+node erp-submission.mjs rehearse invoice.xml review.json "$CONFIRMATION"
+```
+
+La conferma locale lega il file, l’azienda, il confronto e l’esito scelto. Dopo la simulazione lo script scarica e confronta i byte salvati. Riusa la stessa conferma per ripetere una richiesta. Per provare una correzione aggiungi `corrects` al JSON, aggiorna il file e l’esito e ottieni una nuova conferma.

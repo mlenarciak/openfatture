@@ -1096,6 +1096,7 @@ All sources (Aruba push, Aruba poll, sandbox, manual import, PEC) produce `Provi
 - **Event types (v1):**
   - `invoice.{created, updated, deleted, finalized, reopened, voided, queued, submitting, submitted, delivered, not_delivered, rejected, transmission_failed, reconciling, payment_recorded, paid, overdue, credit_noted}`;
   - `foreign_purchase.recorded` (internal, reviewed supplier evidence with or without a linked self-invoice draft),
+  - `invoice_submission.simulated` (internal exercise using a marked XML file and a dedicated test ERP series),
   - `self_invoice.simulated` (internal sandbox exercise, never a submission or an SdI notification),
   - `self_invoice.{created, finalized, submitted, delivered, rejected}`;
   - `received_invoice.{created, updated}`;

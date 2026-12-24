@@ -249,6 +249,14 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Check the delivery note', it: 'Verifica il DDT' },
     detail: { en: 'Reload the note. Check the original reference, status, date, parties, next number and quantities before retrying.', it: 'Ricarica il DDT. Ricontrolla riferimento, stato, data, soggetti, prossimo numero e quantità prima di riprovare.' },
   },
+  invoice_submission_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Check the ERP file and register', it: 'Verifica il file del gestionale e il sezionale' },
+    detail: {
+      en: 'Repeat the comparison. Check the original file, company, previous test outcome and next number before retrying.',
+      it: 'Ripeti il confronto. Prima di riprovare, controlla il file originale, l’azienda, l’esito di prova precedente e il prossimo numero.',
+    },
+  },
   self_invoice_simulation_conflict: {
     status: 409, retryable: false,
     title: { en: 'Check the test history', it: 'Verifica le simulazioni' },
