@@ -20,3 +20,5 @@
   .recurring-calendar li { grid-template-columns: 1.75rem minmax(0,1fr); gap: .25rem .4rem; }
   .recurring-calendar .cycle-result { grid-column: 2; justify-items: start; text-align: start; }
 }
+.plan-dates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .85rem; }
+.recurring-setup .trade-file a { justify-self: start; }

@@ -49,5 +49,5 @@ export function useReviewedWrite() {
       if (!controller.signal.aborted) setBusy(false);
     }
   }
-  return { run, busy, failure };
+  return { run, busy, failure, clear: () => setFailure(undefined) };
 }

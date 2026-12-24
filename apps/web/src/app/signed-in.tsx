@@ -240,7 +240,7 @@ function PersonalArea({ me, owner, path, subject }: { me: Me; owner: Membership;
   const visible = sectionsForUser.some(link => link.to === '/reale/' + screen.split('/')[1]);
   const title = t(owner.role === 'owner' ? 'direct.title' : 'liveTeam.workspace');
   const allowed = visible &&
-    /^\/(?:clienti|ricevute|scadenziario|catalogo|profilo|ddt(?:\/(?:nuovo|ddt_[0-9A-HJKMNP-TV-Z]{26}))?|preventivi(?:\/(?:nuovo|qte_[0-9A-HJKMNP-TV-Z]{26}))?|fatture(?:\/(?:ricorrenti(?:\/rcr_[0-9A-HJKMNP-TV-Z]{26})?|nuova|inv_[a-zA-Z0-9]+))?)$/.test(screen);
+    /^\/(?:clienti|ricevute|scadenziario|catalogo|profilo|ddt(?:\/(?:nuovo|ddt_[0-9A-HJKMNP-TV-Z]{26}))?|preventivi(?:\/(?:nuovo|qte_[0-9A-HJKMNP-TV-Z]{26}))?|fatture(?:\/(?:ricorrenti(?:\/(?:rcr|inv)_[0-9A-HJKMNP-TV-Z]{26})?|nuova|inv_[a-zA-Z0-9]+))?)$/.test(screen);
   return <Frame wide>
     <DirectSession.Provider value={{ owner, opened, subject }}>
       <Rights.Provider value={liveRights(owner)}>

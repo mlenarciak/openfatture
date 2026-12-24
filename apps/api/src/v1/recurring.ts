@@ -2,14 +2,14 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { todayInRome } from '@openfatture/domain';
-import { recurringQuery, type Storage } from '../repo/index.js';
+import { keys, recurringQuery, type Storage } from '../repo/index.js';
 import { companyAccess } from './auth.js';
 import { requirePermission } from './authz.js';
 import { nextPage } from './commercial.js';
 import { step } from './recurring-actions.js';
 import { plan, type Readers } from './recurring-plan.js';
 import { changeInput, createInput, draftInput, filter, list, planInput, preview, publicRow, recurrenceId, recurring, summary } from './recurring-schema.js';
-import { checked, createSchedule, readSchedule } from './recurring-store.js';
+import { checked, createSchedule, damaged, readSchedule } from './recurring-store.js';
 import { json, problemResponses } from './schemas.js';
 
 const path = '/recurring_invoices';
@@ -72,6 +72,20 @@ export function recurringRoutes(app: FastifyInstance, storage: Storage, now: () 
   }, async (request, reply) => {
     const { scope } = await access(request, reply, 'read');
     const { cursor, limit, ...filters } = request.query;
+    // Only one schedule can own an original. Opening setup for a past invoice must
+    // not walk all of the company's historical plans looking for a single active one.
+    if (!cursor && !filters.due && filters.source && (filters.status === 'active' || filters.status === 'paused')) {
+      const current = await repo.read(scope, keys.recurrenceSource(scope, filters.source));
+      const data: ReturnType<typeof summary>[] = [];
+      if (current && !current.closed) {
+        const id = recurrenceId.safeParse(current.id);
+        if (!id.success) throw damaged();
+        const row = await readSchedule(storage, scope, id.data);
+        if (row.source.id !== filters.source) throw damaged();
+        if (row.status === filters.status) data.push(summary(row));
+      }
+      return { object: 'list' as const, data, has_more: false, next_cursor: null };
+    }
     const day = todayInRome(now());
     const page = await repo.list(await storage.cursors(), {
       binding: { list: 'recurring_invoices', scope, filters: { ...filters, ...(filters.due && { day }) } },
