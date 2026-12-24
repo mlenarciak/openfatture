@@ -20,6 +20,14 @@ Select **Foreign purchases** in the company workspace. The list shows the suppli
 
 Open an entry to compare supplier, buyer, dates, lines and VAT. **Evidence and checks** shows the original file fingerprint, review digest, rules and linked draft. A missing or inconsistent draft blocks the detail. Check the original before retrying. An accountant can read this register. Employee access to ordinary supplier invoices alone does not grant access here. Production entries and test entries are separate.
 
+## Record a purchase in the app
+
+1. Choose **Record a purchase**. Use one supplier invoice for one positive EUR transaction. Confirm the type of purchase, supplier country, tax ID without a repeated EU prefix and supplier regime. Do not select the outside-territory case solely because the amount is small.
+2. Enter the original number, issue and receipt dates and transaction date. Choose the original file, up to 32 MiB. The browser sends the file digest with the details you enter. Keep the original in your own records.
+3. Enter each description, net amount in euros and applicable Italian rate. Review how the browser interpreted the decimal separator. A change to or from outside-territory treatment clears the rate choices.
+4. Choose **Review purchase**. Compare parties, tax summaries, proposed date and original fingerprint. Check the existing reporting channels independently. If you edit anything, review the result and confirm both checks again.
+5. The confirmation saves the immutable purchase and any linked draft. If a response goes missing, retry without changing the review or check the register first. A complete record here does not replace filing, accounting, preservation or VAT payment.
+
 ## Review a service
 
 Start with a test company and synthetic data. Use a company key with `self_invoices:write` and `company:read`. Read access is included. For review alone use `self_invoices:read` and `company:read`. Owners, administrators and approvers have write access. Accountants can review. Assign employee scopes explicitly. Agent, legacy unrestricted and account-level keys cannot use these routes. A production review needs active direct billing for this company.

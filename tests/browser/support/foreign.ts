@@ -29,7 +29,7 @@ export function foreignFixture(api: string, company: string, request: APIRequest
   }
   async function open(page: Page, locale: Locale = 'it', actor = 'owner') {
     const calls: { method: string; path: string; status: number; body?: any }[] = [];
-    const control = { wrongMode: false, wrongDigest: false, wrongDraft: false };
+    const control = { wrongMode: false, wrongDigest: false, wrongDraft: false, dropRecord: false, badPreview: false, changedActor: false };
     await chooseLanguage(page, locale);
     await hostedOwner(page);
     await page.route(/\/v1\/.*/, async route => {
@@ -39,9 +39,20 @@ export function foreignFixture(api: string, company: string, request: APIRequest
       const h = current.headers();
       const response = await route.fetch({ url: api + pathname + search, headers: { ...h, authorization: 'Bearer user:' + actor }, maxRedirects: 0 });
       calls.push({ path: pathname, method: current.method(), status: response.status(), body: current.postData() ? current.postDataJSON() : undefined });
+      if (control.changedActor && pathname === '/v1/me') {
+        const me = await response.json();
+        return route.fulfill({ json: { ...me, user: { ...me.user, subject: 'replaced' } } });
+      }
       if (pathname.startsWith(root) || pathname.startsWith(drafts)) {
         expect(h['openfatture-mode']).toBe(mode);
         expect(h['openfatture-company']).toBe(company);
+        if (response.ok() && control.dropRecord && current.method() === 'POST' && pathname === root) {
+          control.dropRecord = false;
+          return route.abort('failed');
+        }
+        if (response.ok() && control.badPreview && pathname === root + '/preview') {
+          return route.fulfill({ json: { ...await response.json(), review_sha256: '0'.repeat(64) } });
+        }
         if (response.ok() && current.method() === 'GET' && pathname.startsWith(root + '/')) {
           if (control.wrongMode) return route.fulfill({ json: { ...await response.json(), livemode: !live } });
           if (control.wrongDigest) return route.fulfill({ json: { ...await response.json(), review_sha256: '0'.repeat(64) } });
