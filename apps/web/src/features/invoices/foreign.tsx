@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { NativeSelectOption } from '@/components/ui/native-select';
 import { useI18n } from '@/i18n';
 import { useCommercial, type Commercial, type Operator } from './commercial-workspace';
+import Entry from './foreign-form';
 import { inspectPair, inspectRegister, inspectSource, type Category, validSource } from './foreign-model';
 import { Evidence, Review, Treatment } from './foreign-summary';
 import { TestBadge } from './invoice-page';
@@ -32,8 +33,15 @@ function List({ workspace }: { workspace: Commercial }) {
   const first = !filter && pages.index === 1 && !page.data?.has_more;
   return <div className="invoice-page trade-work">
     <div className="page-heading">
-      <PageTitle text={t('workspace.foreign')}>{t('workspace.foreign')}</PageTitle>
-      {!live && <TestBadge />}
+      <div className="flex flex-wrap items-center gap-3">
+        <PageTitle text={t('workspace.foreign')}>{t('workspace.foreign')}</PageTitle>
+        {!live && <TestBadge />}
+      </div>
+      {workspace.rights.recordForeign && <Button asChild>
+        <Link to={live ? '/reale/estero/$id' : '/estero/$id'} params={{ id: 'nuovo' }} state={{ workspaceCompany: company }}>
+          {t('foreignEntry.add')}
+        </Link>
+      </Button>}
     </div>
     <p>{t('foreign.lead')}</p>
     <div className="trade-tools" tabIndex={-1} ref={pages.top}>
@@ -104,7 +112,8 @@ export default function Foreign({ company, id }: { company: string; id?: string 
   const { t } = useI18n();
   const workspace = useCommercial(company, 'foreign');
   const { live, keys, rights } = workspace;
-  const valid = rights.foreign && !!id && validSource(id);
+  const create = id === 'nuovo' && rights.recordForeign;
+  const valid = rights.foreign && !!id && (create || validSource(id));
   const owner = useQuery({ queryKey: [...keys.foreign(company), 'access', id], enabled: valid, retry: false, gcTime: 0,
     staleTime: Infinity, queryFn: ({ signal }) => workspace.operator(signal),
   });
@@ -116,6 +125,7 @@ export default function Foreign({ company, id }: { company: string; id?: string 
     </Link>}
     {!id && rights.foreign ? <List workspace={workspace} /> : !valid ? <p>{t('foreign.missing')}</p>
       : owner.isPending ? <Pending /> : owner.error ? <Failure error={owner.error} retry={() => void owner.refetch()} />
+        : create ? <Entry workspace={workspace} owner={owner.data} />
         : <Detail workspace={workspace} owner={owner.data} id={id} />}
   </div>;
 }

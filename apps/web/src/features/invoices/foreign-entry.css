@@ -1,0 +1,18 @@
+.foreign-entry .foreign-pair, .foreign-entry .foreign-item {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,13rem),1fr));
+  align-items: start; gap: .85rem;
+}
+.foreign-entry > fieldset, .foreign-entry .trade-grid > fieldset {
+  min-inline-size: 0; margin: 0; background: var(--background);
+}
+.foreign-entry :is(.text-field,input,select) { max-width: 100%; min-width: 0; }
+.foreign-entry [data-foreign] { justify-self: start; }
+.foreign-entry .foreign-item { border-block-start: 1px solid var(--border); padding-top: .9rem; }
+.foreign-entry .foreign-item button { align-self: end; justify-self: start; }
+@media (min-width: 900px) {
+  .foreign-entry .foreign-item { grid-template-columns: minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto; }
+}
+.foreign-entry .foreign-file { display: grid; align-items: start; gap: .45rem; cursor: pointer; }
+.foreign-file span { padding: .5rem .75rem; border: 1px solid var(--border); text-align: center; }
+.foreign-file:focus-within span { outline: 2px solid currentColor; outline-offset: 2px; }
+.foreign-file + div [role=status] { color: var(--text-accent); font-size: .82rem; }

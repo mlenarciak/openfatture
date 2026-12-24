@@ -20,6 +20,14 @@ Seleziona **Acquisti esteri** nell’azienda. L’elenco mostra importo del forn
 
 Apri una riga per confrontare fornitore, acquirente, date, voci e IVA. In **Prove e verifiche** trovi l’impronta dell’originale, quella della verifica, le regole e la bozza collegata. Se la bozza prevista manca o non corrisponde, il dettaglio resta bloccato. Ricontrolla l’originale prima di riprovare. Il commercialista può consultare il registro. Per i dipendenti, il solo accesso alle fatture ricevute non è sufficiente. Produzione e prova hanno registri separati.
 
+## Registra un acquisto dal sito
+
+1. Scegli **Registra un acquisto**. Usa una fattura del fornitore per una singola operazione positiva in euro. Verifica tipo di acquisto, paese del fornitore, identificativo senza ripetere il prefisso IVA UE e regime del fornitore. Un importo basso da solo non giustifica il fuori campo per territorialità.
+2. Inserisci numero dell’originale, data della fattura, data di ricezione e data dell’operazione. Seleziona il file originale, fino a 32 MiB. Il browser invia l’impronta del file insieme ai dati inseriti. Conserva l’originale nel tuo archivio.
+3. Indica per ogni voce la descrizione, l’importo netto in euro e l’aliquota IVA italiana applicabile. Verifica come è stato interpretato il separatore decimale. Passando da o verso il fuori campo per territorialità, dovrai riselezionare le aliquote.
+4. Scegli **Verifica acquisto**. Confronta soggetti, riepiloghi IVA, data proposta e impronta dell’originale. Verifica gli altri canali di comunicazione. Dopo una modifica, ricontrolla il risultato e conferma di nuovo entrambe le verifiche.
+5. La conferma salva l’acquisto non modificabile e l’eventuale bozza collegata. Se perdi la risposta, riprova senza modificare la verifica o controlla prima il registro. La registrazione non sostituisce comunicazione, contabilità, conservazione o versamento IVA.
+
 ## Verifica un servizio
 
 Inizia con un’azienda di prova e dati di esempio. Usa una chiave aziendale con `self_invoices:write` e `company:read`. La lettura è inclusa. Per la sola verifica usa `self_invoices:read` e `company:read`. Titolari, amministratori e approvatori possono registrare. I commercialisti possono consultare. Assegna i permessi ai collaboratori in modo esplicito. Le chiavi per agenti, le vecchie chiavi senza limiti e quelle a livello di account non hanno accesso. Per la verifica in produzione serve la fatturazione diretta attiva per l’azienda.

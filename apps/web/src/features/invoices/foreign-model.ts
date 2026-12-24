@@ -1,10 +1,12 @@
 import type { components } from '@/api/v1-schema';
-import { isCivilDate, todayInRome } from '@openfatture/domain/civil-date';
+import { isCivilDate, todayInRome, type CivilDate } from '@openfatture/domain/civil-date';
 import { assessForeignPurchase, foreignPurchaseCases, integrationTypes, type ForeignRules } from '@openfatture/domain/foreign-purchase';
 import { LocalizedError } from '@/i18n';
 import { canonical, checksum } from '@/lib/checksum';
 
 declare const __FOREIGN_RULES__: ForeignRules;
+export const rates = [...new Set(__FOREIGN_RULES__.flatMap(rule => rule.rates))];
+export const assessmentFor = (purchase: unknown, date: CivilDate) => assessForeignPurchase(purchase, date, __FOREIGN_RULES__);
 export type Purchase = components['schemas']['ForeignPurchase'];
 export type Preview = components['schemas']['ForeignPurchasePreview'];
 export type Draft = components['schemas']['SelfInvoice'];
@@ -55,7 +57,7 @@ export async function inspectTerms(data: Terms, ctx: Area) {
         !example.schemas.length || !Number.isSafeInteger(example.bytes) || example.bytes < 1 : example !== null) ||
       review_sha256 !== await checksum(terms)) throw invalid();
   try {
-    const expected = assessForeignPurchase(purchase, reviewed_on, __FOREIGN_RULES__);
+    const expected = assessmentFor(purchase, reviewed_on);
     if (!same(expected.purchase, purchase) || !same(expected.assessment, assessment)) throw invalid();
   } catch { throw invalid(); }
 }
