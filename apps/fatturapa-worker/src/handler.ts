@@ -4,8 +4,8 @@
  * request, its only output the response.
  */
 import { z } from 'zod';
-import { civilDateSchema } from '@openfatture/domain';
-import { MAX_INVOICE_FILE_BYTES, renderInvoice, ruleSourceOn, validateInvoiceXml, type RenderIssue, type ValidateOptions, type ValidationReport } from '@openfatture/fatturapa';
+import { civilDateSchema, foreignPurchaseInput, ForeignPurchaseError, invoiceCriticalProfileSchema } from '@openfatture/domain';
+import { MAX_INVOICE_FILE_BYTES, renderInvoice, renderSelfInvoiceExample, ruleSourceOn, validateInvoiceXml, type RenderIssue, type ValidateOptions, type ValidationReport } from '@openfatture/fatturapa';
 import { referenceSource, schemaIds } from '@openfatture/fatturapa/references';
 import { deliveryPaper } from './delivery-paper.js';
 import { inspectReceipt } from './receipt.js';
@@ -20,6 +20,10 @@ const requestSchema = z.discriminatedUnion('op', [
     simplified_schemas: checked.schemas.refine(ids => ids.every(id => referenceSource(id).root === 'FatturaElettronicaSemplificata')).optional(),
   })
     .refine(request => (request.xml === undefined) !== (request.xml_base64 === undefined)),
+  z.strictObject({
+    op: z.literal('self_invoice_example'), purchase: foreignPurchaseInput, buyer: invoiceCriticalProfileSchema,
+    test_sequence: z.int().min(1).max(999999999).optional(), ...checked,
+  }),
   z.object({ op: z.literal('render_check'), invoice: z.record(z.string(), z.unknown()), issuer: z.record(z.string(), z.unknown()), number: z.string().max(64), mode: z.enum(['test', 'live']), ...checked }),
   z.strictObject({
     op: z.literal('pdf'), updated: z.iso.datetime(), invoice: z.record(z.string(), z.unknown()), mode: z.enum(['test', 'live']), locale: z.enum(['it', 'en']),
@@ -89,6 +93,20 @@ export async function handle(event: unknown): Promise<WorkerResponse> {
         : { ok: true, op: 'validate', report };
     }
     case 'inspect_receipt': return { ok: true, op: request.op, receipt: await inspectReceipt(Buffer.from(request.xml_base64, 'base64')) };
+    case 'self_invoice_example': {
+      let xml: string;
+      try {
+        xml = renderSelfInvoiceExample({ purchase: request.purchase, buyer: request.buyer, as_of: request.reception_date,
+          ...(request.test_sequence !== undefined && { test_sequence: request.test_sequence }) }).xml;
+      } catch (error) {
+        if (error instanceof RangeError || error instanceof ForeignPurchaseError || error instanceof z.ZodError) {
+          return { ok: false, op: request.op, error: 'invalid_request' };
+        }
+        throw error;
+      }
+      return { ok: true, op: request.op, xml,
+        report: await validate(xml, { schemas: request.schemas, reception_date: request.reception_date }) };
+    }
     case 'render_check': return renderCheck(request as unknown as RenderCheckRequest);
     case 'delivery_pdf':
     case 'pdf': {

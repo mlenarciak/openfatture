@@ -3,6 +3,7 @@
  */
 export const EMPLOYEE_SCOPES = [
   'company:read', 'customers:read', 'customers:write', 'products:read', 'products:write',
+  'self_invoices:read', 'self_invoices:write',
   'recurring_invoices:read', 'recurring_invoices:write',
   'quotes:read', 'quotes:write', 'quotes:decide',
   'delivery_notes:read', 'delivery_notes:write', 'delivery_notes:issue',
@@ -22,6 +23,7 @@ export const ISSUE_SCOPES = ['company:read', 'customers:write', 'products:read',
 
 export const READ_GRANTS = {
   'delivery_notes:read': ['delivery_notes:read', 'delivery_notes:write', 'delivery_notes:issue'],
+  'self_invoices:read': ['self_invoices:read', 'self_invoices:write'],
   'recurring_invoices:read': ['recurring_invoices:read', 'recurring_invoices:write'],
   'quotes:read': ['quotes:read', 'quotes:write', 'quotes:decide'],
   'statements:read': ['statements:read', 'statements:write'],
@@ -41,7 +43,7 @@ export function grants(scopes: readonly string[], capability: OperationScope): b
 
 /** Invoice and administration capabilities that are never assignable to an agent. */
 export const agentRestricted = (scope: string): boolean =>
-  ['company:write', 'companies:write', 'invoices:issue', 'invoices:send', 'transmissions:write', 'received_invoices:review', 'communications:read', 'communications:write', 'statements:read', 'statements:write', 'quotes:read', 'quotes:write', 'quotes:decide', 'delivery_notes:read', 'delivery_notes:write', 'delivery_notes:issue', 'recurring_invoices:read', 'recurring_invoices:write'].includes(scope);
+  ['company:write', 'companies:write', 'invoices:issue', 'invoices:send', 'transmissions:write', 'received_invoices:review', 'communications:read', 'communications:write', 'statements:read', 'statements:write', 'quotes:read', 'quotes:write', 'quotes:decide', 'delivery_notes:read', 'delivery_notes:write', 'delivery_notes:issue', 'recurring_invoices:read', 'recurring_invoices:write', 'self_invoices:read', 'self_invoices:write'].includes(scope);
 
 /** Management keys can only delegate an explicit subset, including implied read permissions. */
 export const mayDelegate = (ceiling: readonly OperationScope[], requested: readonly string[]) => requested.length > 0 &&

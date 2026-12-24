@@ -35,6 +35,7 @@ import { deliveryPdfRoutes } from './delivery-pdf.js';
 import { deliveryBillingRoutes } from './delivery-billing.js';
 import { deliveryNoteRoutes } from './delivery-notes.js';
 import { automaticRoutes } from './recurring-automatic.js';
+import { foreignRoutes } from './foreign-purchases.js';
 import { recurringRoutes } from './recurring.js';
 import { quoteRoutes } from './quotes.js';
 import { invoiceRoutes } from './invoices.js';
@@ -440,6 +441,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   };
   // Keep the PDF link schema and the archive reader local to HTTP route registration.
   purchaseRoutes(app, { ...invoices, archive: options.fiscalArchive });
+  foreignRoutes(app, invoices);
   historyRoutes(app, invoices);
   historicalCreditRoutes(app, { ...invoices, archive: options.fiscalArchive });
   periodRoutes(app, invoices);

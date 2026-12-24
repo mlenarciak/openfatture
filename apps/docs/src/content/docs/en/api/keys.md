@@ -18,6 +18,7 @@ For a hosted S.r.l. example with PHP, TypeScript or curl, [send a first test inv
 | Billing specialist issuing approved drafts | `invoices:issue` | Reads invoices and fixes numbers. No draft edits or submission |
 | Dispatch worker | `invoices:send` | Queues a finalized ID without reading the full invoice |
 | [Delivery notes](/docs/en/api/delivery-notes/) | `delivery_notes:read`, `delivery_notes:write` or `delivery_notes:issue` | Preparing or numbering a DDT also requires `customers:read`. |
+| [Foreign purchases](/docs/en/api/foreign-purchases/) | `self_invoices:read` or `self_invoices:write` | Also grant `company:read`. No live filing. |
 | [Recurring invoices](/docs/en/api/recurring-invoices/) | `recurring_invoices:read` or `recurring_invoices:write` | Also needs invoice read. To generate drafts add `invoices:write` and `customers:read`. |
 | [Quotes](/docs/en/api/quotes/) | `quotes:read`, `quotes:write` or `quotes:decide` | Separate the decision from preparation. Conversion also requires `invoices:write`. |
 | [Statement import](/docs/en/api/statements/) | `statements:write`, `collections:read`, `invoices:read`, `received_invoices:read` | No cash posting or bank connection |

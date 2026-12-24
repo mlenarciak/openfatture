@@ -1243,6 +1243,8 @@ components:
                             - customers:write
                             - products:read
                             - products:write
+                            - self_invoices:read
+                            - self_invoices:write
                             - recurring_invoices:read
                             - recurring_invoices:write
                             - quotes:read
@@ -18357,6 +18359,1895 @@ components:
               review_sha256: 54ea3789ce787a809bcb16f022d95e6373fbce1ec2d2071c65373ce6f07afb5d
               state_sha256: 0158f5b02bf7f1e18c9da75990aeb09aec4f21d4a647b7e68f685b3ef48132c8
               customer_name: Cliente Sintetico S.r.l.
+    ForeignPurchasePreview:
+      type: object
+      properties:
+        object:
+          type: string
+          const: foreign_purchase_preview
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        profile_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        buyer:
+          type: object
+          properties:
+            identity:
+              type: object
+              properties:
+                vat_number:
+                  type: string
+                  description: Italian Partita IVA, 11 digits without the IT prefix.
+                  examples:
+                    - "12345678903"
+                tax_code:
+                  type: string
+                  description: "Codice fiscale: 16 characters (person) or 11 digits (entity)."
+                  examples:
+                    - XXXBCD85T10H501M
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+                name:
+                  type: object
+                  properties:
+                    denomination:
+                      type: string
+                    first_name:
+                      type: string
+                    last_name:
+                      type: string
+                    title:
+                      type: string
+              required:
+                - vat_number
+                - tax_code
+                - country
+                - name
+            seat:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^\d{5}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                province:
+                  type: string
+                  description: Province code (sigla), two letters.
+                  examples:
+                    - RM
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+              required:
+                - street
+                - postal_code
+                - city
+                - province
+                - country
+            tax_regime:
+              type: string
+              enum:
+                - RF01
+                - RF19
+          required:
+            - identity
+            - seat
+            - tax_regime
+        reviewed_on:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        purchase:
+          type: object
+          properties:
+            origin:
+              type: string
+              const: foreign_supplier_invoice
+            currency:
+              type: string
+              const: EUR
+            kind:
+              type: string
+              enum:
+                - services
+                - intra_eu_goods
+                - goods_in_italy
+                - services_outside_italy
+                - goods_outside_italy
+            supplier:
+              type: object
+              properties:
+                name:
+                  type: string
+                  description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+                tax_regime:
+                  type: string
+                  enum:
+                    - RF01
+                    - RF18
+                  description: Supplier code explicitly selected for the XML. Confirm with the accountant (U-10).
+                tax_id:
+                  type: string
+                  pattern: ^[A-Z0-9][A-Z0-9.-]{0,27}$
+                  description: Foreign supplier identifier, uppercase and without the EU country prefix.
+                address:
+                  type: object
+                  properties:
+                    street:
+                      type: string
+                      description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                    street_number:
+                      type: string
+                      description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                    postal_code:
+                      type: string
+                      pattern: ^[A-Za-z0-9][A-Za-z0-9 -]{0,11}$
+                    city:
+                      type: string
+                      description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                    country:
+                      type: string
+                      description: ISO 3166-1 alpha-2 country code other than IT.
+                      examples:
+                        - DE
+                  required:
+                    - street
+                    - city
+                    - country
+              required:
+                - name
+                - tax_regime
+                - tax_id
+                - address
+            original:
+              type: object
+              properties:
+                number:
+                  type: string
+                  pattern: ^[\x21-\x7e][\x20-\x7e]{0,19}$
+                date:
+                  type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                received_on:
+                  type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+                  description: SHA-256 of the original evidence retained by the buyer.
+              required:
+                - number
+                - date
+                - received_on
+                - sha256
+            operation_on:
+              type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            lines:
+              minItems: 1
+              maxItems: 100
+              type: array
+              items:
+                type: object
+                properties:
+                  description:
+                    type: string
+                    maxLength: 500
+                    description: "FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising."
+                  amount:
+                    type: string
+                    pattern: ^(?:0|[1-9]\d{0,7})\.\d{2}$
+                  vat_rate:
+                    type: string
+                    pattern: ^(?:0|[1-9]\d?)\.\d{2}$
+                    description: Italian rate selected per line. Use 0.00 only for purchases classified outside Italian VAT territorial scope.
+                required:
+                  - description
+                  - amount
+                  - vat_rate
+          required:
+            - origin
+            - currency
+            - kind
+            - supplier
+            - original
+            - operation_on
+            - lines
+        assessment:
+          type: object
+          properties:
+            supplier_area:
+              type: string
+              enum:
+                - eu
+                - non_eu
+            result:
+              type: string
+              enum:
+                - outside_reporting
+                - review_document
+            document_type:
+              anyOf:
+                - type: string
+                  enum:
+                    - TD17
+                    - TD18
+                    - TD19
+                - type: "null"
+            document_date:
+              anyOf:
+                - type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                - type: "null"
+            date_basis:
+              anyOf:
+                - type: string
+                  enum:
+                    - received_on
+                    - operation_on
+                - type: "null"
+            reporting_target:
+              anyOf:
+                - type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                - type: "null"
+              description: Planning date before any postponements. Never a VAT payment date.
+            supplier_amount:
+              type: string
+              description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+              examples:
+                - "1500.00"
+              pattern: ^-?\d{1,11}\.\d{2}$
+            tax:
+              type: string
+              description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+              examples:
+                - "1500.00"
+              pattern: ^-?\d{1,11}\.\d{2}$
+            revenue_effect:
+              type: string
+              const: "0.00"
+            summaries:
+              minItems: 1
+              maxItems: 10
+              type: array
+              items:
+                type: object
+                properties:
+                  vat_rate:
+                    type: string
+                  amount:
+                    type: string
+                    description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                    examples:
+                      - "1500.00"
+                    pattern: ^-?\d{1,11}\.\d{2}$
+                  tax:
+                    type: string
+                    description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                    examples:
+                      - "1500.00"
+                    pattern: ^-?\d{1,11}\.\d{2}$
+                  nature:
+                    anyOf:
+                      - type: string
+                        const: N2.2
+                      - type: "null"
+                required:
+                  - vat_rate
+                  - amount
+                  - tax
+                  - nature
+            document_total:
+              anyOf:
+                - type: string
+                  description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                  examples:
+                    - "1500.00"
+                  pattern: ^-?\d{1,11}\.\d{2}$
+                - type: "null"
+            rules_version:
+              type: string
+            outside_limit:
+              anyOf:
+                - type: string
+                  description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                  examples:
+                    - "1500.00"
+                  pattern: ^-?\d{1,11}\.\d{2}$
+                - type: "null"
+            limit_source:
+              type:
+                - string
+                - "null"
+          required:
+            - supplier_area
+            - result
+            - document_type
+            - document_date
+            - date_basis
+            - reporting_target
+            - supplier_amount
+            - tax
+            - revenue_effect
+            - summaries
+            - document_total
+            - rules_version
+            - outside_limit
+            - limit_source
+        example:
+          anyOf:
+            - type: object
+              properties:
+                test_marker:
+                  type: boolean
+                  const: true
+                number:
+                  type: string
+                  const: TEST-AF/0
+                sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+                bytes:
+                  type: integer
+                  exclusiveMinimum: 0
+                  maximum: 9007199254740991
+                schemas:
+                  minItems: 1
+                  type: array
+                  items:
+                    type: string
+              required:
+                - test_marker
+                - number
+                - sha256
+                - bytes
+                - schemas
+            - type: "null"
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+        - object
+        - company
+        - livemode
+        - profile_version
+        - buyer
+        - reviewed_on
+        - purchase
+        - assessment
+        - example
+        - review_sha256
+      examples:
+        - object: foreign_purchase_preview
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          profile_version: 1
+          buyer:
+            identity:
+              vat_number: "20150261996"
+              tax_code: "20150261996"
+              country: IT
+              name:
+                denomination: Sandbox Esempio SRL
+            seat:
+              street: Via di Prova
+              street_number: "1"
+              postal_code: "00100"
+              city: Roma
+              province: RM
+              country: IT
+            tax_regime: RF01
+          reviewed_on: "2026-12-03"
+          purchase:
+            origin: foreign_supplier_invoice
+            currency: EUR
+            kind: services
+            supplier:
+              name: Fornitore Esempio
+              tax_regime: RF18
+              tax_id: 1234567AA
+              address:
+                street: Example Road
+                street_number: "3"
+                city: Dublin
+                country: IE
+            original:
+              number: S-487
+              date: "2026-11-30"
+              received_on: "2026-12-03"
+              sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            operation_on: "2026-11-29"
+            lines:
+              - description: Software
+                amount: "49.00"
+                vat_rate: "22.00"
+          assessment:
+            supplier_area: eu
+            result: review_document
+            document_type: TD17
+            document_date: "2026-12-03"
+            date_basis: received_on
+            reporting_target: "2027-01-15"
+            supplier_amount: "49.00"
+            tax: "10.78"
+            revenue_effect: "0.00"
+            summaries:
+              - vat_rate: "22.00"
+                amount: "49.00"
+                tax: "10.78"
+                nature: null
+            document_total: "59.78"
+            rules_version: it-2026.1
+            outside_limit: null
+            limit_source: null
+          example:
+            test_marker: true
+            number: TEST-AF/0
+            sha256: 1b1f9555ec2f780a85b1fe88f3284c3d5e3227a83cea64a0eb53fb47d5a45179
+            bytes: 2846
+            schemas:
+              - fatturapa-1.2.3
+          review_sha256: d28a1ae072a8920f742298ab180aba55e1339cdd9184cc1c58db64ca6f138b8e
+    ForeignPurchase:
+      type: object
+      properties:
+        object:
+          type: string
+          const: foreign_purchase
+        id:
+          type: string
+          pattern: ^fpu_[0-9A-HJKMNP-TV-Z]{26}$
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        profile_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        buyer:
+          type: object
+          properties:
+            identity:
+              type: object
+              properties:
+                vat_number:
+                  type: string
+                  description: Italian Partita IVA, 11 digits without the IT prefix.
+                  examples:
+                    - "12345678903"
+                tax_code:
+                  type: string
+                  description: "Codice fiscale: 16 characters (person) or 11 digits (entity)."
+                  examples:
+                    - XXXBCD85T10H501M
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+                name:
+                  type: object
+                  properties:
+                    denomination:
+                      type: string
+                    first_name:
+                      type: string
+                    last_name:
+                      type: string
+                    title:
+                      type: string
+              required:
+                - vat_number
+                - tax_code
+                - country
+                - name
+            seat:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^\d{5}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                province:
+                  type: string
+                  description: Province code (sigla), two letters.
+                  examples:
+                    - RM
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+              required:
+                - street
+                - postal_code
+                - city
+                - province
+                - country
+            tax_regime:
+              type: string
+              enum:
+                - RF01
+                - RF19
+          required:
+            - identity
+            - seat
+            - tax_regime
+        reviewed_on:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        purchase:
+          type: object
+          properties:
+            origin:
+              type: string
+              const: foreign_supplier_invoice
+            currency:
+              type: string
+              const: EUR
+            kind:
+              type: string
+              enum:
+                - services
+                - intra_eu_goods
+                - goods_in_italy
+                - services_outside_italy
+                - goods_outside_italy
+            supplier:
+              type: object
+              properties:
+                name:
+                  type: string
+                  description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+                tax_regime:
+                  type: string
+                  enum:
+                    - RF01
+                    - RF18
+                  description: Supplier code explicitly selected for the XML. Confirm with the accountant (U-10).
+                tax_id:
+                  type: string
+                  pattern: ^[A-Z0-9][A-Z0-9.-]{0,27}$
+                  description: Foreign supplier identifier, uppercase and without the EU country prefix.
+                address:
+                  type: object
+                  properties:
+                    street:
+                      type: string
+                      description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                    street_number:
+                      type: string
+                      description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                    postal_code:
+                      type: string
+                      pattern: ^[A-Za-z0-9][A-Za-z0-9 -]{0,11}$
+                    city:
+                      type: string
+                      description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                    country:
+                      type: string
+                      description: ISO 3166-1 alpha-2 country code other than IT.
+                      examples:
+                        - DE
+                  required:
+                    - street
+                    - city
+                    - country
+              required:
+                - name
+                - tax_regime
+                - tax_id
+                - address
+            original:
+              type: object
+              properties:
+                number:
+                  type: string
+                  pattern: ^[\x21-\x7e][\x20-\x7e]{0,19}$
+                date:
+                  type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                received_on:
+                  type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+                  description: SHA-256 of the original evidence retained by the buyer.
+              required:
+                - number
+                - date
+                - received_on
+                - sha256
+            operation_on:
+              type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            lines:
+              minItems: 1
+              maxItems: 100
+              type: array
+              items:
+                type: object
+                properties:
+                  description:
+                    type: string
+                    maxLength: 500
+                    description: "FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising."
+                  amount:
+                    type: string
+                    pattern: ^(?:0|[1-9]\d{0,7})\.\d{2}$
+                  vat_rate:
+                    type: string
+                    pattern: ^(?:0|[1-9]\d?)\.\d{2}$
+                    description: Italian rate selected per line. Use 0.00 only for purchases classified outside Italian VAT territorial scope.
+                required:
+                  - description
+                  - amount
+                  - vat_rate
+          required:
+            - origin
+            - currency
+            - kind
+            - supplier
+            - original
+            - operation_on
+            - lines
+        assessment:
+          type: object
+          properties:
+            supplier_area:
+              type: string
+              enum:
+                - eu
+                - non_eu
+            result:
+              type: string
+              enum:
+                - outside_reporting
+                - review_document
+            document_type:
+              anyOf:
+                - type: string
+                  enum:
+                    - TD17
+                    - TD18
+                    - TD19
+                - type: "null"
+            document_date:
+              anyOf:
+                - type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                - type: "null"
+            date_basis:
+              anyOf:
+                - type: string
+                  enum:
+                    - received_on
+                    - operation_on
+                - type: "null"
+            reporting_target:
+              anyOf:
+                - type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                - type: "null"
+              description: Planning date before any postponements. Never a VAT payment date.
+            supplier_amount:
+              type: string
+              description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+              examples:
+                - "1500.00"
+              pattern: ^-?\d{1,11}\.\d{2}$
+            tax:
+              type: string
+              description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+              examples:
+                - "1500.00"
+              pattern: ^-?\d{1,11}\.\d{2}$
+            revenue_effect:
+              type: string
+              const: "0.00"
+            summaries:
+              minItems: 1
+              maxItems: 10
+              type: array
+              items:
+                type: object
+                properties:
+                  vat_rate:
+                    type: string
+                  amount:
+                    type: string
+                    description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                    examples:
+                      - "1500.00"
+                    pattern: ^-?\d{1,11}\.\d{2}$
+                  tax:
+                    type: string
+                    description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                    examples:
+                      - "1500.00"
+                    pattern: ^-?\d{1,11}\.\d{2}$
+                  nature:
+                    anyOf:
+                      - type: string
+                        const: N2.2
+                      - type: "null"
+                required:
+                  - vat_rate
+                  - amount
+                  - tax
+                  - nature
+            document_total:
+              anyOf:
+                - type: string
+                  description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                  examples:
+                    - "1500.00"
+                  pattern: ^-?\d{1,11}\.\d{2}$
+                - type: "null"
+            rules_version:
+              type: string
+            outside_limit:
+              anyOf:
+                - type: string
+                  description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                  examples:
+                    - "1500.00"
+                  pattern: ^-?\d{1,11}\.\d{2}$
+                - type: "null"
+            limit_source:
+              type:
+                - string
+                - "null"
+          required:
+            - supplier_area
+            - result
+            - document_type
+            - document_date
+            - date_basis
+            - reporting_target
+            - supplier_amount
+            - tax
+            - revenue_effect
+            - summaries
+            - document_total
+            - rules_version
+            - outside_limit
+            - limit_source
+        example:
+          anyOf:
+            - type: object
+              properties:
+                test_marker:
+                  type: boolean
+                  const: true
+                number:
+                  type: string
+                  const: TEST-AF/0
+                sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+                bytes:
+                  type: integer
+                  exclusiveMinimum: 0
+                  maximum: 9007199254740991
+                schemas:
+                  minItems: 1
+                  type: array
+                  items:
+                    type: string
+              required:
+                - test_marker
+                - number
+                - sha256
+                - bytes
+                - schemas
+            - type: "null"
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        self_invoice:
+          anyOf:
+            - type: string
+              pattern: ^sinv_[0-9A-HJKMNP-TV-Z]{26}$
+            - type: "null"
+        recorded:
+          type: object
+          properties:
+            actor:
+              type: object
+              properties:
+                type:
+                  type: string
+                  enum:
+                    - user
+                    - api_key
+                id:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{1,128}$
+              required:
+                - type
+                - id
+            at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          required:
+            - actor
+            - at
+        classification_checked:
+          type: boolean
+          const: true
+        prior_filing_checked:
+          type: boolean
+          const: true
+      required:
+        - object
+        - id
+        - company
+        - livemode
+        - profile_version
+        - buyer
+        - reviewed_on
+        - purchase
+        - assessment
+        - example
+        - review_sha256
+        - self_invoice
+        - recorded
+        - classification_checked
+        - prior_filing_checked
+      examples:
+        - object: foreign_purchase
+          id: fpu_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          profile_version: 1
+          buyer:
+            identity:
+              vat_number: "20150261996"
+              tax_code: "20150261996"
+              country: IT
+              name:
+                denomination: Sandbox Esempio SRL
+            seat:
+              street: Via di Prova
+              street_number: "1"
+              postal_code: "00100"
+              city: Roma
+              province: RM
+              country: IT
+            tax_regime: RF01
+          reviewed_on: "2026-12-03"
+          purchase:
+            origin: foreign_supplier_invoice
+            currency: EUR
+            kind: services
+            supplier:
+              name: Fornitore Esempio
+              tax_regime: RF18
+              tax_id: 1234567AA
+              address:
+                street: Example Road
+                street_number: "3"
+                city: Dublin
+                country: IE
+            original:
+              number: S-487
+              date: "2026-11-30"
+              received_on: "2026-12-03"
+              sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            operation_on: "2026-11-29"
+            lines:
+              - description: Software
+                amount: "49.00"
+                vat_rate: "22.00"
+          assessment:
+            supplier_area: eu
+            result: review_document
+            document_type: TD17
+            document_date: "2026-12-03"
+            date_basis: received_on
+            reporting_target: "2027-01-15"
+            supplier_amount: "49.00"
+            tax: "10.78"
+            revenue_effect: "0.00"
+            summaries:
+              - vat_rate: "22.00"
+                amount: "49.00"
+                tax: "10.78"
+                nature: null
+            document_total: "59.78"
+            rules_version: it-2026.1
+            outside_limit: null
+            limit_source: null
+          example:
+            test_marker: true
+            number: TEST-AF/0
+            sha256: 1b1f9555ec2f780a85b1fe88f3284c3d5e3227a83cea64a0eb53fb47d5a45179
+            bytes: 2846
+            schemas:
+              - fatturapa-1.2.3
+          review_sha256: d28a1ae072a8920f742298ab180aba55e1339cdd9184cc1c58db64ca6f138b8e
+          self_invoice: sinv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          recorded:
+            actor:
+              type: user
+              id: demo
+            at: "2026-12-03T09:00:00.000Z"
+          classification_checked: true
+          prior_filing_checked: true
+    ForeignPurchaseList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              object:
+                type: string
+                const: foreign_purchase
+              id:
+                type: string
+                pattern: ^fpu_[0-9A-HJKMNP-TV-Z]{26}$
+              company:
+                type: string
+                pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+              livemode:
+                type: boolean
+              recorded:
+                type: object
+                properties:
+                  actor:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                        enum:
+                          - user
+                          - api_key
+                      id:
+                        type: string
+                        pattern: ^[A-Za-z0-9_-]{1,128}$
+                    required:
+                      - type
+                      - id
+                  at:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                required:
+                  - actor
+                  - at
+              self_invoice:
+                anyOf:
+                  - type: string
+                    pattern: ^sinv_[0-9A-HJKMNP-TV-Z]{26}$
+                  - type: "null"
+              supplier_name:
+                type: string
+              supplier_country:
+                type: string
+              original:
+                type: object
+                properties:
+                  number:
+                    type: string
+                    pattern: ^[\x21-\x7e][\x20-\x7e]{0,19}$
+                  date:
+                    type: string
+                    description: Calendar date YYYY-MM-DD in Europe/Rome.
+                    examples:
+                      - "2026-12-01"
+                    format: date
+                  received_on:
+                    type: string
+                    description: Calendar date YYYY-MM-DD in Europe/Rome.
+                    examples:
+                      - "2026-12-01"
+                    format: date
+                  sha256:
+                    type: string
+                    pattern: ^[0-9a-f]{64}$
+                    description: SHA-256 of the original evidence retained by the buyer.
+                required:
+                  - number
+                  - date
+                  - received_on
+                  - sha256
+              kind:
+                type: string
+                enum:
+                  - services
+                  - intra_eu_goods
+                  - goods_in_italy
+                  - services_outside_italy
+                  - goods_outside_italy
+              assessment:
+                type: object
+                properties:
+                  supplier_area:
+                    type: string
+                    enum:
+                      - eu
+                      - non_eu
+                  result:
+                    type: string
+                    enum:
+                      - outside_reporting
+                      - review_document
+                  document_type:
+                    anyOf:
+                      - type: string
+                        enum:
+                          - TD17
+                          - TD18
+                          - TD19
+                      - type: "null"
+                  document_date:
+                    anyOf:
+                      - type: string
+                        description: Calendar date YYYY-MM-DD in Europe/Rome.
+                        examples:
+                          - "2026-12-01"
+                        format: date
+                      - type: "null"
+                  date_basis:
+                    anyOf:
+                      - type: string
+                        enum:
+                          - received_on
+                          - operation_on
+                      - type: "null"
+                  reporting_target:
+                    anyOf:
+                      - type: string
+                        description: Calendar date YYYY-MM-DD in Europe/Rome.
+                        examples:
+                          - "2026-12-01"
+                        format: date
+                      - type: "null"
+                    description: Planning date before any postponements. Never a VAT payment date.
+                  supplier_amount:
+                    type: string
+                    description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                    examples:
+                      - "1500.00"
+                    pattern: ^-?\d{1,11}\.\d{2}$
+                  tax:
+                    type: string
+                    description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                    examples:
+                      - "1500.00"
+                    pattern: ^-?\d{1,11}\.\d{2}$
+                  revenue_effect:
+                    type: string
+                    const: "0.00"
+                  summaries:
+                    minItems: 1
+                    maxItems: 10
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        vat_rate:
+                          type: string
+                        amount:
+                          type: string
+                          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                          examples:
+                            - "1500.00"
+                          pattern: ^-?\d{1,11}\.\d{2}$
+                        tax:
+                          type: string
+                          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                          examples:
+                            - "1500.00"
+                          pattern: ^-?\d{1,11}\.\d{2}$
+                        nature:
+                          anyOf:
+                            - type: string
+                              const: N2.2
+                            - type: "null"
+                      required:
+                        - vat_rate
+                        - amount
+                        - tax
+                        - nature
+                  document_total:
+                    anyOf:
+                      - type: string
+                        description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                        examples:
+                          - "1500.00"
+                        pattern: ^-?\d{1,11}\.\d{2}$
+                      - type: "null"
+                  rules_version:
+                    type: string
+                  outside_limit:
+                    anyOf:
+                      - type: string
+                        description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                        examples:
+                          - "1500.00"
+                        pattern: ^-?\d{1,11}\.\d{2}$
+                      - type: "null"
+                  limit_source:
+                    type:
+                      - string
+                      - "null"
+                required:
+                  - supplier_area
+                  - result
+                  - document_type
+                  - document_date
+                  - date_basis
+                  - reporting_target
+                  - supplier_amount
+                  - tax
+                  - revenue_effect
+                  - summaries
+                  - document_total
+                  - rules_version
+                  - outside_limit
+                  - limit_source
+              review_sha256:
+                type: string
+                pattern: ^[0-9a-f]{64}$
+            required:
+              - object
+              - id
+              - company
+              - livemode
+              - recorded
+              - self_invoice
+              - supplier_name
+              - supplier_country
+              - original
+              - kind
+              - assessment
+              - review_sha256
+      required:
+        - object
+        - has_more
+        - next_cursor
+        - data
+      examples:
+        - object: list
+          data:
+            - object: foreign_purchase
+              id: fpu_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              livemode: false
+              recorded:
+                actor:
+                  type: user
+                  id: demo
+                at: "2026-12-03T09:00:00.000Z"
+              self_invoice: sinv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              supplier_name: Fornitore Esempio
+              supplier_country: IE
+              original:
+                number: S-487
+                date: "2026-11-30"
+                received_on: "2026-12-03"
+                sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              kind: services
+              assessment:
+                supplier_area: eu
+                result: review_document
+                document_type: TD17
+                document_date: "2026-12-03"
+                date_basis: received_on
+                reporting_target: "2027-01-15"
+                supplier_amount: "49.00"
+                tax: "10.78"
+                revenue_effect: "0.00"
+                summaries:
+                  - vat_rate: "22.00"
+                    amount: "49.00"
+                    tax: "10.78"
+                    nature: null
+                document_total: "59.78"
+                rules_version: it-2026.1
+                outside_limit: null
+                limit_source: null
+              review_sha256: d28a1ae072a8920f742298ab180aba55e1339cdd9184cc1c58db64ca6f138b8e
+          has_more: false
+          next_cursor: null
+    SelfInvoice:
+      type: object
+      properties:
+        object:
+          type: string
+          const: self_invoice
+        id:
+          type: string
+          pattern: ^sinv_[0-9A-HJKMNP-TV-Z]{26}$
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        foreign_purchase:
+          type: string
+          pattern: ^fpu_[0-9A-HJKMNP-TV-Z]{26}$
+        status:
+          type: string
+          const: draft
+        number:
+          type: "null"
+        document_type:
+          type: string
+          enum:
+            - TD17
+            - TD18
+            - TD19
+        date:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        currency:
+          type: string
+          const: EUR
+        supplier_name:
+          type: string
+        supplier_country:
+          type: string
+        supplier_number:
+          type: string
+        date_basis:
+          type: string
+          enum:
+            - received_on
+            - operation_on
+        supplier_amount:
+          type: string
+          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        tax:
+          type: string
+          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        document_total:
+          type: string
+          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        revenue_effect:
+          type: string
+          const: "0.00"
+        reporting_target:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        created:
+          type: object
+          properties:
+            actor:
+              type: object
+              properties:
+                type:
+                  type: string
+                  enum:
+                    - user
+                    - api_key
+                id:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{1,128}$
+              required:
+                - type
+                - id
+            at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          required:
+            - actor
+            - at
+        supplier_details:
+          type: object
+          properties:
+            name:
+              type: string
+              description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+            tax_regime:
+              type: string
+              enum:
+                - RF01
+                - RF18
+              description: Supplier code explicitly selected for the XML. Confirm with the accountant (U-10).
+            tax_id:
+              type: string
+              pattern: ^[A-Z0-9][A-Z0-9.-]{0,27}$
+              description: Foreign supplier identifier, uppercase and without the EU country prefix.
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^[A-Za-z0-9][A-Za-z0-9 -]{0,11}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                country:
+                  type: string
+                  description: ISO 3166-1 alpha-2 country code other than IT.
+                  examples:
+                    - DE
+              required:
+                - street
+                - city
+                - country
+          required:
+            - name
+            - tax_regime
+            - tax_id
+            - address
+        original:
+          type: object
+          properties:
+            number:
+              type: string
+              pattern: ^[\x21-\x7e][\x20-\x7e]{0,19}$
+            date:
+              type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            received_on:
+              type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            sha256:
+              type: string
+              pattern: ^[0-9a-f]{64}$
+              description: SHA-256 of the original evidence retained by the buyer.
+          required:
+            - number
+            - date
+            - received_on
+            - sha256
+        buyer:
+          type: object
+          properties:
+            identity:
+              type: object
+              properties:
+                vat_number:
+                  type: string
+                  description: Italian Partita IVA, 11 digits without the IT prefix.
+                  examples:
+                    - "12345678903"
+                tax_code:
+                  type: string
+                  description: "Codice fiscale: 16 characters (person) or 11 digits (entity)."
+                  examples:
+                    - XXXBCD85T10H501M
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+                name:
+                  type: object
+                  properties:
+                    denomination:
+                      type: string
+                    first_name:
+                      type: string
+                    last_name:
+                      type: string
+                    title:
+                      type: string
+              required:
+                - vat_number
+                - tax_code
+                - country
+                - name
+            seat:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^\d{5}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                province:
+                  type: string
+                  description: Province code (sigla), two letters.
+                  examples:
+                    - RM
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+              required:
+                - street
+                - postal_code
+                - city
+                - province
+                - country
+            tax_regime:
+              type: string
+              enum:
+                - RF01
+                - RF19
+          required:
+            - identity
+            - seat
+            - tax_regime
+        profile_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        lines:
+          minItems: 1
+          maxItems: 100
+          type: array
+          items:
+            type: object
+            properties:
+              description:
+                type: string
+                maxLength: 500
+                description: "FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising."
+              amount:
+                type: string
+                pattern: ^(?:0|[1-9]\d{0,7})\.\d{2}$
+              vat_rate:
+                type: string
+                pattern: ^(?:0|[1-9]\d?)\.\d{2}$
+                description: Italian rate selected per line. Use 0.00 only for purchases classified outside Italian VAT territorial scope.
+            required:
+              - description
+              - amount
+              - vat_rate
+        summaries:
+          minItems: 1
+          maxItems: 10
+          type: array
+          items:
+            type: object
+            properties:
+              vat_rate:
+                type: string
+              amount:
+                type: string
+                description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                examples:
+                  - "1500.00"
+                pattern: ^-?\d{1,11}\.\d{2}$
+              tax:
+                type: string
+                description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                examples:
+                  - "1500.00"
+                pattern: ^-?\d{1,11}\.\d{2}$
+              nature:
+                anyOf:
+                  - type: string
+                    const: N2.2
+                  - type: "null"
+            required:
+              - vat_rate
+              - amount
+              - tax
+              - nature
+        rules_version:
+          type: string
+        example:
+          type: object
+          properties:
+            test_marker:
+              type: boolean
+              const: true
+            number:
+              type: string
+              const: TEST-AF/0
+            sha256:
+              type: string
+              pattern: ^[0-9a-f]{64}$
+            bytes:
+              type: integer
+              exclusiveMinimum: 0
+              maximum: 9007199254740991
+            schemas:
+              minItems: 1
+              type: array
+              items:
+                type: string
+          required:
+            - test_marker
+            - number
+            - sha256
+            - bytes
+            - schemas
+      required:
+        - object
+        - id
+        - version
+        - company
+        - livemode
+        - foreign_purchase
+        - status
+        - number
+        - document_type
+        - date
+        - currency
+        - supplier_name
+        - supplier_country
+        - supplier_number
+        - date_basis
+        - supplier_amount
+        - tax
+        - document_total
+        - revenue_effect
+        - reporting_target
+        - review_sha256
+        - created
+        - supplier_details
+        - original
+        - buyer
+        - profile_version
+        - lines
+        - summaries
+        - rules_version
+        - example
+      examples:
+        - object: self_invoice
+          id: sinv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          version: 1
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          foreign_purchase: fpu_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          status: draft
+          number: null
+          document_type: TD17
+          date: "2026-12-03"
+          currency: EUR
+          supplier_name: Fornitore Esempio
+          supplier_country: IE
+          supplier_number: S-487
+          date_basis: received_on
+          supplier_amount: "49.00"
+          tax: "10.78"
+          document_total: "59.78"
+          revenue_effect: "0.00"
+          reporting_target: "2027-01-15"
+          review_sha256: d28a1ae072a8920f742298ab180aba55e1339cdd9184cc1c58db64ca6f138b8e
+          created:
+            actor:
+              type: user
+              id: demo
+            at: "2026-12-03T09:00:00.000Z"
+          supplier_details:
+            name: Fornitore Esempio
+            tax_regime: RF18
+            tax_id: 1234567AA
+            address:
+              street: Example Road
+              street_number: "3"
+              city: Dublin
+              country: IE
+          original:
+            number: S-487
+            date: "2026-11-30"
+            received_on: "2026-12-03"
+            sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          buyer:
+            identity:
+              vat_number: "20150261996"
+              tax_code: "20150261996"
+              country: IT
+              name:
+                denomination: Sandbox Esempio SRL
+            seat:
+              street: Via di Prova
+              street_number: "1"
+              postal_code: "00100"
+              city: Roma
+              province: RM
+              country: IT
+            tax_regime: RF01
+          profile_version: 1
+          lines:
+            - description: Software
+              amount: "49.00"
+              vat_rate: "22.00"
+          summaries:
+            - vat_rate: "22.00"
+              amount: "49.00"
+              tax: "10.78"
+              nature: null
+          rules_version: it-2026.1
+          example:
+            test_marker: true
+            number: TEST-AF/0
+            sha256: 1b1f9555ec2f780a85b1fe88f3284c3d5e3227a83cea64a0eb53fb47d5a45179
+            bytes: 2846
+            schemas:
+              - fatturapa-1.2.3
+    SelfInvoiceList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              object:
+                type: string
+                const: self_invoice
+              id:
+                type: string
+                pattern: ^sinv_[0-9A-HJKMNP-TV-Z]{26}$
+              version:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+              company:
+                type: string
+                pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+              livemode:
+                type: boolean
+              foreign_purchase:
+                type: string
+                pattern: ^fpu_[0-9A-HJKMNP-TV-Z]{26}$
+              status:
+                type: string
+                const: draft
+              number:
+                type: "null"
+              document_type:
+                type: string
+                enum:
+                  - TD17
+                  - TD18
+                  - TD19
+              date:
+                type: string
+                description: Calendar date YYYY-MM-DD in Europe/Rome.
+                examples:
+                  - "2026-12-01"
+                format: date
+              currency:
+                type: string
+                const: EUR
+              supplier_name:
+                type: string
+              supplier_country:
+                type: string
+              supplier_number:
+                type: string
+              date_basis:
+                type: string
+                enum:
+                  - received_on
+                  - operation_on
+              supplier_amount:
+                type: string
+                description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                examples:
+                  - "1500.00"
+                pattern: ^-?\d{1,11}\.\d{2}$
+              tax:
+                type: string
+                description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                examples:
+                  - "1500.00"
+                pattern: ^-?\d{1,11}\.\d{2}$
+              document_total:
+                type: string
+                description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                examples:
+                  - "1500.00"
+                pattern: ^-?\d{1,11}\.\d{2}$
+              revenue_effect:
+                type: string
+                const: "0.00"
+              reporting_target:
+                type: string
+                description: Calendar date YYYY-MM-DD in Europe/Rome.
+                examples:
+                  - "2026-12-01"
+                format: date
+              review_sha256:
+                type: string
+                pattern: ^[0-9a-f]{64}$
+              created:
+                type: object
+                properties:
+                  actor:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                        enum:
+                          - user
+                          - api_key
+                      id:
+                        type: string
+                        pattern: ^[A-Za-z0-9_-]{1,128}$
+                    required:
+                      - type
+                      - id
+                  at:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                required:
+                  - actor
+                  - at
+            required:
+              - object
+              - id
+              - version
+              - company
+              - livemode
+              - foreign_purchase
+              - status
+              - number
+              - document_type
+              - date
+              - currency
+              - supplier_name
+              - supplier_country
+              - supplier_number
+              - date_basis
+              - supplier_amount
+              - tax
+              - document_total
+              - revenue_effect
+              - reporting_target
+              - review_sha256
+              - created
+      required:
+        - object
+        - has_more
+        - next_cursor
+        - data
+      examples:
+        - object: list
+          data:
+            - object: self_invoice
+              id: sinv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              version: 1
+              company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              livemode: false
+              foreign_purchase: fpu_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              status: draft
+              number: null
+              document_type: TD17
+              date: "2026-12-03"
+              currency: EUR
+              supplier_name: Fornitore Esempio
+              supplier_country: IE
+              supplier_number: S-487
+              date_basis: received_on
+              supplier_amount: "49.00"
+              tax: "10.78"
+              document_total: "59.78"
+              revenue_effect: "0.00"
+              reporting_target: "2027-01-15"
+              review_sha256: d28a1ae072a8920f742298ab180aba55e1339cdd9184cc1c58db64ca6f138b8e
+              created:
+                actor:
+                  type: user
+                  id: demo
+                at: "2026-12-03T09:00:00.000Z"
+          has_more: false
+          next_cursor: null
     Quote:
       type: object
       properties:
@@ -21806,6 +23697,8 @@ components:
               - customers:write
               - products:read
               - products:write
+              - self_invoices:read
+              - self_invoices:write
               - recurring_invoices:read
               - recurring_invoices:write
               - quotes:read
@@ -22069,6 +23962,8 @@ components:
               - customers:write
               - products:read
               - products:write
+              - self_invoices:read
+              - self_invoices:write
               - recurring_invoices:read
               - recurring_invoices:write
               - quotes:read
@@ -22118,6 +24013,8 @@ components:
               - customers:write
               - products:read
               - products:write
+              - self_invoices:read
+              - self_invoices:write
               - recurring_invoices:read
               - recurring_invoices:write
               - quotes:read
@@ -22415,6 +24312,8 @@ components:
                   - customers:write
                   - products:read
                   - products:write
+                  - self_invoices:read
+                  - self_invoices:write
                   - recurring_invoices:read
                   - recurring_invoices:write
                   - quotes:read
@@ -22570,6 +24469,8 @@ components:
                         - customers:write
                         - products:read
                         - products:write
+                        - self_invoices:read
+                        - self_invoices:write
                         - recurring_invoices:read
                         - recurring_invoices:write
                         - quotes:read
@@ -22637,6 +24538,8 @@ components:
                         - customers:write
                         - products:read
                         - products:write
+                        - self_invoices:read
+                        - self_invoices:write
                         - recurring_invoices:read
                         - recurring_invoices:write
                         - quotes:read
@@ -22736,6 +24639,8 @@ components:
                     - customers:write
                     - products:read
                     - products:write
+                    - self_invoices:read
+                    - self_invoices:write
                     - recurring_invoices:read
                     - recurring_invoices:write
                     - quotes:read
@@ -22842,6 +24747,8 @@ components:
                     - customers:write
                     - products:read
                     - products:write
+                    - self_invoices:read
+                    - self_invoices:write
                     - recurring_invoices:read
                     - recurring_invoices:write
                     - quotes:read
@@ -22899,6 +24806,8 @@ components:
                     - customers:write
                     - products:read
                     - products:write
+                    - self_invoices:read
+                    - self_invoices:write
                     - recurring_invoices:read
                     - recurring_invoices:write
                     - quotes:read
@@ -23211,6 +25120,8 @@ components:
               - customers:write
               - products:read
               - products:write
+              - self_invoices:read
+              - self_invoices:write
               - recurring_invoices:read
               - recurring_invoices:write
               - quotes:read
@@ -23303,6 +25214,8 @@ components:
               - customers:write
               - products:read
               - products:write
+              - self_invoices:read
+              - self_invoices:write
               - recurring_invoices:read
               - recurring_invoices:write
               - quotes:read
@@ -23529,6 +25442,8 @@ components:
                             - customers:write
                             - products:read
                             - products:write
+                            - self_invoices:read
+                            - self_invoices:write
                             - recurring_invoices:read
                             - recurring_invoices:write
                             - quotes:read
@@ -31671,6 +33586,345 @@ components:
           review_sha256: 54ea3789ce787a809bcb16f022d95e6373fbce1ec2d2071c65373ce6f07afb5d
           enabled: true
           confirmed: true
+    ForeignPurchasePreviewRequest:
+      type: object
+      properties:
+        purchase:
+          type: object
+          properties:
+            origin:
+              type: string
+              const: foreign_supplier_invoice
+            currency:
+              type: string
+              const: EUR
+            kind:
+              type: string
+              enum:
+                - services
+                - intra_eu_goods
+                - goods_in_italy
+                - services_outside_italy
+                - goods_outside_italy
+            supplier:
+              type: object
+              properties:
+                name:
+                  type: string
+                  description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+                tax_regime:
+                  type: string
+                  enum:
+                    - RF01
+                    - RF18
+                  description: Supplier code explicitly selected for the XML. Confirm with the accountant (U-10).
+                tax_id:
+                  type: string
+                  pattern: ^[A-Z0-9][A-Z0-9.-]{0,27}$
+                  description: Foreign supplier identifier, uppercase and without the EU country prefix.
+                address:
+                  type: object
+                  properties:
+                    street:
+                      type: string
+                      description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                    street_number:
+                      type: string
+                      description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                    postal_code:
+                      type: string
+                      pattern: ^[A-Za-z0-9][A-Za-z0-9 -]{0,11}$
+                    city:
+                      type: string
+                      description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                    country:
+                      type: string
+                      description: ISO 3166-1 alpha-2 country code other than IT.
+                      examples:
+                        - DE
+                  required:
+                    - street
+                    - city
+                    - country
+                  additionalProperties: false
+                  description: Address outside Italy.
+              required:
+                - name
+                - tax_regime
+                - tax_id
+                - address
+              additionalProperties: false
+            original:
+              type: object
+              properties:
+                number:
+                  type: string
+                  pattern: ^[\x21-\x7e][\x20-\x7e]{0,19}$
+                date:
+                  type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                received_on:
+                  type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+                  description: SHA-256 of the original evidence retained by the buyer.
+              required:
+                - number
+                - date
+                - received_on
+                - sha256
+              additionalProperties: false
+            operation_on:
+              type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            lines:
+              minItems: 1
+              maxItems: 100
+              type: array
+              items:
+                type: object
+                properties:
+                  description:
+                    type: string
+                    maxLength: 500
+                    description: "FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising."
+                  amount:
+                    type: string
+                    pattern: ^(?:0|[1-9]\d{0,7})\.\d{2}$
+                  vat_rate:
+                    type: string
+                    pattern: ^(?:0|[1-9]\d?)\.\d{2}$
+                    description: Italian rate selected per line. Use 0.00 only for purchases classified outside Italian VAT territorial scope.
+                required:
+                  - description
+                  - amount
+                  - vat_rate
+                additionalProperties: false
+          required:
+            - origin
+            - currency
+            - kind
+            - supplier
+            - original
+            - operation_on
+            - lines
+          additionalProperties: false
+      required:
+        - purchase
+      additionalProperties: false
+      examples:
+        - purchase:
+            origin: foreign_supplier_invoice
+            kind: services
+            currency: EUR
+            supplier:
+              name: Fornitore Esempio
+              tax_regime: RF18
+              tax_id: 1234567AA
+              address:
+                country: IE
+                city: Dublin
+                street: Example Road
+                street_number: "3"
+            original:
+              number: S-487
+              date: "2026-11-30"
+              received_on: "2026-12-03"
+              sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            operation_on: "2026-11-29"
+            lines:
+              - amount: "49.00"
+                vat_rate: "22.00"
+                description: Software
+    ForeignPurchaseCreateRequest:
+      type: object
+      properties:
+        purchase:
+          type: object
+          properties:
+            origin:
+              type: string
+              const: foreign_supplier_invoice
+            currency:
+              type: string
+              const: EUR
+            kind:
+              type: string
+              enum:
+                - services
+                - intra_eu_goods
+                - goods_in_italy
+                - services_outside_italy
+                - goods_outside_italy
+            supplier:
+              type: object
+              properties:
+                name:
+                  type: string
+                  description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+                tax_regime:
+                  type: string
+                  enum:
+                    - RF01
+                    - RF18
+                  description: Supplier code explicitly selected for the XML. Confirm with the accountant (U-10).
+                tax_id:
+                  type: string
+                  pattern: ^[A-Z0-9][A-Z0-9.-]{0,27}$
+                  description: Foreign supplier identifier, uppercase and without the EU country prefix.
+                address:
+                  type: object
+                  properties:
+                    street:
+                      type: string
+                      description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                    street_number:
+                      type: string
+                      description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                    postal_code:
+                      type: string
+                      pattern: ^[A-Za-z0-9][A-Za-z0-9 -]{0,11}$
+                    city:
+                      type: string
+                      description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                    country:
+                      type: string
+                      description: ISO 3166-1 alpha-2 country code other than IT.
+                      examples:
+                        - DE
+                  required:
+                    - street
+                    - city
+                    - country
+                  additionalProperties: false
+                  description: Address outside Italy.
+              required:
+                - name
+                - tax_regime
+                - tax_id
+                - address
+              additionalProperties: false
+            original:
+              type: object
+              properties:
+                number:
+                  type: string
+                  pattern: ^[\x21-\x7e][\x20-\x7e]{0,19}$
+                date:
+                  type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                received_on:
+                  type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+                  description: SHA-256 of the original evidence retained by the buyer.
+              required:
+                - number
+                - date
+                - received_on
+                - sha256
+              additionalProperties: false
+            operation_on:
+              type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            lines:
+              minItems: 1
+              maxItems: 100
+              type: array
+              items:
+                type: object
+                properties:
+                  description:
+                    type: string
+                    maxLength: 500
+                    description: "FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising."
+                  amount:
+                    type: string
+                    pattern: ^(?:0|[1-9]\d{0,7})\.\d{2}$
+                  vat_rate:
+                    type: string
+                    pattern: ^(?:0|[1-9]\d?)\.\d{2}$
+                    description: Italian rate selected per line. Use 0.00 only for purchases classified outside Italian VAT territorial scope.
+                required:
+                  - description
+                  - amount
+                  - vat_rate
+                additionalProperties: false
+          required:
+            - origin
+            - currency
+            - kind
+            - supplier
+            - original
+            - operation_on
+            - lines
+          additionalProperties: false
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        classification_checked:
+          type: boolean
+          const: true
+          description: Confirmed one EUR operation, a foreign supplier, the tax treatment and the original evidence.
+        prior_filing_checked:
+          type: boolean
+          const: true
+          description: Checked all other reporting channels and confirmed this operation was not already reported.
+      required:
+        - purchase
+        - review_sha256
+        - classification_checked
+        - prior_filing_checked
+      additionalProperties: false
+      examples:
+        - purchase:
+            origin: foreign_supplier_invoice
+            kind: services
+            currency: EUR
+            supplier:
+              name: Fornitore Esempio
+              tax_regime: RF18
+              tax_id: 1234567AA
+              address:
+                country: IE
+                city: Dublin
+                street: Example Road
+                street_number: "3"
+            original:
+              number: S-487
+              date: "2026-11-30"
+              received_on: "2026-12-03"
+              sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            operation_on: "2026-11-29"
+            lines:
+              - amount: "49.00"
+                vat_rate: "22.00"
+                description: Software
+          review_sha256: d28a1ae072a8920f742298ab180aba55e1339cdd9184cc1c58db64ca6f138b8e
+          classification_checked: true
+          prior_filing_checked: true
     QuoteCreateRequest:
       type: object
       properties:
@@ -32053,6 +34307,8 @@ components:
               - customers:write
               - products:read
               - products:write
+              - self_invoices:read
+              - self_invoices:write
               - recurring_invoices:read
               - recurring_invoices:write
               - quotes:read
@@ -32140,6 +34396,8 @@ components:
               - customers:write
               - products:read
               - products:write
+              - self_invoices:read
+              - self_invoices:write
               - recurring_invoices:read
               - recurring_invoices:write
               - quotes:read
@@ -32202,6 +34460,8 @@ components:
               - customers:write
               - products:read
               - products:write
+              - self_invoices:read
+              - self_invoices:write
               - recurring_invoices:read
               - recurring_invoices:write
               - quotes:read
@@ -32305,6 +34565,8 @@ components:
               - customers:write
               - products:read
               - products:write
+              - self_invoices:read
+              - self_invoices:write
               - recurring_invoices:read
               - recurring_invoices:write
               - quotes:read
@@ -32371,6 +34633,8 @@ components:
               - customers:write
               - products:read
               - products:write
+              - self_invoices:read
+              - self_invoices:write
               - recurring_invoices:read
               - recurring_invoices:write
               - quotes:read
@@ -40506,6 +42770,432 @@ paths:
         exercise:
           en: Reopen a sample category after export and check the new version without changing the payable.
           it: Riapri una categoria dopo l’esportazione e verifica che il debito resti invariato.
+  /v1/foreign_purchases/preview:
+    post:
+      operationId: previewForeignPurchase
+      summary: Review a foreign purchase
+      tags:
+        - Purchases
+      description: One EUR transaction on an original retained by the buyer. Check classification, amounts, dates and the marked XML example for applicable TD17, TD18 or TD19 cases. No record is saved. Live review requires an active direct company. No fiscal number, payment, posting, transmission or sales revenue.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ForeignPurchasePreviewRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Verifica un acquisto estero
+      x-openfatture-scopes:
+        - self_invoices:read
+        - company:read
+      responses:
+        "200":
+          description: Review the buyer, supplier, document and treatment, then retain review_sha256.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForeignPurchasePreview"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: compute
+        exercise:
+          en: Review one EUR service and compare its date with a goods acquisition. Both use a marked example.
+          it: Verifica un servizio in euro e confronta la data con un acquisto di beni. Entrambi usano un facsimile di prova.
+  /v1/foreign_purchases:
+    post:
+      operationId: createForeignPurchase
+      summary: Record a foreign purchase
+      tags:
+        - Purchases
+      description: Confirm a current review and check other reporting channels. Save an immutable source and, when applicable, one unnumbered self-invoice draft. A supplier number or original file cannot be reused. Identical retries by the same actor recover the result. No fiscal number, payment, posting, transmission or sales revenue.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ForeignPurchaseCreateRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Registra un acquisto estero
+      x-openfatture-scopes:
+        - self_invoices:write
+        - company:read
+      responses:
+        "200":
+          description: Existing purchase from the same confirmed request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForeignPurchase"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        "201":
+          description: New purchase record.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForeignPurchase"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Location:
+              $ref: "#/components/headers/Location"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: isolated
+        exercise:
+          en: Replay the same confirmation. Expect one source, at most one draft and no sales revenue.
+          it: Ripeti la stessa conferma. Verifica una fonte, al massimo una bozza e nessun ricavo.
+    get:
+      operationId: listForeignPurchases
+      summary: List foreign purchases
+      tags:
+        - Purchases
+      description: Includes transactions outside reporting. Filter by the chosen purchase case. Follow the cursor even through empty filtered pages. No fiscal number, payment, posting, transmission or sales revenue.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            enum:
+              - services
+              - intra_eu_goods
+              - goods_in_italy
+              - services_outside_italy
+              - goods_outside_italy
+          in: query
+          name: kind
+          required: false
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca gli acquisti esteri
+      x-openfatture-scopes:
+        - self_invoices:read
+        - company:read
+      x-openfatture-default-sort: id desc
+      responses:
+        "200":
+          description: Purchases with the original reference and any linked draft.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForeignPurchaseList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Follow a purchase to its draft and reconcile the VAT summaries. Confirm a small non-territorial purchase has no draft.
+          it: Apri la bozza dall’acquisto e confronta i riepiloghi IVA. Verifica che un piccolo acquisto non territoriale sia senza bozza.
+  /v1/foreign_purchases/{id}:
+    get:
+      operationId: retrieveForeignPurchase
+      summary: Retrieve a foreign purchase
+      tags:
+        - Purchases
+      description: Review the original fingerprint, buyer, classification, checks and draft link. The evidence file remains with the buyer. No fiscal number, payment, posting, transmission or sales revenue.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^fpu_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Consulta un acquisto estero
+      x-openfatture-scopes:
+        - self_invoices:read
+        - company:read
+      responses:
+        "200":
+          description: Recorded foreign purchase.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForeignPurchase"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Follow a purchase to its draft and reconcile the VAT summaries. Confirm a small non-territorial purchase has no draft.
+          it: Apri la bozza dall’acquisto e confronta i riepiloghi IVA. Verifica che un piccolo acquisto non territoriale sia senza bozza.
+  /v1/self_invoices:
+    get:
+      operationId: listSelfInvoices
+      summary: List self-invoices
+      tags:
+        - Purchases
+      description: Filter by document date and type. The date index can lag. Follow the cursor even through empty filtered pages. For a newly created draft, follow the ID on the purchase. No fiscal number, payment, posting, transmission or sales revenue.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            format: date
+          example: "2026-12-01"
+          in: query
+          name: date_from
+          required: false
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+        - schema:
+            type: string
+            format: date
+          example: "2026-12-01"
+          in: query
+          name: date_to
+          required: false
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+        - schema:
+            type: string
+            enum:
+              - TD17
+              - TD18
+              - TD19
+          in: query
+          name: document_type
+          required: false
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca le autofatture
+      x-openfatture-scopes:
+        - self_invoices:read
+        - company:read
+      x-openfatture-default-sort: date desc, id desc
+      responses:
+        "200":
+          description: Self-invoice register by document date.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SelfInvoiceList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Follow a purchase to its draft and reconcile the VAT summaries. Confirm a small non-territorial purchase has no draft.
+          it: Apri la bozza dall’acquisto e confronta i riepiloghi IVA. Verifica che un piccolo acquisto non territoriale sia senza bozza.
+  /v1/self_invoices/{id}:
+    get:
+      operationId: retrieveSelfInvoice
+      summary: Retrieve a self-invoice
+      tags:
+        - Purchases
+      description: Read the supplier, Italian buyer, original reference, tax summaries and proposed date from the reviewed source. No fiscal number, payment, posting, transmission or sales revenue.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^sinv_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Consulta un’autofattura
+      x-openfatture-scopes:
+        - self_invoices:read
+        - company:read
+      responses:
+        "200":
+          description: Self-invoice draft and linked source.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SelfInvoice"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Follow a purchase to its draft and reconcile the VAT summaries. Confirm a small non-territorial purchase has no draft.
+          it: Apri la bozza dall’acquisto e confronta i riepiloghi IVA. Verifica che un piccolo acquisto non territoriale sia senza bozza.
   /v1/invoice_imports:
     post:
       operationId: createInvoiceImport

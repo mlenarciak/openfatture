@@ -7,6 +7,7 @@
  * - `render_check`: render a derived invoice and validate the result, for previews and finalize;
  * - `pdf`: draw a courtesy copy from a verified canonical render, or a pro forma from a saved draft;
  * - `delivery_pdf`: print a transport document from the frozen parties, shipment and goods without prices.
+ * - `self_invoice_example`: generate a marked foreign purchase example and validate it, without a live rendering mode.
  * - `parse`: bounded document headers, one summary per body and a validation report, with no arbitrary XML fragments;
  * - `inspect_receipt`: bounded RC or MC cross-check fields, without authenticating an external receipt;
  * - `unwrap` is reserved for later.
@@ -15,13 +16,13 @@
  * it in (text or base64), so the request is never larger than the API's own event, and a report lists at most
  * `MAX_REPORTED_ISSUES` issues. This module is types only: the API imports it without loading the worker.
  */
-import type { CivilDate, Invoice } from '@openfatture/domain';
+import type { CivilDate, ForeignPurchase, Invoice, InvoiceCriticalProfile } from '@openfatture/domain';
 import type { InvoiceFormat, RenderChange, RenderIssue, RenderIssuer, SchemaId, ValidationIssue } from '@openfatture/fatturapa';
 
 import type { DeliveryPdfRequest } from './delivery-paper.js';
 export type { DeliveryPdfRequest };
 
-export const WORKER_OPERATIONS = ['validate', 'render_check', 'parse', 'unwrap', 'pdf', 'delivery_pdf', 'inspect_receipt'] as const;
+export const WORKER_OPERATIONS = ['validate', 'render_check', 'parse', 'unwrap', 'pdf', 'delivery_pdf', 'inspect_receipt', 'self_invoice_example'] as const;
 export type WorkerOperation = (typeof WORKER_OPERATIONS)[number];
 
 /** Issues beyond this many are dropped (`truncated: true`), so a pathological file cannot overflow the response. */
@@ -43,6 +44,11 @@ export type ValidateRequest = Checked & {
   readonly simplified_schemas?: readonly SchemaId[];
 };
 /** `invoice` is a derived invoice (`derive()`); the worker trusts it, since only the API can invoke it. */
+export type SelfInvoiceExampleRequest = Checked & {
+  readonly op: 'self_invoice_example'; readonly purchase: ForeignPurchase; readonly buyer: InvoiceCriticalProfile;
+  readonly test_sequence?: number;
+};
+
 export type RenderCheckRequest = Checked & { readonly op: 'render_check'; readonly invoice: Invoice; readonly issuer: RenderIssuer; readonly number: string; readonly mode: 'test' | 'live' };
 /** The API checks the stored render's tenant, size and digest. A pro forma never carries a number.
  * Only the saved, derived fields needed for display cross this boundary. */
@@ -78,7 +84,7 @@ export interface FileInspection {
 export interface ReceiptSummary {
   type: 'RC' | 'MC'; file_name: string; sha256: string; sdi_id: string; simulated_or_empty: boolean;
 }
-export type WorkerRequest = { readonly op: 'inspect_receipt'; readonly xml_base64: string } | ValidateRequest | ParseRequest | RenderCheckRequest | PdfRequest | DeliveryPdfRequest | { readonly op: 'unwrap' };
+export type WorkerRequest = { readonly op: 'inspect_receipt'; readonly xml_base64: string } | ValidateRequest | SelfInvoiceExampleRequest | ParseRequest | RenderCheckRequest | PdfRequest | DeliveryPdfRequest | { readonly op: 'unwrap' };
 
 export interface WorkerReport {
   readonly format?: InvoiceFormat;
@@ -92,6 +98,7 @@ export interface WorkerReport {
 }
 
 export type WorkerResponse =
+  | { readonly ok: true; readonly op: 'self_invoice_example'; readonly xml: string; readonly report: WorkerReport }
   | { readonly ok: true; readonly op: 'inspect_receipt'; readonly receipt: ReceiptSummary | null }
   | { readonly ok: true; readonly op: 'delivery_pdf'; readonly base64: string }
   | { readonly ok: false; readonly op: 'delivery_pdf'; readonly error: 'pdf_too_large' }

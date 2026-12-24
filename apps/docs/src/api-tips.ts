@@ -458,6 +458,30 @@ const notes: Record<string, [string, string]> = {
     'Autorizza solo il piano esaminato. La sospensione rimuove la delega e gli invii restano separati.',
     'Grant only the reviewed plan. Pausing removes the grant. Sending remains separate.',
   ],
+  previewForeignPurchase: [
+    'Distingui servizi, acquisti intracomunitari e beni già in Italia. Calcola prima l’impronta dell’originale.',
+    'Distinguish services, intra-EU acquisitions and goods already in Italy. Hash the original file first.',
+  ],
+  createForeignPurchase: [
+    'Verifica anche gli altri canali. Ripeti la stessa richiesta con la stessa identità se perdi la risposta.',
+    'Check other reporting channels. Retry with the same identity and body if the response is lost.',
+  ],
+  listForeignPurchases: [
+    'Le operazioni fuori dalla comunicazione restano qui senza una bozza collegata.',
+    'Purchases outside reporting still appear here without a linked draft.',
+  ],
+  retrieveForeignPurchase: [
+    'Confronta l’impronta con l’originale che conservi. Il file rimane presso di te.',
+    'Compare the fingerprint with the original you retain. The file stays with you.',
+  ],
+  listSelfInvoices: [
+    'Filtra per data del documento. Anche una pagina vuota può avere un cursore successivo.',
+    'Filter by the document date. An empty page may still have a next cursor.',
+  ],
+  retrieveSelfInvoice: [
+    'Confronta fornitore e acquirente e separa il totale del fornitore dall’IVA calcolata in Italia.',
+    'Check supplier and buyer roles and distinguish the supplier amount from the VAT calculated in Italy.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

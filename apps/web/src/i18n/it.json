@@ -3800,6 +3800,12 @@
       "activation_required": "Verifica l’attivazione in produzione e il profilo di chi emette la fattura."
     }
   },
+  "foreignAccess": {
+    "label": "Acquisti esteri",
+    "read": "Leggi acquisti esteri e autofatture",
+    "write": "Registra acquisti e prepara autofatture",
+    "hint": "Aggiungi la lettura del profilo aziendale per i dati di chi acquista. Nessun invio in produzione."
+  },
   "developers": {
     "title": "Sviluppatori",
     "keys": "Chiavi API",

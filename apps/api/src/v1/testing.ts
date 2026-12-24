@@ -708,6 +708,27 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Autorizza le bozze su un piano di prova e poi disattivale. Verifica che nessuna fattura sia numerata o inviata.',
     },
   },
+  {
+    ids: ['previewForeignPurchase'], partition: 'per_mode', test_effect: 'compute',
+    exercise: {
+      en: 'Review one EUR service and compare its date with a goods acquisition. Both use a marked example.',
+      it: 'Verifica un servizio in euro e confronta la data con un acquisto di beni. Entrambi usano un facsimile di prova.',
+    },
+  },
+  {
+    ids: ['createForeignPurchase'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Replay the same confirmation. Expect one source, at most one draft and no sales revenue.',
+      it: 'Ripeti la stessa conferma. Verifica una fonte, al massimo una bozza e nessun ricavo.',
+    },
+  },
+  {
+    ids: ['listForeignPurchases', 'retrieveForeignPurchase', 'listSelfInvoices', 'retrieveSelfInvoice'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Follow a purchase to its draft and reconcile the VAT summaries. Confirm a small non-territorial purchase has no draft.',
+      it: 'Apri la bozza dall’acquisto e confronta i riepiloghi IVA. Verifica che un piccolo acquisto non territoriale sia senza bozza.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {
