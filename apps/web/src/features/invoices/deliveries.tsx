@@ -1,9 +1,9 @@
 import './commercial.css';
 import './delivery.css';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { ArrowLeft, ArrowUpRight, RefreshCw } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, FilePlus2, PencilLine, RefreshCw } from 'lucide-react';
 import { unwrap } from '@/api/v1-client';
 import { SelectField, TextField } from '@/components/form-fields';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,7 @@ import { euro, formatAmount } from './money';
 import { Pager, usePages } from './pagination';
 import { Failure, PageTitle, Pending } from './routes';
 
+const DeliveryEditor = lazy(() => import('./delivery-editor'));
 const target = (live: boolean) => live ? '/reale/ddt/$id' : '/ddt/$id';
 function State({ value }: { value: Note['status'] }) {
   const { t } = useI18n();
@@ -27,7 +28,7 @@ function State({ value }: { value: Note['status'] }) {
 
 function List({ workspace }: { workspace: Commercial }) {
   const { t, date } = useI18n();
-  const { api, company, live, keys } = workspace;
+  const { api, company, live, keys, rights } = workspace;
   const [status, setStatus] = useState<Note['status'] | 'available' | ''>('');
   const [month, setMonth] = useState('');
   const [input, setInput] = useState('');
@@ -50,6 +51,9 @@ function List({ workspace }: { workspace: Commercial }) {
     <div className="page-heading">
       <PageTitle text={t('ddt.list')}>{t('ddt.list')}</PageTitle>
       {!live && <TestBadge />}
+      {rights.prepareDelivery && <Button asChild><Link to={target(live)} params={{ id: 'nuovo' }} state={{ workspaceCompany: company }}>
+        <FilePlus2 aria-hidden="true" />{t('shipment.create')}
+      </Link></Button>}
     </div>
     <p>{t('ddt.lead')}</p>
     <div ref={pages.top} tabIndex={-1}><form className="trade-tools ddt-tools" onSubmit={event => {
@@ -140,9 +144,16 @@ function Shipment({ row }: { row: Note }) {
 function Detail({ workspace, owner, id }: { workspace: Commercial; owner: Operator; id: string }) {
   const { t } = useI18n();
   const { company, keys, live } = workspace;
+  const [editing, setEditing] = useState<Note>();
   const item = useQuery({ queryKey: [...keys.deliveries(company), 'detail', owner.subject, id], retry: false, gcTime: 0,
     queryFn: ({ signal }) => currentNote(workspace, id, signal),
   });
+  if (editing && workspace.rights.prepareDelivery) return <Suspense fallback={<Pending />}>
+    <DeliveryEditor workspace={workspace} owner={owner} row={editing} close={() => {
+      setEditing(undefined);
+      void item.refetch();
+    }} />
+  </Suspense>;
   if (item.isPending) return <Pending />;
   if (item.error) return <Failure error={item.error} retry={() => void item.refetch()} />;
   const row = item.data;
@@ -151,6 +162,8 @@ function Detail({ workspace, owner, id }: { workspace: Commercial; owner: Operat
   return <div className="invoice-page trade-work">
     <div className="page-heading">
       <PageTitle text={heading}>{heading}</PageTitle><State value={row.status} />{!live && <TestBadge />}
+      {row.status === 'draft' && workspace.rights.prepareDelivery && <Button variant="outline" disabled={item.isFetching}
+        onClick={() => setEditing(row)}><PencilLine aria-hidden="true" />{t('shipment.edit')}</Button>}
       <Button variant="outline" disabled={item.isFetching} onClick={() => void item.refetch()}>
         <RefreshCw aria-hidden="true" />{t('ddt.reload')}
       </Button>
@@ -176,7 +189,7 @@ export default function Deliveries({ company, id }: { company: string; id?: stri
   const workspace = useCommercial(company, 'deliveries');
   const { keys, live, rights } = workspace;
   const root = useRef<HTMLDivElement>(null);
-  const valid = rights.deliveries && !!id && validNote(id);
+  const valid = rights.deliveries && !!id && (id === 'nuovo' ? rights.prepareDelivery : validNote(id));
   const owner = useQuery({ queryKey: [...keys.deliveries(company), 'access', id], enabled: valid, retry: false, gcTime: 0,
     staleTime: Infinity, queryFn: ({ signal }) => workspace.operator(signal),
   });
@@ -188,6 +201,7 @@ export default function Deliveries({ company, id }: { company: string; id?: stri
     </Link>
     {!valid ? <p>{t('ddt.invalid')}</p> : owner.isPending ? <Pending /> : owner.error
       ? <Failure error={owner.error} retry={() => void owner.refetch()} />
+      : id === 'nuovo' ? <Suspense fallback={<Pending />}><DeliveryEditor workspace={workspace} owner={owner.data} /></Suspense>
       : <Detail workspace={workspace} owner={owner.data} id={id!} />}
   </div>;
 }

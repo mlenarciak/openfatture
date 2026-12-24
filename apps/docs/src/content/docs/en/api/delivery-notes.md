@@ -32,6 +32,14 @@ Open **Delivery notes** for the selected company. Filter by state or month, or e
 
 A shipping clerk with only `delivery_notes:issue` can record dispatch for a numbered DDT. Reading saved customers is also required to assign numbers. No invoice or directory access is implied by a DDT grant.
 
+## Prepare a draft in the browser
+
+Choose **New delivery note**. Use an opaque order code and select a saved Italian business. The buyer’s address is filled in for delivery. Replace it for a warehouse, branch or other destination. Selecting another buyer replaces this address.
+
+Enter packages and packaging. For a third-party carrier also add the business name, VAT number and address. The optional departure time uses the delivery date in Rome. Avoid a skipped or repeated local time when clocks change. Add up to 50 goods lines with units, prices before VAT and explicit rates. Choose **Save DDT draft**.
+
+Check the saved details before issuing. **Edit DDT draft** replaces the unnumbered shipment and keeps its order reference. If you lose the save response, look up the original reference before trying a new one. On a changed customer, select the buyer again. After another clerk edits or issues a draft, reload the latest version and review it.
+
 ## Prepare and check
 
 [POST /v1/delivery_notes](/docs/en/api/operations/register-delivery-note/) reserves a unique `reference` for the company and mode. Use an opaque order code. Replace `cus_…` and the sample date. Use today in Rome or a future planned date.

@@ -323,17 +323,17 @@ export function CustomersPage({ company, writable }: { company: string; writable
  * The editor's smart customer field: search by name, or paste a partita IVA or codice fiscale to create one inline
  * (VIES fills the name). The choice is a list of buttons, announced by count, so it works by keyboard and screen reader.
  */
-export function CustomerPicker({ company, chosen, onChoose, error, onDirty, forQuote }: { company: string; forQuote?: boolean; chosen?: { id?: string; name: string }; onChoose: (customer?: Customer | CustomerRequest) => void; error?: string; onDirty?: (dirty: boolean) => void }) {
+export function CustomerPicker({ company, chosen, onChoose, error, onDirty, forQuote, businessOnly }: { company: string; businessOnly?: boolean; forQuote?: boolean; chosen?: { id?: string; name: string }; onChoose: (customer?: Customer | CustomerRequest) => void; error?: string; onDirty?: (dirty: boolean) => void }) {
   const { t } = useI18n();
   const [q, setQ] = useState('');
   const { customers, editCustomers: canEdit } = useRights();
   // A new prospect in a quote stays on the offer. Changing the directory is a separate task.
-  const editCustomers = canEdit && !forQuote;
+  const editCustomers = canEdit && !forQuote && !businessOnly;
   const { keys, api, customerAt } = useBilling(company);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(false);
   const [notes, setNotes] = useState<string[]>([]);
-  const pasted = prefillOf(q).type;
+  const pasted = businessOnly ? undefined : prefillOf(q).type;
   const { list, pages, waiting } = useCustomers(company, pasted ? '' : q, 8, customers && !chosen && !creating && !pasted);
   const saved = useQuery({ queryKey: keys.customer(company, chosen?.id ?? ''), queryFn: async () => customerAt(await unwrap(api.GET('/v1/customers/{id}', { params: { path: { id: chosen!.id! } } })), chosen!.id!), enabled: editing && chosen?.id !== undefined });
   // The view changes (chosen, searching, creating, editing): the focus moves to the control that continues from it.
@@ -371,9 +371,9 @@ export function CustomerPicker({ company, chosen, onChoose, error, onDirty, forQ
     <Button type="button" variant="outline" aria-describedby={describedBy} onClick={() => setCreating(true)}>{t('access.enterRecipient')}</Button>
     {pending(error ?? '')}
   </div>;
-  const shown = waiting ? [] : list.data?.data ?? [];
+  const shown = waiting ? [] : (list.data?.data ?? []).filter(row => !businessOnly || row.type === 'it_business');
   return <div className="customer-picker" ref={root}>
-    <TextField name="customer" type="search" label={t('invoices.editor.customer.label')} hint={t('invoices.editor.customer.hint')} value={q} onChange={event => setQ(event.target.value)} error={error} autoComplete="off" />
+    <TextField name="customer" type="search" label={t('invoices.editor.customer.label')} hint={t(businessOnly ? 'shipment.customerHint' : 'invoices.editor.customer.hint')} value={q} onChange={event => setQ(event.target.value)} error={error} autoComplete="off" />
     <p role="status" className="field-hint">{!pasted && (waiting || list.isFetching) ? t('invoices.editor.customer.searching') : pasted ? t(pasted === 'it_business' ? 'invoices.editor.customer.pastedVat' : pasted === 'it_entity' ? 'invoices.editor.customer.pastedEntity' : 'invoices.editor.customer.pastedTaxCode') : t('invoices.editor.customer.found', { count: shown.length })}</p>
     <div ref={pages.top} tabIndex={-1} className="list-results">
     {!pasted && list.error && <Failure error={list.error} retry={() => void list.refetch()} />}
@@ -382,6 +382,6 @@ export function CustomerPicker({ company, chosen, onChoose, error, onDirty, forQ
     </li>)}</ul>}
     {!pasted && !waiting && <Pager pages={pages} next={list.data?.next_cursor} />}
     </div>
-    <p><Button type="button" variant="outline" onClick={() => setCreating(true)}><Plus data-icon="inline-start" aria-hidden="true" />{!editCustomers ? t('access.enterRecipient') : q.trim() ? t('invoices.editor.customer.createFrom', { text: q.trim() }) : t('customers.new')}</Button></p>
+    {!businessOnly && <p><Button type="button" variant="outline" onClick={() => setCreating(true)}><Plus data-icon="inline-start" aria-hidden="true" />{!editCustomers ? t('access.enterRecipient') : q.trim() ? t('invoices.editor.customer.createFrom', { text: q.trim() }) : t('customers.new')}</Button></p>}
   </div>;
 }
