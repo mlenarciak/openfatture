@@ -3929,7 +3929,7 @@
     "select": "Choose an outcome",
     "outcome": {
       "RC": "RC · Delivered",
-      "MC": "MC · Not delivered",
+      "MC": "MC · Non-delivery",
       "NS": "NS · Rejected"
     },
     "run": "Run test {number}",
