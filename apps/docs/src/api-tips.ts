@@ -518,6 +518,14 @@ const notes: Record<string, [string, string]> = {
     'Usa il Request-Id restituito dal server. Se la voce manca, verifica la risorsa prima di ritentare.',
     'Use the Request-Id returned by the server. If no entry exists, check the resource before retrying.',
   ],
+  retrieveWebhookNotification: [
+    'Conserva la versione per la modifica. La conferma del servizio email non dimostra il recapito nella casella.',
+    'Keep the version for edits. Email provider acceptance does not prove inbox delivery.',
+  ],
+  setWebhookNotification: [
+    'Indica la versione appena letta. Anche in prova puoi ricevere avvisi via email per gli endpoint già disattivati.',
+    'Use the version you just read. Even in test, existing automatic disables can result in real mail.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

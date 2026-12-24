@@ -1,5 +1,4 @@
-import { when } from '@openfatture/storage';
-import { keys, type Company, type CompanyMember, type TenantScope, type UnitOfWork } from '../repo/index.js';
+import type { Company, CompanyMember, TenantScope } from '../repo/index.js';
 import { digestOf } from './commercial.js';
 import type { Stored } from './recurring-schema.js';
 
@@ -14,13 +13,4 @@ export function eligible(company: Company, scope: TenantScope) {
   return company.id === scope.company && company.account === scope.account &&
     (scope.mode === 'test' || (!company.sandbox_only && company.live_status === 'active' &&
       company.live_adapter === 'sdi-direct' && company.vat_verification.state === 'verified' && !!company.vat_verification.verified_at));
-}
-
-export function fenceOwner(unit: UnitOfWork, scope: TenantScope, owner: CompanyMember, company: Company) {
-  unit.check(keys.company(scope), when.eq('version', company.version), 'company');
-  unit.check(keys.companyMember(scope, owner.subject), when.and(
-    when.eq('role', 'owner'), when.eq('subject', owner.subject), when.eq('created', owner.created),
-    owner.version ? when.eq('version', owner.version) : when.notExists('version'),
-    when.notExists('access_expires_at'), when.notExists('scopes'),
-  ), 'owner');
 }

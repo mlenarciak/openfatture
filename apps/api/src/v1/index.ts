@@ -26,6 +26,7 @@ import { previewSubmissionRoutes } from './invoice-submissions.js';
 import { customerNoticeRoutes } from './customer-notices.js';
 import { transmissionExceptionRoutes } from './transmission-exceptions.js';
 import { eventRoutes, type HookOptions } from './events.js';
+import { notificationRoutes } from './webhook-notifications.js';
 import { receivingRouteRoutes } from './receiving-route.js';
 import { openingRoutes } from './numbering-opening.js';
 import { numberingRoutes } from './numbering.js';
@@ -68,6 +69,7 @@ export interface V1Options {
   webhooks?: HookOptions;
   reviewFiles?: ReviewFiles;
   recurringDrafts?: boolean;
+  webhookAlerts?: boolean;
   directSdi?: boolean;
   recipientCode?: string;
   fiscalArchive?: FiscalArchive;
@@ -430,6 +432,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   customerNoticeRoutes(app, options.storage, options.now ?? (() => new Date()));
   transmissionExceptionRoutes(app, options.storage, options.now ?? (() => new Date()));
   eventRoutes(app, options.storage, options.now ?? (() => new Date()), options.webhooks);
+  notificationRoutes(app, options.storage, options.now ?? (() => new Date()), options.webhookAlerts === true, options.session);
   receivingRouteRoutes(app, options);
   openingRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   numberingRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });

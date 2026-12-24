@@ -433,6 +433,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Endpoint already registered', it: 'Endpoint già registrato' },
     detail: { en: 'This URL is already registered for the company and mode.', it: 'Questo URL è già registrato per questa attività e modalità.' },
   },
+  webhook_alerts_unavailable: {
+    status: 409, retryable: false,
+    title: { en: 'Webhook alerts unavailable', it: 'Avvisi webhook non disponibili' },
+    detail: { en: 'This deployment does not send webhook alerts. You can still turn off an existing preference.', it: 'Il servizio non invia avvisi webhook via email. Puoi comunque disattivare una preferenza esistente.' },
+  },
   webhook_endpoint_inactive: {
     status: 409, retryable: false,
     title: { en: 'Endpoint inactive', it: 'Endpoint inattivo' },

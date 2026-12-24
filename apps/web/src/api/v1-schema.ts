@@ -3289,6 +3289,30 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/webhook_notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check my webhook alerts
+         * @description Read deployment availability, personal opt-in and the last check or attempt. Version zero means no decision yet. Only for the signed-in direct company owner, separately for each mode.
+         */
+        get: operations["retrieveWebhookNotification"];
+        put?: never;
+        /**
+         * Set my webhook alerts
+         * @description Submit the version from GET. Opt-in can send real email even in test, only to the current verified mailbox. Includes existing automatic disables. Turn off to cancel future reservations. Only for the signed-in direct company owner, separately for each mode.
+         */
+        post: operations["setWebhookNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 };
 export type webhooks = Record<string, never>;
 export type components = {
@@ -21872,6 +21896,53 @@ export type components = {
         };
         /**
          * @example {
+         *       "enabled": true,
+         *       "locale": "it",
+         *       "version": 1,
+         *       "last_checked_at": null,
+         *       "verification_pending": false,
+         *       "last_attempted_at": null,
+         *       "last_result": null,
+         *       "object": "webhook_notification",
+         *       "company": "cmp_01H00000000000000000000000",
+         *       "livemode": false,
+         *       "available": true,
+         *       "renewal_required": false,
+         *       "updated": "2026-12-01T10:00:00.000Z"
+         *     }
+         */
+        WebhookNotification: {
+            available: boolean;
+            company: string;
+            enabled: boolean;
+            last_attempted_at: string | null;
+            last_checked_at: string | null;
+            last_result: ("accepted" | "unconfirmed") | null;
+            livemode: boolean;
+            /** @enum {string} */
+            locale: "it" | "en";
+            /** @constant */
+            object: "webhook_notification";
+            renewal_required: boolean;
+            updated: string | null;
+            verification_pending: boolean;
+            version: number;
+        };
+        /**
+         * @example {
+         *       "enabled": true,
+         *       "locale": "it",
+         *       "version": 0
+         *     }
+         */
+        WebhookNotificationRequest: {
+            enabled: boolean;
+            /** @enum {string} */
+            locale: "it" | "en";
+            version: number;
+        };
+        /**
+         * @example {
          *       "object": "webhook_endpoint",
          *       "id": "we_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
          *       "url": "https://hooks.example.com/invoices",
@@ -32477,6 +32548,96 @@ export interface operations {
                         /** @enum {string} */
                         object: "webhook_test";
                     };
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveWebhookNotification: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company": string;
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode": "test" | "live";
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Personal preference and last alert attempt. Acceptance does not prove delivery. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookNotification"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    setWebhookNotification: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company": string;
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode": "test" | "live";
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookNotificationRequest"];
+            };
+        };
+        responses: {
+            /** @description Personal preference and last alert attempt. Acceptance does not prove delivery. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookNotification"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

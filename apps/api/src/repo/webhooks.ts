@@ -78,6 +78,8 @@ export const endpointRecord = publicEndpoint.extend({
     z.object({ type: z.literal('api_key'), key: identifier }),
   ]),
   previous: z.object({ ciphertext: z.string().max(8192), version: natural, until: iso }).optional(),
+  // Stable across edits and signing-key rolls, replaced on the next automatic disable.
+  disabled_incident: z.uuid().optional(),
   failures: z.int().nonnegative().optional(), failure_since: iso.optional(), blocked_until: iso.optional(),
 });
 export type Endpoint = z.output<typeof endpointRecord>;

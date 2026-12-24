@@ -41,7 +41,7 @@ export function deliveryWorker(ports: WorkerPorts) {
     if (completion) unit.include(completion, 'delivery');
     const guard = when.and(when.eq('version', row.version), when.eq('status', 'enabled'));
     unit.update(keys.entity(scope, 'WE', row.id), {
-      set: { status: 'disabled', disabled_reason: reason, updated: stamp(now), version: row.version + 1 },
+      set: { status: 'disabled', disabled_reason: reason, disabled_incident: randomUUID(), updated: stamp(now), version: row.version + 1 },
     }, { when: reason === 'failed' ? when.and(guard, when.eq('failures', row.failures!), when.eq('failure_since', row.failure_since!)) : guard, label: 'endpoint' });
     try {
       await unit.commit({ event: { type: 'webhook_endpoint.disabled', object: { id: row.id, reason } },

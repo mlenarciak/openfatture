@@ -77,6 +77,22 @@ Ogni caso include gli eventi pubblici in `events`, l’ordine di arrivo in `arri
 
 Registra gli eventi dei due canali con una chiave univoca per impresa, ambiente e ID evento. Un processo legge `GET /v1/invoices/{id}` nell’impresa e nell’ambiente autorizzati. Aggiorna la fattura solo con una versione più recente. Se la lettura è indietro rispetto all’evento, riprova. Controlla valori diversi alla stessa versione. Segna il lavoro come completato nella stessa transazione dell’aggiornamento. Alla ripartenza riprendi le righe in sospeso. L’esempio conserva i dati in memoria fino all’uscita.
 
+## Ricevi un’email se un endpoint viene disattivato
+
+Il titolare dell’azienda può consultare `GET /v1/webhook_notifications` con la propria sessione, `OpenFatture-Company` e `OpenFatture-Mode`. Ogni titolare sceglie per sé, per ogni azienda e ambiente. Controlla prima `available`. Il servizio è disattivato per impostazione iniziale. Le chiavi API e gli amministratori non possono gestire gli avvisi di un titolare.
+
+Quando il servizio è disponibile, usa `POST /v1/webhook_notifications` con la versione appena letta. La prima preferenza parte da zero.
+
+```json
+{ "version": 0, "enabled": true, "locale": "it" }
+```
+
+**Anche in prova puoi ricevere una vera email.** Non puoi indicare un destinatario. Prima dell’invio il servizio controlla di nuovo l’indirizzo verificato con cui accedi. Il messaggio ti invita a controllare la sezione Webhook. Non include dati dei clienti, indirizzi degli endpoint o collegamenti. Se cambia la delega da titolare devi riattivare gli avvisi.
+
+Il primo controllo include gli endpoint già disattivati automaticamente. Le pause manuali sono escluse. Il servizio raggruppa i problemi della stessa azienda e dello stesso ambiente, controlla ogni 15 minuti circa e, finché gli avvisi restano attivi, lascia passare almeno un’ora fra due tentativi. Controlla `last_checked_at`. Se `verification_pending` è vero, il servizio ricontrolla la casella finché il problema persiste. `last_result` indica se il servizio email ha accettato il messaggio (`accepted`) o se manca una conferma (`unconfirmed`). In entrambi i casi il recapito nella casella resta da verificare. In assenza di conferma l’avviso per lo stesso episodio non viene inviato di nuovo in automatico.
+
+Imposta `enabled` su `false` con la versione e la lingua correnti per interrompere i tentativi futuri, anche quando il servizio è spento. Un messaggio già preso in carico può ancora arrivare. In caso di conflitto rileggi la preferenza prima di modificarla. Gli avvisi non riattivano la consegna né ripetono gli eventi.
+
 ## Recupera un aggiornamento mancante
 
 1. Consulta `GET /v1/webhook_deliveries?endpoint=we_…`. Una risposta 2xx conferma la ricezione. HTTP 410 disattiva la destinazione. Gli altri errori comportano nuovi tentativi dopo circa 5 secondi, 5 minuti, 30 minuti, 2 ore, 6 ore, 12 ore e poi ogni giorno. Gli errori ripetuti rallentano le consegne e dopo cinque giorni possono disattivare l’endpoint.

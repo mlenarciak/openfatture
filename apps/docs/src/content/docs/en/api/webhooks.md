@@ -77,6 +77,22 @@ Each case has the public `events`, the order in which the consumer sees them in 
 
 Use an atomic inbox key of company, mode and event ID for both transport methods. A worker calls `GET /v1/invoices/{id}` using the business and mode authorized for that consumer. Save the invoice only if its version is newer. If a read is behind the event, retry the read. Investigate different values at the same version. Mark work complete with the state update in one transaction. Retry an unfinished row after a crash. The in-memory example resets on exit.
 
+## Get an email when a receiver stops
+
+The direct company owner can check `GET /v1/webhook_notifications` using their session, `OpenFatture-Company` and `OpenFatture-Mode`. Each owner decides independently in each company and mode. Read `available` first. The service is off by default. API keys and administrators cannot manage someone else's alerts.
+
+When available, send `POST /v1/webhook_notifications` with the version you just read. The first preference starts at zero.
+
+```json
+{ "version": 0, "enabled": true, "locale": "en" }
+```
+
+**Even in test this can send real email.** You cannot specify a recipient. The worker checks your current verified sign-in mailbox again before sending. The message asks you to review Webhooks. It contains no customer details, endpoint addresses or links. A changed owner grant requires a new opt-in.
+
+The first check includes existing automatic disables. A manual pause does not qualify. The worker groups issues across endpoints in this company and mode, checks about every 15 minutes and waits at least an hour after an attempt during continuous enrollment. Check `last_checked_at`. If `verification_pending` is true the worker will check the mailbox again while the issue persists. `last_result` reports provider acceptance (`accepted`) or an uncertain attempt (`unconfirmed`). Neither proves delivery. An uncertain attempt is never resent automatically for the same incident.
+
+Set `enabled` to `false` with the current version and locale to stop future attempts, even if the deployment is off. An already reserved message may still arrive. On a conflict, read again before changing your preference. Alerts never restart delivery or replay an event.
+
 ## Recover a missing update
 
 1. Query `GET /v1/webhook_deliveries?endpoint=we_…` for the latest attempts. A 2xx succeeds. HTTP 410 disables a destination. Other failures retry after approximately 5 seconds, 5 minutes, 30 minutes, 2 hours, 6 hours, 12 hours and then daily. Repeated failures slow down delivery and can disable the endpoint after five days.

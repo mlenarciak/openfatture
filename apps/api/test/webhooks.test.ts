@@ -10,6 +10,7 @@ import { Outbox, outboxItem } from '../src/repo/outbox.js';
 import { EXAMPLE_INPUT } from '../src/v1/invoice-schemas.js';
 import { subscribers } from '../src/repo/webhooks.js';
 import { dueDeliveries } from '../src/repo/webhook-queue.js';
+import { alertRunner } from '../src/repo/webhook-alerts.js';
 import { deliveryWorker } from '../src/repo/webhook-delivery.js';
 import { pin, type Envelope, type Post } from '../src/webhooks/transport.js';
 import type { SigningVault } from '../src/webhooks/secrets.js';
@@ -43,7 +44,7 @@ async function setup(store?: KeyValueStore) {
   };
   const resolve = vi.fn(async () => ips);
   const fiscal: Key[] = [];
-  const h = harness(kv, { now: () => new Date(ms), webhooks: { resolve, vault }, dispatchJob: key => fiscal.push(key) });
+  const h = harness(kv, { webhookAlerts: true, now: () => new Date(ms), webhooks: { resolve, vault }, dispatchJob: key => fiscal.push(key) });
   apps.push(h.app);
   const company = await h.create('owner', { profile: createPresetProfile('srl') });
   const scope = tenantScope({ account: company.account, company: company.id, mode: 'test' });
@@ -270,6 +271,16 @@ describe('webhook delivery boundaries', () => {
     expect(logs.map((row: { state: string }) => row.state).sort()).toEqual(['cancelled', 'failed']);
     const events = await h.kv.query({ pk: partition(h.scope), sk: { prefix: 'EVT#' } });
     expect(events.items.filter(item => item.type === 'webhook_endpoint.disabled')).toHaveLength(1);
+    const alerts = '/v1/webhook_notifications';
+    expect((await h.send(alerts, { enabled: true, locale: 'en', version: 0 })).statusCode).toBe(200);
+    const send = vi.fn(async () => true);
+    const runner = alertRunner({ kv: h.kv, clock: h.clock, verified: async () => 'verified@example.invalid', send });
+    expect(await runner.sweep()).toMatchObject({ accepted: 1 });
+    expect(send.mock.calls).toEqual([['verified@example.invalid', 'en']]);
+    expect((await h.get(endpoints + '/' + first.id)).json()).not.toHaveProperty('disabled_incident');
+    const fixed = await h.patch(endpoints + '/' + first.id, { status: 'enabled' }, 2);
+    expect(fixed.statusCode).toBe(200);
+    expect(await h.kv.get(keys.entity(h.scope, 'WE', first.id))).not.toHaveProperty('disabled_incident');
   });
 
   it('bounds contention to two slots per endpoint, with independent progress and a stale completion fence', async () => {

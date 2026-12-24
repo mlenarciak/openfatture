@@ -1092,7 +1092,7 @@ All sources (Aruba push, Aruba poll, sandbox, manual import, PEC) produce `Provi
   - **a per-endpoint circuit breaker** opens after 5 consecutive failures for an exponential cool-down; deliveries for an open endpoint are rescheduled without being sent;
   - **a per-endpoint concurrency cap** of 2 uses two expiring slots with fenced completion.
   - the deliverer has reserved concurrency 10, a 10 s Lambda timeout and a 6 s HTTP deadline.
-  - HTTP 410 or five days of failures disable the endpoint. The developer console shows the reason. Owner email alerts remain planned.
+  - HTTP 410 or five days of failures disable the endpoint. The developer console shows the reason. Optional email alerts use personal `webhook_notifications` preferences and a separate `WHALERT#` queue. The service defaults off and requires an explicit direct-owner opt-in for each mode, including test.
 - **Event types (v1):**
   - `invoice.{created, updated, deleted, finalized, reopened, voided, queued, submitting, submitted, delivered, not_delivered, rejected, transmission_failed, reconciling, payment_recorded, paid, overdue, credit_noted}`;
   - `foreign_purchase.recorded` (internal, reviewed supplier evidence with or without a linked self-invoice draft),
@@ -1116,7 +1116,7 @@ All sources (Aruba push, Aruba poll, sandbox, manual import, PEC) produce `Provi
   - `stamp_duty.quarter_closed`;
   - `invitation.{created, revoked, declined}`, `member.{joined, updated, removed}`;
   - `api_key.{created, rolled, revoked}`;
-  - `historical_credit.reviewed` (internal owner decision), `preservation.{policy, observed}` (internal evidence journal), `receiving_route.observed` (internal, owner portal observation), `numbering_series.created`, `numbering_opening.{proposed, approved}` (internal, owner review), `webhook_endpoint.{created, updated, deleted, disabled, test}`, `webhook_delivery.replayed`. Endpoint management stays in the internal event log. Only the addressed endpoint receives a test ping.
+  - `historical_credit.reviewed` (internal owner decision), `preservation.{policy, observed}` (internal evidence journal), `receiving_route.observed` (internal, owner portal observation), `numbering_series.created`, `numbering_opening.{proposed, approved}` (internal, owner review), `webhook_endpoint.{created, updated, deleted, disabled, test}`, `webhook_delivery.replayed`, `webhook_notification.updated` (personal preference only). Endpoint management stays in the internal event log. Only the addressed endpoint receives a test ping.
   - `approval.{requested, decided}`.
 - Event retention: 30 days via the API (`EVT#` items with TTL). Audit records: **11 years** in FiscalArchive (replacing "permanently").
 
@@ -2801,7 +2801,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
     - the §5.4 allow-list with IP pinning (`ipaddr.js`);
     - retries: SQS `DelaySeconds` for 5 s and 5 min, then `next_attempt_at` via the scheduler;
     - **a circuit breaker** and a per-endpoint concurrency cap of 2;
-    - 410 → disabled; 5 days of failures → disabled plus an email to the owners;
+    - 410 or 5 days of failures → disabled. Optional alerts also cover revoked integrations and group active incidents for each opted-in owner.
     - reserved concurrency 10, timeout 10 s.
   - `events` (list with filters, get, `redeliver`) and the delivery log.
 - **Acceptance:**
