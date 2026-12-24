@@ -9,6 +9,7 @@ import { JobStore, changeDirectBinding, tenantScope } from '../../../apps/api/sr
 import { SdiLedger } from '../../../apps/api/src/repo/sdi-direct.js';
 import { consumeReceipt } from '../../../apps/api/src/sdi/receipts.js';
 import { dispatch } from '../../../apps/api/src/sdi/sender.js';
+import { recurringRunner } from '../../../apps/api/src/handlers/recurring-drafts.js';
 import { ProviderWorker } from '../../../apps/api/src/handlers/provider-worker.js';
 import { memoryWorkerArtifacts } from '../../../apps/api/src/provider-artifacts.js';
 import { limitedCompany } from './limited-company.js';
@@ -21,7 +22,14 @@ const kv = new MemoryKV();
 const artifacts = new MemoryArtifacts();
 const jobs: Key[] = [];
 const now = () => new Date();
-const h = harness(kv, { now, worker: handle, artifacts, directSdi: live, dispatchJob: key => jobs.push(key) });
+const hosted = process.argv.includes('--hosted');
+const h = harness(kv, { now, worker: handle, artifacts, directSdi: live, recurringDrafts: hosted, dispatchJob: key => jobs.push(key) });
+// Test-only clock driven by the fixture owner. The browser never sends this command.
+if (hosted) h.app.post('/v1/fixture/tick', async (request, reply) => {
+  if (request.headers.authorization !== 'Bearer user:owner' || request.headers['openfatture-company'] !== company.id ||
+      request.headers['openfatture-mode'] !== mode) return reply.code(403).send({});
+  return { ...await recurringRunner(kv, now).sweep(), queued: jobs.length };
+});
 const srl = process.argv.includes('--srl') ? limitedCompany() : undefined;
 const identity = srl?.identity ?? { ...pathF().profile.identity, vat_number: '12345678903', tax_code: 'RSSMRA85T10A562S' };
 const company = await h.create('owner', srl ? { profile: srl } : pathF({ profile: { identity } }));

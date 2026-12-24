@@ -60,6 +60,16 @@ Salva dopo aver confermato l’anteprima. Per consentire le richieste automatich
 
 Per cercare il piano aperto, le integrazioni possono usare `?source=inv_…&status=active` e poi, se manca, `?source=inv_…&status=paused`. La prima pagina di ogni ricerca usa il collegamento diretto alla fattura di origine. Alla creazione viene comunque controllata l’unicità del piano.
 
+## Gestisci un ciclo nell’applicazione
+
+Da **Fatture → Fatture ricorrenti**, apri un piano. **Crea bozza** è disponibile nella data effettiva del ciclo, secondo il calendario di Roma. Verifica cliente, data e importo, seleziona la conferma e salva. **Controlla bozza** apre la fattura senza numero. Emissione e invio restano operazioni separate.
+
+- **Sospendi** ferma le richieste di nuove bozze, comprese quelle automatiche. **Riprendi** mantiene le date originali. Se una data è passata, usa prima **Salta ciclo**. Il salto consuma il ciclo in via definitiva, anche per una data futura.
+- **Termina piano** chiude i cicli rimanenti. Lo storico, le bozze e le fatture già create restano disponibili. Se perdi la risposta, aggiorna il calendario prima di ripetere l’azione. Il ciclo completato conserva il collegamento al documento.
+- Nei piani che consentono le richieste automatiche, solo un titolare diretto dell’azienda può scegliere **Attiva bozze automatiche**. Controlla la disponibilità e le condizioni, poi conferma separatamente. Se la data prevista è oggi, il servizio può già preparare la bozza. **Revoca autorizzazione** ferma l’automazione di Openfatture. Le integrazioni abilitate possono ancora richiedere bozze se il piano è attivo. Sospendi il piano per fermarle. La ripresa richiede una nuova autorizzazione per riattivare il servizio.
+
+Chi gestisce il piano può sospenderlo, riprenderlo, saltare un ciclo o terminarlo. Per creare una bozza servono anche la lettura dei clienti e la scrittura delle fatture. Il commercialista può consultare il calendario e aprire i documenti collegati.
+
 ## Autorizza le bozze automatiche
 
 Se il servizio è configurato, un titolare dell’attività può autorizzare Openfatture a preparare bozze senza numero. Accedi con il tuo profilo di titolare e seleziona attività e modalità. Le chiavi API non possono autorizzare il servizio. In produzione il collegamento diretto allo SdI deve essere già attivo.

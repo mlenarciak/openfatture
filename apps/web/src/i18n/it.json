@@ -3749,6 +3749,57 @@
     "recheck": "Sono cambiati la fattura di origine o i dati del piano. Riapri la fattura e verifica di nuovo il piano.",
     "leave": "Vuoi uscire senza salvare il piano?"
   },
+  "cycles": {
+    "date": "Ciclo {cycle} · {date} · {amount} per fattura",
+    "back": "Torna al piano",
+    "open": "Controlla bozza",
+    "recover": "Aggiorna il piano e controlla lo storico prima di riprovare.",
+    "stale": "Il piano o la disponibilità del servizio sono cambiati. Aggiorna il piano.",
+    "missed": "La data è passata. Salta il ciclo scaduto per continuare. Se necessario, prima sospendi le bozze automatiche.",
+    "action": {
+      "draft": "Crea bozza",
+      "pause": "Sospendi",
+      "resume": "Riprendi",
+      "skip": "Salta ciclo",
+      "cancel": "Termina piano",
+      "enable": "Attiva bozze automatiche",
+      "disable": "Revoca autorizzazione"
+    },
+    "check": {
+      "draft": "Ho controllato cliente, data e importo.",
+      "pause": "Voglio sospendere il piano.",
+      "resume": "Voglio ripartire da questo ciclo.",
+      "skip": "Voglio saltare questo ciclo in via definitiva.",
+      "cancel": "Voglio terminare definitivamente il piano.",
+      "enable": "Autorizzo Openfatture a preparare le bozze rimanenti.",
+      "disable": "Voglio revocare questa autorizzazione."
+    },
+    "explain": {
+      "draft": "Salva una bozza senza numero per oggi. Puoi controllarla prima di emetterla o inviarla.",
+      "pause": "Si fermano le nuove bozze e si revoca l’eventuale autorizzazione a Openfatture. Le date del calendario restano invariate.",
+      "resume": "Restano le date e le regole del piano. Le bozze automatiche di Openfatture richiedono una nuova autorizzazione.",
+      "skip": "Questo ciclo sarà segnato come saltato, senza preparare la bozza. Le date successive restano invariate.",
+      "cancel": "Tutti i cicli rimanenti si fermeranno. Lo storico, le fatture e le bozze già create resteranno disponibili.",
+      "enable": "Openfatture controlla le date in automatico, anche oggi. Può solo salvare bozze senza numero. Dovrai comunque controllare, emettere e inviare ogni fattura separatamente.",
+      "disable": "Openfatture smetterà di preparare bozze in automatico. Finché il piano è attivo, le integrazioni abilitate potranno ancora richiederle."
+    },
+    "saved": {
+      "draft": "Bozza salvata senza numero.",
+      "pause": "Piano sospeso.",
+      "resume": "Piano ripreso.",
+      "skip": "Ciclo saltato.",
+      "cancel": "Piano terminato.",
+      "enable": "Bozze automatiche autorizzate.",
+      "disable": "Autorizzazione revocata."
+    },
+    "reason": {
+      "not_configured": "Le bozze automatiche di Openfatture non sono disponibili. Puoi comunque creare una bozza in ogni data prevista.",
+      "requires_draft_only": "Questo piano richiede una conferma per ogni bozza.",
+      "not_active": "Il piano deve essere attivo.",
+      "overdue": "Gestisci prima il ciclo scaduto.",
+      "activation_required": "Verifica l’attivazione in produzione e il profilo di chi emette la fattura."
+    }
+  },
   "developers": {
     "title": "Sviluppatori",
     "keys": "Chiavi API",

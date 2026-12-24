@@ -60,6 +60,16 @@ Save only after confirming the preview. Allowing automatic requests also needs a
 
 Integrations can look up the single open plan with `?source=inv_…&status=active` and, if absent, `?source=inv_…&status=paused`. The first page in each lookup uses the source claim directly. The creation transaction still checks exclusivity.
 
+## Work through a cycle in the workspace
+
+From **Invoices → Recurring invoices**, open a schedule. The adjusted date in Rome determines when **Create draft** is available. Review the customer, date and amount, tick the confirmation and save. **Review draft** opens the unnumbered invoice. Issuing and sending are separate actions.
+
+- **Pause** stops new requests, including automation. **Resume** uses the original dates. If one has passed, use **Skip cycle** for that date first. Skipping permanently consumes one cycle, even if its date is in the future.
+- **Cancel schedule** ends the remaining cycles. Existing drafts, invoices and history remain. If the page lost the reply, refresh the calendar before repeating any action. Follow the document link in the completed cycle.
+- On a schedule that allows integration requests, only a direct company owner can choose **Enable automatic drafts**. Check availability, review the terms and confirm separately. The service can prepare a draft today if it is due. **Revoke authorisation** stops Openfatture's background worker. Permitted integrations can still request drafts from an active schedule. Pause it to stop those requests too. Resuming never renews an owner grant.
+
+A colleague with management permission can pause, resume, skip or cancel. Drafts additionally require customer read and invoice write access. An accountant can follow the calendar and open the linked invoices.
+
 ## Authorise hosted drafts
 
 Where the service is configured, a direct company owner can let Openfatture prepare unnumbered drafts. Use your signed-in session and select the company and mode. API keys cannot grant access. In production the direct SdI connection must already be active.
