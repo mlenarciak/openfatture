@@ -64,6 +64,7 @@ const ROWS: Record<Action, Row> = {
   'preservation.observe': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'never' },
   'numbering.propose': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'never' },
   'numbering.approve': { roles: ['y', 'n', 'n', 'n', 'n', 'n'], key: 'never' },
+  'request_logs.read': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'never' },
   'installations.read': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'never' },
   'installations.manage': { roles: ['y', 'n', 'n', 'n', 'n', 'n'], key: 'never' },
   'usage.read': { roles: ['y', 'y', 'n', 'n', 'y', 'n'], key: 'usage:read' },

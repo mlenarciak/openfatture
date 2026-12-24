@@ -24152,6 +24152,115 @@ components:
               created: "2026-12-03T08:02:00.000Z"
               bytes: 1369
               sha256: 68ad912c2379a73534f92302f8dd7509721dc07275d6b9e86853bcc27e13608d
+    RequestLog:
+      type: object
+      properties:
+        object:
+          type: string
+          const: request_log
+        id:
+          type: string
+          pattern: ^req_[0-9A-HJKMNP-TV-Z]{26}$
+          description: The server-generated Request-Id.
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        api_key_id:
+          type: string
+          pattern: ^key_[0-9A-HJKMNP-TV-Z]{26}$
+          description: The public identifier of the calling company key. Never a secret.
+        method:
+          type: string
+          enum:
+            - GET
+            - HEAD
+            - POST
+            - PATCH
+            - DELETE
+        operation_id:
+          type: string
+          pattern: ^[A-Za-z][A-Za-z0-9]{0,95}$
+          description: The operationId from the API contract.
+        api_version:
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        status:
+          type: integer
+          minimum: 100
+          maximum: 599
+        duration_ms:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Server time through response preparation, in milliseconds.
+        idempotent_replayed:
+          type: boolean
+          description: "Whether the response carried Idempotent-Replayed: true."
+        recorded_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        expires_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - object
+        - id
+        - company
+        - livemode
+        - api_key_id
+        - method
+        - operation_id
+        - api_version
+        - status
+        - duration_ms
+        - idempotent_replayed
+        - recorded_at
+        - expires_at
+      examples:
+        - object: request_log
+          id: req_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          api_key_id: key_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          method: GET
+          operation_id: retrieveMe
+          api_version: "2026-12-01"
+          status: 200
+          duration_ms: 42
+          idempotent_replayed: false
+          recorded_at: "2026-12-12T08:30:00.000Z"
+          expires_at: "2026-12-19T08:30:00.000Z"
+    RequestLogList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestLog"
+      required:
+        - object
+        - has_more
+        - next_cursor
+        - data
+      examples:
+        - object: list
+          has_more: false
+          next_cursor: null
+          data: []
     UsageSummary:
       type: object
       properties:
@@ -35613,6 +35722,15 @@ components:
         type: string
         enum:
           - "1"
+    OpenFattureTrace:
+      name: OpenFatture-Trace
+      in: header
+      required: false
+      description: Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed.
+      schema:
+        type: string
+        enum:
+          - record
     OpenFattureCompany:
       name: OpenFatture-Company
       in: header
@@ -35710,6 +35828,189 @@ components:
       schema:
         type: string
 paths:
+  /v1/request_logs:
+    get:
+      operationId: listRequestLogs
+      summary: List recorded API calls
+      tags:
+        - API keys
+      description: "Include OpenFatture-Trace: record on the original authenticated company key call. Filters are exact and combined. Follow next_cursor even after an empty filtered page. Owner or administrator session only. Seven days of optional company key diagnostics for the selected mode. No bodies, URLs or secrets. An absent log does not establish whether an operation ran."
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            enum:
+              - GET
+              - HEAD
+              - POST
+              - PATCH
+              - DELETE
+          in: query
+          name: method
+          required: false
+        - schema:
+            type: string
+            pattern: ^key_[0-9A-HJKMNP-TV-Z]{26}$
+          in: query
+          name: api_key_id
+          required: false
+          description: The public identifier of the calling company key. Never a secret.
+        - schema:
+            type: string
+            pattern: ^[A-Za-z][A-Za-z0-9]{0,95}$
+          in: query
+          name: operation_id
+          required: false
+          description: The operationId from the API contract.
+        - schema:
+            type: integer
+            minimum: 100
+            maximum: 599
+          in: query
+          name: status
+          required: false
+        - name: OpenFatture-Company
+          in: header
+          required: true
+          description: The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`.
+          schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        - name: OpenFatture-Mode
+          in: header
+          required: true
+          description: "`test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`)."
+          schema:
+            type: string
+            enum:
+              - test
+              - live
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-i18n:
+        it:
+          summary: Elenca le chiamate API registrate
+      x-openfatture-scopes: []
+      x-openfatture-default-sort: id desc
+      responses:
+        "200":
+          description: One page of optional request diagnostics.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RequestLogList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: "Call /v1/me with a test company key and OpenFatture-Trace: record. As an administrator find that Request-Id in test and verify it is absent in live."
+          it: "Chiama /v1/me con una chiave aziendale di test e OpenFatture-Trace: record. Come amministratore trova quel Request-Id in test e verifica che sia assente in produzione."
+  /v1/request_logs/{id}:
+    get:
+      operationId: retrieveRequestLog
+      summary: Retrieve a recorded API call
+      tags:
+        - API keys
+      description: Use the exact Request-Id returned on the call. Missing, expired and out-of-scope records all return 404. Owner or administrator session only. Seven days of optional company key diagnostics for the selected mode. No bodies, URLs or secrets. An absent log does not establish whether an operation ran.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^req_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+          description: The server-generated Request-Id.
+        - name: OpenFatture-Company
+          in: header
+          required: true
+          description: The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`.
+          schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        - name: OpenFatture-Mode
+          in: header
+          required: true
+          description: "`test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`)."
+          schema:
+            type: string
+            enum:
+              - test
+              - live
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-i18n:
+        it:
+          summary: Recupera una chiamata API registrata
+      x-openfatture-scopes: []
+      responses:
+        "200":
+          description: The recorded diagnostic metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RequestLog"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: "Call /v1/me with a test company key and OpenFatture-Trace: record. As an administrator find that Request-Id in test and verify it is absent in live."
+          it: "Chiama /v1/me con una chiave aziendale di test e OpenFatture-Trace: record. Come amministratore trova quel Request-Id in test e verifica che sia assente in produzione."
   /v1/me:
     get:
       operationId: retrieveMe
@@ -35759,6 +36060,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
   /v1/meta/rules:
     get:
       operationId: listRulePacks
@@ -36182,6 +36484,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
   /v1/fatturapa/render:
     post:
       operationId: renderFatturapa
@@ -36295,6 +36598,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
   /v1/me/consents:
     get:
       operationId: retrieveMyConsents
@@ -36492,6 +36796,7 @@ paths:
           description: The company whose team to administer.
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -36566,6 +36871,7 @@ paths:
         - $ref: "#/components/parameters/IfMatch"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -36632,6 +36938,7 @@ paths:
         - $ref: "#/components/parameters/IfMatch"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -36700,6 +37007,7 @@ paths:
           description: The company whose team to administer.
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -36765,6 +37073,7 @@ paths:
           description: The company whose team to administer.
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -36829,6 +37138,7 @@ paths:
           description: The pending invitation ID. This is not a bearer token.
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -37344,6 +37654,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -37423,6 +37734,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -37502,6 +37814,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -37571,6 +37884,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -37643,6 +37957,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -37755,6 +38070,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -37819,6 +38135,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -37910,6 +38227,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -37973,6 +38291,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -38039,6 +38358,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -38114,6 +38434,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -38181,6 +38502,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -38266,6 +38588,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -38333,6 +38656,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -38655,6 +38979,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -38734,6 +39059,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -38819,6 +39145,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureCompany"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -38889,6 +39216,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -38961,6 +39289,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureCompany"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -39031,6 +39360,7 @@ paths:
         - $ref: "#/components/parameters/IfMatch"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -39103,6 +39433,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -39162,6 +39493,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -39237,6 +39569,7 @@ paths:
           description: The account; default your only one.
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -39297,6 +39630,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -39362,6 +39696,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -39414,6 +39749,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -39474,6 +39810,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -39535,6 +39872,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -39607,6 +39945,7 @@ paths:
         - $ref: "#/components/parameters/IfMatch"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -39661,6 +40000,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -39719,6 +40059,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -39803,6 +40144,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -39864,6 +40206,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -39930,6 +40273,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -39989,6 +40333,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -40047,6 +40392,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -40127,6 +40473,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -40200,6 +40547,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -40280,6 +40628,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -40369,6 +40718,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -40430,6 +40780,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -40494,6 +40845,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -40610,6 +40962,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -40671,6 +41024,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -40738,6 +41092,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -40799,6 +41154,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -40861,6 +41217,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -40931,6 +41288,7 @@ paths:
         - $ref: "#/components/parameters/IfMatch"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -40991,6 +41349,7 @@ paths:
         - $ref: "#/components/parameters/IfMatch"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -41083,6 +41442,7 @@ paths:
         - $ref: "#/components/parameters/IfMatch"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -41141,6 +41501,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -41275,6 +41636,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -41337,6 +41699,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -41396,6 +41759,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -41467,6 +41831,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -41519,6 +41884,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -42058,6 +42424,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -42118,6 +42485,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -42176,6 +42544,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -42244,6 +42613,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -42305,6 +42675,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -42371,6 +42742,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -42428,6 +42800,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -42525,6 +42898,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
   /v1/received_invoices:
     get:
       operationId: listReceivedInvoices
@@ -42552,6 +42926,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -42612,6 +42987,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -42684,6 +43060,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -42742,6 +43119,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -42820,6 +43198,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -42881,6 +43260,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -42947,6 +43327,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -43011,6 +43392,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -43084,6 +43466,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -43154,6 +43537,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -43230,6 +43614,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -43298,6 +43683,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -43359,6 +43745,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -43432,6 +43819,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -43498,6 +43886,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -43568,6 +43957,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -43632,6 +44022,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -43708,6 +44099,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -43767,6 +44159,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -43826,6 +44219,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -43917,6 +44311,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -43979,6 +44374,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -44072,6 +44468,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -44134,6 +44531,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -44193,6 +44591,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -44286,6 +44685,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -44348,6 +44748,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -44407,6 +44808,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -44466,6 +44868,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -44545,6 +44948,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -44604,6 +45008,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -44669,6 +45074,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -44727,6 +45133,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -44802,6 +45209,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -44861,6 +45269,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -45020,6 +45429,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -45082,6 +45492,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -45168,6 +45579,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -45232,6 +45644,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -45293,6 +45706,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -45380,6 +45794,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -45445,6 +45860,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -45501,6 +45917,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -45641,6 +46058,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -45796,6 +46214,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -45866,6 +46285,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -45943,6 +46363,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -46018,6 +46439,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -46086,6 +46508,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -46221,6 +46644,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -46282,6 +46706,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -46353,6 +46778,7 @@ paths:
         - $ref: "#/components/parameters/IfMatch"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -46415,6 +46841,7 @@ paths:
         - $ref: "#/components/parameters/IfMatch"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -46473,6 +46900,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -46533,6 +46961,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -46601,6 +47030,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -46673,6 +47103,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -46733,6 +47164,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -46799,6 +47231,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -46864,6 +47297,7 @@ paths:
         - $ref: "#/components/parameters/IfMatch"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -46927,6 +47361,7 @@ paths:
         - $ref: "#/components/parameters/IfMatch"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -46998,6 +47433,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -47076,6 +47512,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -47149,6 +47586,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -47230,6 +47668,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -47290,6 +47729,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -47363,6 +47803,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -47436,6 +47877,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -47550,6 +47992,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -47610,6 +48053,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -47682,6 +48126,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -47746,6 +48191,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -47811,6 +48257,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -47875,6 +48322,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -47940,6 +48388,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -48141,6 +48590,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -48201,6 +48651,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -48306,6 +48757,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -48368,6 +48820,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -48433,6 +48886,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -48498,6 +48952,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -48558,6 +49013,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -48650,6 +49106,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -48711,6 +49168,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -48775,6 +49233,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -48839,6 +49298,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -48906,6 +49366,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -48993,6 +49454,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -49058,6 +49520,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -49150,6 +49613,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -49218,6 +49682,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -49289,6 +49754,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -49376,6 +49842,7 @@ paths:
         - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -49448,6 +49915,7 @@ paths:
         - $ref: "#/components/parameters/IfMatch"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []
@@ -49539,6 +50007,7 @@ paths:
         - $ref: "#/components/parameters/IfMatch"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
       security:
         - session: []
         - api_key: []

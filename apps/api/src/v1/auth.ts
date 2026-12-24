@@ -137,6 +137,13 @@ const keySubject = (principal: Extract<Principal, { type: 'api_key' }>): AuthzSu
   ({ kind: 'key', mode: principal.mode === 'manage' ? 'test' : principal.mode, owner: principal.company ? 'company' : 'account',
     scopes: principal.mode === 'manage' ? [] : principal.scopes, agent: principal.agent });
 
+/** Authenticated operational company key only. Trace scope always comes from the key, including on rejected requests. */
+export function traceSubject(request: FastifyRequest) {
+  const who = request.principal;
+  if (who?.type !== 'api_key' || !who.company || who.mode === 'manage') return;
+  return { scope: tenantScope({ account: who.account, company: who.company, mode: who.mode }), id: who.keyId };
+}
+
 /** A company-scoped request, resolved: the company, the scopes the credential may act in, and who acts. */
 export interface CompanyAccess {
   readonly principal: Principal;

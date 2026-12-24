@@ -2593,6 +2593,46 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/request_logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List recorded API calls
+         * @description Include OpenFatture-Trace: record on the original authenticated company key call. Filters are exact and combined. Follow next_cursor even after an empty filtered page. Owner or administrator session only. Seven days of optional company key diagnostics for the selected mode. No bodies, URLs or secrets. An absent log does not establish whether an operation ran.
+         */
+        get: operations["listRequestLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/request_logs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve a recorded API call
+         * @description Use the exact Request-Id returned on the call. Missing, expired and out-of-scope records all return 404. Owner or administrator session only. Seven days of optional company key diagnostics for the selected mode. No bodies, URLs or secrets. An absent log does not establish whether an operation ran.
+         */
+        get: operations["retrieveRequestLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/self_invoices": {
         parameters: {
             query?: never;
@@ -18854,6 +18894,63 @@ export type components = {
                 version: number;
             };
         };
+        /**
+         * @example {
+         *       "object": "request_log",
+         *       "id": "req_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "api_key_id": "key_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "method": "GET",
+         *       "operation_id": "retrieveMe",
+         *       "api_version": "2026-12-01",
+         *       "status": 200,
+         *       "duration_ms": 42,
+         *       "idempotent_replayed": false,
+         *       "recorded_at": "2026-12-12T08:30:00.000Z",
+         *       "expires_at": "2026-12-19T08:30:00.000Z"
+         *     }
+         */
+        RequestLog: {
+            /** @description The public identifier of the calling company key. Never a secret. */
+            api_key_id: string;
+            /** Format: date */
+            api_version: string;
+            company: string;
+            /** @description Server time through response preparation, in milliseconds. */
+            duration_ms: number;
+            /** Format: date-time */
+            expires_at: string;
+            /** @description The server-generated Request-Id. */
+            id: string;
+            /** @description Whether the response carried Idempotent-Replayed: true. */
+            idempotent_replayed: boolean;
+            livemode: boolean;
+            /** @enum {string} */
+            method: "GET" | "HEAD" | "POST" | "PATCH" | "DELETE";
+            /** @constant */
+            object: "request_log";
+            /** @description The operationId from the API contract. */
+            operation_id: string;
+            /** Format: date-time */
+            recorded_at: string;
+            status: number;
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "has_more": false,
+         *       "next_cursor": null,
+         *       "data": []
+         *     }
+         */
+        RequestLogList: {
+            data: components["schemas"]["RequestLog"][];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
         /** @description Metadata for a fiscal rule pack bundled with this release. */
         RulePack: {
             country: string;
@@ -21830,6 +21927,8 @@ export type components = {
         OpenFattureCsrf: "1";
         /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
         OpenFattureMode: "test" | "live";
+        /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+        OpenFattureTrace: "record";
         /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
         OpenFattureVersion: "2026-12-01";
     };
@@ -21878,6 +21977,8 @@ export interface operations {
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -21925,6 +22026,8 @@ export interface operations {
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -21975,6 +22078,8 @@ export interface operations {
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -22025,6 +22130,8 @@ export interface operations {
                 "If-Match"?: components["parameters"]["IfMatch"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -22074,6 +22181,8 @@ export interface operations {
                 "If-Match"?: components["parameters"]["IfMatch"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -22329,6 +22438,8 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -22371,6 +22482,8 @@ export interface operations {
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description Use a unique value per intended operation (1–255 characters, for example a UUID). For invoice creation, linked notes, finalize and send, retry with the same credential, company, mode, path, body and If-Match for up to 72 hours. A completed retry sets Idempotent-Replayed: true. A concurrent request returns 409 idempotency_request_in_progress with Retry-After. A different body or version returns 422 idempotency_key_reused. Company creation requires this header with live account keys. Key creation and rotation protect one-time secrets and never replay them. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -22515,6 +22628,8 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -22558,6 +22673,8 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -22604,6 +22721,8 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -22651,6 +22770,8 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -22696,6 +22817,8 @@ export interface operations {
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version. */
                 "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -22740,6 +22863,8 @@ export interface operations {
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version. */
                 "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -22791,6 +22916,8 @@ export interface operations {
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -22835,6 +22962,8 @@ export interface operations {
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -22886,6 +23015,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -22929,6 +23060,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -22980,6 +23113,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -23029,6 +23164,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -23078,6 +23215,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -23267,6 +23406,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -23311,6 +23452,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -23360,6 +23503,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -23406,6 +23551,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -23452,6 +23599,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -23504,6 +23653,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -23563,6 +23714,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -23608,6 +23761,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -23667,6 +23822,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -23711,6 +23868,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -23770,6 +23929,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -23819,6 +23980,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -23865,6 +24028,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -23914,6 +24079,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -23963,6 +24130,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -24016,6 +24185,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -24077,6 +24248,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -24134,6 +24307,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -24178,6 +24353,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -24223,6 +24400,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -24274,6 +24453,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -24325,6 +24506,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -24366,6 +24549,8 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -24461,6 +24646,8 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -24566,6 +24753,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -24610,6 +24799,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -24669,6 +24860,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -24714,6 +24907,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -24765,6 +24960,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -24808,6 +25005,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -24866,6 +25065,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -24911,6 +25112,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -24958,6 +25161,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -25016,6 +25221,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -25122,6 +25329,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -25168,6 +25377,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -25238,6 +25449,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -25284,6 +25497,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -25335,6 +25550,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -25385,6 +25602,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -25433,6 +25652,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -25492,6 +25713,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -25538,6 +25761,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -25598,6 +25823,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -25644,6 +25871,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -25705,6 +25934,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -25758,6 +25989,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -25816,6 +26049,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -25874,6 +26109,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -25932,6 +26169,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -25978,6 +26217,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -26043,6 +26284,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -26110,6 +26353,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -26174,6 +26419,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -26230,6 +26477,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -26281,6 +26530,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -26333,6 +26584,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -26380,6 +26633,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -26441,6 +26696,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -26490,6 +26747,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -26541,6 +26800,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -26601,6 +26862,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -26652,6 +26915,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -26695,6 +26960,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -26782,6 +27049,8 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -26826,6 +27095,8 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -27397,6 +27668,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -27441,6 +27714,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -27495,6 +27770,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -27539,6 +27816,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -27584,6 +27863,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -27644,6 +27925,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -27693,6 +27976,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -27745,6 +28030,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -27789,6 +28076,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -27847,6 +28136,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -27892,6 +28183,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -27935,6 +28228,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -28103,6 +28398,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -28152,6 +28449,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -28196,6 +28495,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -28244,6 +28545,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -28290,6 +28593,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -28336,6 +28641,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -28392,6 +28699,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -28444,6 +28753,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -28493,6 +28804,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -28537,6 +28850,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -28587,6 +28902,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -28633,6 +28950,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -28698,6 +29017,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -28744,6 +29065,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -28810,6 +29133,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -28854,6 +29179,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -28913,6 +29240,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -28958,6 +29287,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -29007,6 +29338,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -29058,6 +29391,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -29124,6 +29459,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -29168,6 +29505,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -29213,6 +29552,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -29264,6 +29605,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -29310,6 +29653,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -29359,6 +29704,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -29404,6 +29751,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -29562,6 +29911,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -29606,6 +29957,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -29665,6 +30018,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -29710,6 +30065,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -29853,6 +30210,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -29902,6 +30261,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -29923,6 +30284,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecurringInvoicePreview"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listRequestLogs: {
+        parameters: {
+            query?: {
+                /** @description The public identifier of the calling company key. Never a secret. */
+                api_key_id?: string;
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+                method?: "GET" | "HEAD" | "POST" | "PATCH" | "DELETE";
+                /** @description The operationId from the API contract. */
+                operation_id?: string;
+                status?: number;
+            };
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company": string;
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode": "test" | "live";
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of optional request diagnostics. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestLogList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveRequestLog: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company": string;
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode": "test" | "live";
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                /** @description The server-generated Request-Id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The recorded diagnostic metadata. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestLog"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
@@ -29965,6 +30427,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -30009,6 +30473,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -30206,6 +30672,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -30250,6 +30718,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -30308,6 +30778,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -30364,6 +30836,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -30408,6 +30882,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -30466,6 +30942,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -30516,6 +30994,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -30562,6 +31042,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -30629,6 +31111,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -30673,6 +31157,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -30732,6 +31218,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -30777,6 +31265,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -30822,6 +31312,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -30877,6 +31369,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -30921,6 +31415,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -30979,6 +31475,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -31024,6 +31522,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -31084,6 +31584,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -31136,6 +31638,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -31187,6 +31691,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -31231,6 +31737,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -31276,6 +31784,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -31330,6 +31840,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -31381,6 +31893,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -31428,6 +31942,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -31479,6 +31995,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -31523,6 +32041,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -31568,6 +32088,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -31618,6 +32140,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -31662,6 +32186,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -31711,6 +32237,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -31759,6 +32287,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -31812,6 +32342,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -31865,6 +32397,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -31917,6 +32451,8 @@ export interface operations {
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };

@@ -58,6 +58,7 @@ export const openapiOptions: FastifyDynamicSwaggerOptions = {
 };
 
 type Operation = {
+  security?: Record<string, string[]>[];
   operationId: string; 'x-openfatture-testing'?: Testing;
   parameters?: unknown[]; requestBody?: unknown; responses?: Record<string, { headers?: Record<string, unknown> }>;
   'x-openfatture-localised'?: boolean; 'x-openfatture-response-headers'?: Record<string, string[]>; 'x-openfatture-merge-patch'?: boolean; 'x-openfatture-optional-body'?: boolean;
@@ -103,6 +104,7 @@ export function finishDocument(document: Record<string, any>) {
     AcceptLanguage: { name: 'Accept-Language', in: 'header', required: false, description: 'Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`.', schema: { type: 'string', examples: ['it'] } },
     OpenFattureVersion: { name: 'OpenFatture-Version', in: 'header', required: false, description: `API version. Only \`${CURRENT_API_VERSION}\` exists; any other value is refused with \`400 unsupported_version\`.`, schema: { type: 'string', enum: [CURRENT_API_VERSION] } },
     OpenFattureCsrf: { name: 'OpenFatture-CSRF', in: 'header', required: true, description: 'Required on the session routes: a header a cross-site form cannot send. Without it, or from another origin than the web app\'s, the answer is `403 csrf_check_failed`.', schema: { type: 'string', enum: ['1'] } },
+    OpenFattureTrace: { name: 'OpenFatture-Trace', in: 'header', required: false, description: 'Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed.', schema: { type: 'string', enum: ['record'] } },
     OpenFattureCompany: { name: 'OpenFatture-Company', in: 'header', required: false, description: 'The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`.', schema: { type: 'string', pattern: '^cmp_[0-9A-HJKMNP-TV-Z]{26}$' } },
     IdempotencyKey: { name: 'Idempotency-Key', in: 'header', required: false, description: 'Use a unique value per intended operation (1–255 characters, for example a UUID). For invoice creation, linked notes, finalize and send, retry with the same credential, company, mode, path, body and If-Match for up to 72 hours. A completed retry sets Idempotent-Replayed: true. A concurrent request returns 409 idempotency_request_in_progress with Retry-After. A different body or version returns 422 idempotency_key_reused. Company creation requires this header with live account keys. Key creation and rotation protect one-time secrets and never replay them.', schema: { type: 'string', minLength: 1, maxLength: 255 } },
     IfMatch: { name: 'If-Match', in: 'header', required: false, description: 'The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version.', schema: { type: 'string', examples: ['"3"'] } },
@@ -138,6 +140,7 @@ export function finishDocument(document: Record<string, any>) {
       return where === 'header' && name && canonical[name] ? { $ref: `#/components/parameters/${canonical[name]}` } : parameter;
     });
     operation.parameters = [...shared, { $ref: '#/components/parameters/AcceptLanguage' }, { $ref: '#/components/parameters/OpenFattureVersion' }];
+    if (operation.security?.some(option => 'api_key' in option)) operation.parameters.push({ $ref: '#/components/parameters/OpenFattureTrace' });
     const session = (operation as { tags?: string[] }).tags?.includes('Session');
     // Every problem is localised, and so is a success body an operation marks `x-openfatture-localised`.
     const localised = operation['x-openfatture-localised'] === true;

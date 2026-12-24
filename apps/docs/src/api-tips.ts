@@ -510,6 +510,14 @@ const notes: Record<string, [string, string]> = {
     'Decodifica content_base64 e verifica entrambe le impronte. Non inviare il file di prova.',
     'Decode content_base64 and verify both hashes. Never send this test file.',
   ],
+  listRequestLogs: [
+    'Usa la sessione di un titolare o amministratore. Anche una pagina vuota può avere un cursore successivo.',
+    'Use an owner or administrator session. Follow the next cursor even after an empty filtered page.',
+  ],
+  retrieveRequestLog: [
+    'Usa il Request-Id restituito dal server. Se la voce manca, verifica la risorsa prima di ritentare.',
+    'Use the Request-Id returned by the server. If no entry exists, check the resource before retrying.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

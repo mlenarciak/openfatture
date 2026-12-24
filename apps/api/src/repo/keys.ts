@@ -36,7 +36,7 @@ const fileNamePrefix = matching(/^[A-Z]{2}[0-9A-Z]{1,28}$/, 'file-name prefix');
 const fileNameProgressive = matching(/^[0-9A-Za-z]{5}$/, 'file-name progressive');
 
 /** Types of the mode partition `CMP#<cmp>#<mode>` addressed by one object ID (§4.5). */
-export const PARTITION_TYPES = ['CUS', 'PRD', 'SER', 'INV', 'SINV', 'FPUR', 'ERP', 'RIN', 'COL', 'PAY', 'STM', 'RCR', 'QTE', 'DDT', 'DBI', 'NTF', 'WE', 'INS', 'PUR', 'IMP', 'EXP', 'EVT', 'AUD', 'MAIL'] as const;
+export const PARTITION_TYPES = ['CUS', 'PRD', 'SER', 'INV', 'SINV', 'FPUR', 'REQ', 'ERP', 'RIN', 'COL', 'PAY', 'STM', 'RCR', 'QTE', 'DDT', 'DBI', 'NTF', 'WE', 'INS', 'PUR', 'IMP', 'EXP', 'EVT', 'AUD', 'MAIL'] as const;
 export type PartitionType = typeof PARTITION_TYPES[number];
 /** GSI1 lists (§4.5 AP2–AP7). */
 export const LIST_TYPES = ['INV', 'SINV', 'RIN', 'COL', 'PAY', 'CUS'] as const;
@@ -321,6 +321,7 @@ export const statementActivityQuery = (scope: TenantScope, source: 'movement' | 
 export const deliveryBillingsFor = (scope: TenantScope, note: string) =>
   ({ pk: partition(scope), sk: { prefix: `DBLINK#${id(note)}#` }, order: 'desc' as const });
 export const deliveryNoteQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'DDT#' }, order: 'desc' as const });
+export const requestLogQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'REQ#' }, order: 'desc' as const });
 export const submissionQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'ERP#' }, order: 'desc' as const });
 export const foreignPurchaseQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'FPUR#' }, order: 'desc' as const });
 export const recurringQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'RCR#' }, order: 'desc' as const });
