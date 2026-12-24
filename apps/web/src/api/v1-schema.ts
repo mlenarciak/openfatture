@@ -2849,6 +2849,50 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/test_helpers/self_invoices/{id}/simulations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check the test history for a self-invoice
+         * @description Test only, 404 in live. Each test is independent. Use next_attempt to run another scenario, up to 20 per draft. No fiscal number, payment, posting, transmission or sales revenue.
+         */
+        get: operations["listSelfInvoiceSimulations"];
+        put?: never;
+        /**
+         * Simulate a self-invoice outcome
+         * @description Test only, 404 in live. Choose an outcome to exercise. Recheck the approved example and store the marked XML with an annual sandbox number. The draft stays unnumbered. Retry the same attempt, actor, outcome and digest to recover a lost response. No fiscal number, payment, posting, transmission or sales revenue.
+         */
+        post: operations["simulateSelfInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/test_helpers/self_invoices/{id}/simulations/{attempt}/xml": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the marked XML for a test
+         * @description Test only, 404 in live. Return the exact XML saved for this simulation. Compare the bytes and SHA-256 with that attempt. Never submit this file. No fiscal number, payment, posting, transmission or sales revenue.
+         */
+        get: operations["downloadSelfInvoiceSimulation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/test_mail": {
         parameters: {
             query?: never;
@@ -19517,6 +19561,175 @@ export type components = {
             object: "list";
         };
         /**
+         * @example {
+         *       "object": "self_invoice_simulation",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "self_invoice": "sinv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "foreign_purchase": "fpu_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "review_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "attempt": 1,
+         *       "outcome": "NS",
+         *       "simulated": true,
+         *       "actor": {
+         *         "type": "user",
+         *         "id": "demo"
+         *       },
+         *       "created": "2026-12-03T09:00:00.000Z",
+         *       "test_year": 2026,
+         *       "test_number": "TEST-AF/1",
+         *       "xml": {
+         *         "test_marker": true,
+         *         "bytes": 2846,
+         *         "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *         "schemas": [
+         *           "fatturapa-1.2.3"
+         *         ]
+         *       },
+         *       "simulation_sha256": "a8552a9898f91192dbc012d7f7d078bbec3ae6ef6db80cf0d0b623b4baf13036"
+         *     }
+         */
+        SelfInvoiceSimulation: {
+            actor: {
+                id: string;
+                /** @enum {string} */
+                type: "user" | "api_key";
+            };
+            attempt: number;
+            company: string;
+            /** Format: date-time */
+            created: string;
+            foreign_purchase: string;
+            /** @constant */
+            livemode: false;
+            /** @constant */
+            object: "self_invoice_simulation";
+            /**
+             * @description Independent exercise. NS simulates rejection, RC delivery, MC non-delivery.
+             * @enum {string}
+             */
+            outcome: "NS" | "RC" | "MC";
+            review_sha256: string;
+            self_invoice: string;
+            /** @constant */
+            simulated: true;
+            simulation_sha256: string;
+            test_number: string;
+            test_year: number;
+            xml: {
+                bytes: number;
+                schemas: string[];
+                sha256: string;
+                /** @constant */
+                test_marker: true;
+            };
+        };
+        /**
+         * @example {
+         *       "object": "self_invoice_simulations",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "foreign_purchase": "fpu_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "self_invoice": "sinv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "review_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "next_attempt": 2,
+         *       "data": [
+         *         {
+         *           "object": "self_invoice_simulation",
+         *           "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "livemode": false,
+         *           "self_invoice": "sinv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "foreign_purchase": "fpu_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "review_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *           "attempt": 1,
+         *           "outcome": "NS",
+         *           "simulated": true,
+         *           "actor": {
+         *             "type": "user",
+         *             "id": "demo"
+         *           },
+         *           "created": "2026-12-03T09:00:00.000Z",
+         *           "test_year": 2026,
+         *           "test_number": "TEST-AF/1",
+         *           "xml": {
+         *             "test_marker": true,
+         *             "bytes": 2846,
+         *             "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *             "schemas": [
+         *               "fatturapa-1.2.3"
+         *             ]
+         *           },
+         *           "simulation_sha256": "a8552a9898f91192dbc012d7f7d078bbec3ae6ef6db80cf0d0b623b4baf13036"
+         *         }
+         *       ]
+         *     }
+         */
+        SelfInvoiceSimulationHistory: {
+            company: string;
+            data: {
+                actor: {
+                    id: string;
+                    /** @enum {string} */
+                    type: "user" | "api_key";
+                };
+                attempt: number;
+                company: string;
+                /** Format: date-time */
+                created: string;
+                foreign_purchase: string;
+                /** @constant */
+                livemode: false;
+                /** @constant */
+                object: "self_invoice_simulation";
+                /**
+                 * @description Independent exercise. NS simulates rejection, RC delivery, MC non-delivery.
+                 * @enum {string}
+                 */
+                outcome: "NS" | "RC" | "MC";
+                review_sha256: string;
+                self_invoice: string;
+                /** @constant */
+                simulated: true;
+                simulation_sha256: string;
+                test_number: string;
+                test_year: number;
+                xml: {
+                    bytes: number;
+                    schemas: string[];
+                    sha256: string;
+                    /** @constant */
+                    test_marker: true;
+                };
+            }[];
+            foreign_purchase: string;
+            /** @constant */
+            livemode: false;
+            next_attempt: number | null;
+            /** @constant */
+            object: "self_invoice_simulations";
+            review_sha256: string;
+            self_invoice: string;
+        };
+        /**
+         * @example {
+         *       "review_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "attempt": 1,
+         *       "outcome": "NS",
+         *       "simulation_only": true
+         *     }
+         */
+        SelfInvoiceSimulationRequest: {
+            attempt: number;
+            /**
+             * @description Independent exercise. NS simulates rejection, RC delivery, MC non-delivery.
+             * @enum {string}
+             */
+            outcome: "NS" | "RC" | "MC";
+            review_sha256: string;
+            /** @constant */
+            simulation_only: true;
+        };
+        /**
          * @description The tokens of a browser session. The refresh token never leaves the API: it stays in the `__Host-of_rt` cookie.
          * @example {
          *       "object": "session",
@@ -30213,6 +30426,157 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReceivedSimulation"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listSelfInvoiceSimulations: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trials in attempt order and the next available attempt. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelfInvoiceSimulationHistory"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    simulateSelfInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelfInvoiceSimulationRequest"];
+            };
+        };
+        responses: {
+            /** @description Same test result. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelfInvoiceSimulation"];
+                };
+            };
+            /** @description New test result. */
+            201: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelfInvoiceSimulation"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    downloadSelfInvoiceSimulation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                attempt: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked sandbox XML as an attachment. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/xml": string;
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

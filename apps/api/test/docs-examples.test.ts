@@ -6,6 +6,7 @@ import { MemoryArtifacts } from '../src/artifacts.js';
 import { ProviderWorker } from '../src/handlers/provider-worker.js';
 import { memoryWorkerArtifacts } from '../src/provider-artifacts.js';
 import { JobStore } from '../src/repo/index.js';
+import { trials } from './support/self-invoice.js';
 import { foreignTeam, confirm, preview as purchasePreview, sources as purchasesPath, drafts as selfPath } from './support/foreign-purchases.js';
 import { sha256 } from '../src/v1/invoice-files.js';
 import { scheduleTeam, path as recurringPath } from './support/recurring.js';
@@ -254,7 +255,7 @@ it.each(['it', 'en'])('%s docs — draft the first recurring slot without a fisc
 
 it.each(['it', 'en'])('%s docs — check a service and record a draft without a sale', async locale => {
   const t = await foreignTeam();
-  const [input] = examples(read(locale, 'foreign-purchases.md'));
+  const [input, scenario] = examples(read(locale, 'foreign-purchases.md'));
   expect(input.purchase.original.sha256).toBe(sha256('Demo S-487\n'));
   const reviewed = await t.post(purchasePreview, input);
   expect(reviewed.statusCode, reviewed.body).toBe(200);
@@ -264,5 +265,13 @@ it.each(['it', 'en'])('%s docs — check a service and record a draft without a 
   const record = (await t.get(selfPath + '/' + saved.json().self_invoice)).json();
   expect(record).toMatchObject({ document_type: 'TD17', supplier_amount: '49.00', tax: '10.78',
     revenue_effect: '0.00', number: null });
+  const url = trials(saved.json());
+  expect((await t.get(url)).json().next_attempt).toBe(scenario.attempt);
+  const simulated = await t.post(url, { ...scenario, review_sha256 });
+  expect(simulated.statusCode, simulated.body).toBe(201);
+  expect(simulated.json()).toMatchObject({ attempt: 1, simulated: true, outcome: 'NS', test_number: 'TEST-AF/1' });
+  const xml = await t.get(url + '/' + simulated.json().attempt + '/xml');
+  expect(xml.statusCode).toBe(200);
+  expect(simulated.json().xml).toMatchObject({ bytes: xml.rawPayload.length, sha256: sha256(xml.rawPayload) });
   expect(t.queue).toHaveLength(0);
 });

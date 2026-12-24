@@ -729,6 +729,20 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Apri la bozza dall’acquisto e confronta i riepiloghi IVA. Verifica che un piccolo acquisto non territoriale sia senza bozza.',
     },
   },
+  {
+    ids: ['simulateSelfInvoice'], partition: 'test_only', test_effect: 'simulated',
+    exercise: {
+      en: 'Choose a rejection for the first attempt. Retry the identical request and confirm that the sandbox number stays the same.',
+      it: 'Scegli uno scarto per il primo tentativo. Ripeti la stessa richiesta e verifica che il numero di prova non cambi.',
+    },
+  },
+  {
+    ids: ['listSelfInvoiceSimulations', 'downloadSelfInvoiceSimulation'], partition: 'test_only', test_effect: 'read',
+    exercise: {
+      en: 'Download the marked XML for one test. Check its hash against the selected attempt and confirm that the draft has no number.',
+      it: 'Scarica il file XML di prova. Verifica l’impronta del tentativo selezionato e controlla che la bozza sia senza numero.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

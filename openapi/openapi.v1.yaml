@@ -20248,6 +20248,303 @@ components:
                 at: "2026-12-03T09:00:00.000Z"
           has_more: false
           next_cursor: null
+    SelfInvoiceSimulation:
+      type: object
+      properties:
+        object:
+          type: string
+          const: self_invoice_simulation
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+          const: false
+        self_invoice:
+          type: string
+          pattern: ^sinv_[0-9A-HJKMNP-TV-Z]{26}$
+        foreign_purchase:
+          type: string
+          pattern: ^fpu_[0-9A-HJKMNP-TV-Z]{26}$
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        attempt:
+          type: integer
+          minimum: 1
+          maximum: 20
+        outcome:
+          type: string
+          enum:
+            - NS
+            - RC
+            - MC
+          description: Independent exercise. NS simulates rejection, RC delivery, MC non-delivery.
+        simulated:
+          type: boolean
+          const: true
+        actor:
+          type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - user
+                - api_key
+            id:
+              type: string
+              pattern: ^[A-Za-z0-9_-]{1,128}$
+          required:
+            - type
+            - id
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        test_year:
+          type: integer
+          minimum: 2000
+          maximum: 2999
+        test_number:
+          type: string
+          pattern: ^TEST-AF\/[1-9]\d{0,8}$
+        xml:
+          type: object
+          properties:
+            test_marker:
+              type: boolean
+              const: true
+            bytes:
+              type: integer
+              exclusiveMinimum: 0
+              maximum: 9007199254740991
+            sha256:
+              type: string
+              pattern: ^[0-9a-f]{64}$
+            schemas:
+              minItems: 1
+              type: array
+              items:
+                type: string
+          required:
+            - test_marker
+            - bytes
+            - sha256
+            - schemas
+        simulation_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+        - object
+        - company
+        - livemode
+        - self_invoice
+        - foreign_purchase
+        - review_sha256
+        - attempt
+        - outcome
+        - simulated
+        - actor
+        - created
+        - test_year
+        - test_number
+        - xml
+        - simulation_sha256
+      examples:
+        - object: self_invoice_simulation
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          self_invoice: sinv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          foreign_purchase: fpu_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          review_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          attempt: 1
+          outcome: NS
+          simulated: true
+          actor:
+            type: user
+            id: demo
+          created: "2026-12-03T09:00:00.000Z"
+          test_year: 2026
+          test_number: TEST-AF/1
+          xml:
+            test_marker: true
+            bytes: 2846
+            sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            schemas:
+              - fatturapa-1.2.3
+          simulation_sha256: a8552a9898f91192dbc012d7f7d078bbec3ae6ef6db80cf0d0b623b4baf13036
+    SelfInvoiceSimulationHistory:
+      type: object
+      properties:
+        object:
+          type: string
+          const: self_invoice_simulations
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+          const: false
+        self_invoice:
+          type: string
+          pattern: ^sinv_[0-9A-HJKMNP-TV-Z]{26}$
+        foreign_purchase:
+          type: string
+          pattern: ^fpu_[0-9A-HJKMNP-TV-Z]{26}$
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        next_attempt:
+          anyOf:
+            - type: integer
+              minimum: 1
+              maximum: 20
+            - type: "null"
+        data:
+          maxItems: 20
+          type: array
+          items:
+            type: object
+            properties:
+              object:
+                type: string
+                const: self_invoice_simulation
+              company:
+                type: string
+                pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+              livemode:
+                type: boolean
+                const: false
+              self_invoice:
+                type: string
+                pattern: ^sinv_[0-9A-HJKMNP-TV-Z]{26}$
+              foreign_purchase:
+                type: string
+                pattern: ^fpu_[0-9A-HJKMNP-TV-Z]{26}$
+              review_sha256:
+                type: string
+                pattern: ^[0-9a-f]{64}$
+              attempt:
+                type: integer
+                minimum: 1
+                maximum: 20
+              outcome:
+                type: string
+                enum:
+                  - NS
+                  - RC
+                  - MC
+                description: Independent exercise. NS simulates rejection, RC delivery, MC non-delivery.
+              simulated:
+                type: boolean
+                const: true
+              actor:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    enum:
+                      - user
+                      - api_key
+                  id:
+                    type: string
+                    pattern: ^[A-Za-z0-9_-]{1,128}$
+                required:
+                  - type
+                  - id
+              created:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              test_year:
+                type: integer
+                minimum: 2000
+                maximum: 2999
+              test_number:
+                type: string
+                pattern: ^TEST-AF\/[1-9]\d{0,8}$
+              xml:
+                type: object
+                properties:
+                  test_marker:
+                    type: boolean
+                    const: true
+                  bytes:
+                    type: integer
+                    exclusiveMinimum: 0
+                    maximum: 9007199254740991
+                  sha256:
+                    type: string
+                    pattern: ^[0-9a-f]{64}$
+                  schemas:
+                    minItems: 1
+                    type: array
+                    items:
+                      type: string
+                required:
+                  - test_marker
+                  - bytes
+                  - sha256
+                  - schemas
+              simulation_sha256:
+                type: string
+                pattern: ^[0-9a-f]{64}$
+            required:
+              - object
+              - company
+              - livemode
+              - self_invoice
+              - foreign_purchase
+              - review_sha256
+              - attempt
+              - outcome
+              - simulated
+              - actor
+              - created
+              - test_year
+              - test_number
+              - xml
+              - simulation_sha256
+      required:
+        - object
+        - company
+        - livemode
+        - self_invoice
+        - foreign_purchase
+        - review_sha256
+        - next_attempt
+        - data
+      examples:
+        - object: self_invoice_simulations
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          foreign_purchase: fpu_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          self_invoice: sinv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          review_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          next_attempt: 2
+          data:
+            - object: self_invoice_simulation
+              company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              livemode: false
+              self_invoice: sinv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              foreign_purchase: fpu_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              review_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              attempt: 1
+              outcome: NS
+              simulated: true
+              actor:
+                type: user
+                id: demo
+              created: "2026-12-03T09:00:00.000Z"
+              test_year: 2026
+              test_number: TEST-AF/1
+              xml:
+                test_marker: true
+                bytes: 2846
+                sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                schemas:
+                  - fatturapa-1.2.3
+              simulation_sha256: a8552a9898f91192dbc012d7f7d078bbec3ae6ef6db80cf0d0b623b4baf13036
     Quote:
       type: object
       properties:
@@ -33925,6 +34222,37 @@ components:
           review_sha256: d28a1ae072a8920f742298ab180aba55e1339cdd9184cc1c58db64ca6f138b8e
           classification_checked: true
           prior_filing_checked: true
+    SelfInvoiceSimulationRequest:
+      type: object
+      properties:
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        attempt:
+          type: integer
+          minimum: 1
+          maximum: 20
+        outcome:
+          type: string
+          enum:
+            - NS
+            - RC
+            - MC
+          description: Independent exercise. NS simulates rejection, RC delivery, MC non-delivery.
+        simulation_only:
+          type: boolean
+          const: true
+      required:
+        - review_sha256
+        - attempt
+        - outcome
+        - simulation_only
+      additionalProperties: false
+      examples:
+        - review_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          attempt: 1
+          outcome: NS
+          simulation_only: true
     QuoteCreateRequest:
       type: object
       properties:
@@ -42770,6 +43098,205 @@ paths:
         exercise:
           en: Reopen a sample category after export and check the new version without changing the payable.
           it: Riapri una categoria dopo l’esportazione e verifica che il debito resti invariato.
+  /v1/test_helpers/self_invoices/{id}/simulations:
+    get:
+      operationId: listSelfInvoiceSimulations
+      summary: Check the test history for a self-invoice
+      tags:
+        - Test helpers
+      description: Test only, 404 in live. Each test is independent. Use next_attempt to run another scenario, up to 20 per draft. No fiscal number, payment, posting, transmission or sales revenue.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^sinv_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Consulta le prove di un’autofattura
+      x-openfatture-scopes:
+        - self_invoices:read
+        - company:read
+      responses:
+        "200":
+          description: Trials in attempt order and the next available attempt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SelfInvoiceSimulationHistory"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: test_only
+        test_effect: read
+        exercise:
+          en: Download the marked XML for one test. Check its hash against the selected attempt and confirm that the draft has no number.
+          it: Scarica il file XML di prova. Verifica l’impronta del tentativo selezionato e controlla che la bozza sia senza numero.
+    post:
+      operationId: simulateSelfInvoice
+      summary: Simulate a self-invoice outcome
+      tags:
+        - Test helpers
+      description: Test only, 404 in live. Choose an outcome to exercise. Recheck the approved example and store the marked XML with an annual sandbox number. The draft stays unnumbered. Retry the same attempt, actor, outcome and digest to recover a lost response. No fiscal number, payment, posting, transmission or sales revenue.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SelfInvoiceSimulationRequest"
+      parameters:
+        - schema:
+            type: string
+            pattern: ^sinv_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Simula un esito per un’autofattura
+      x-openfatture-scopes:
+        - self_invoices:write
+        - company:read
+      responses:
+        "200":
+          description: Same test result.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SelfInvoiceSimulation"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        "201":
+          description: New test result.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SelfInvoiceSimulation"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: test_only
+        test_effect: simulated
+        exercise:
+          en: Choose a rejection for the first attempt. Retry the identical request and confirm that the sandbox number stays the same.
+          it: Scegli uno scarto per il primo tentativo. Ripeti la stessa richiesta e verifica che il numero di prova non cambi.
+  /v1/test_helpers/self_invoices/{id}/simulations/{attempt}/xml:
+    get:
+      operationId: downloadSelfInvoiceSimulation
+      summary: Download the marked XML for a test
+      tags:
+        - Test helpers
+      description: Test only, 404 in live. Return the exact XML saved for this simulation. Compare the bytes and SHA-256 with that attempt. Never submit this file. No fiscal number, payment, posting, transmission or sales revenue.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^sinv_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - schema:
+            type: string
+            pattern: ^(?:[1-9]|1\d|20)$
+          in: path
+          name: attempt
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Scarica il file XML della prova
+      x-openfatture-scopes:
+        - self_invoices:read
+        - company:read
+      responses:
+        "200":
+          description: Marked sandbox XML as an attachment.
+          content:
+            application/xml:
+              schema:
+                type: string
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: test_only
+        test_effect: read
+        exercise:
+          en: Download the marked XML for one test. Check its hash against the selected attempt and confirm that the draft has no number.
+          it: Scarica il file XML di prova. Verifica l’impronta del tentativo selezionato e controlla che la bozza sia senza numero.
   /v1/foreign_purchases/preview:
     post:
       operationId: previewForeignPurchase

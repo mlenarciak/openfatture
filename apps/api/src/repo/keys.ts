@@ -103,6 +103,12 @@ export const keys = Object.freeze({
   deliveryNoteNumber: (scope: TenantScope, fingerprint: string): Key => ({ pk: partition(scope), sk: 'DNUM#' + hex(fingerprint) }),
   deliveryNoteAction: (scope: TenantScope, note: string, version: number): Key =>
     ({ pk: partition(scope), sk: `DSTEP#${id(note)}#${padded(version, 9)}` }),
+  selfTrialCounter: (scope: TenantScope, period: number): Key => ({ pk: partition(scope), sk: 'AFTESTSEQ#' + year(period) }),
+  selfTrialNumber: (scope: TenantScope, period: number, sequence: number): Key =>
+    ({ pk: partition(scope), sk: ['AFTESTNUM', year(period), documentNumber(sequence)].join('#') }),
+  selfTrialHistory: (scope: TenantScope, draft: string): Key => ({ pk: partition(scope), sk: 'AFTEST#' + id(draft) }),
+  selfTrialFile: (scope: TenantScope, draft: string, attempt: number): Key =>
+    ({ pk: partition(scope), sk: ['AFTESTXML', id(draft), documentNumber(attempt)].join('#') }),
   foreignPurchaseDocument: (scope: TenantScope, fingerprint: string): Key => ({ pk: partition(scope), sk: 'FPDOC#' + hex(fingerprint) }),
   foreignPurchaseFile: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: 'FPFILE#' + hex(digest) }),
   recurrenceReference: (scope: TenantScope, fingerprint: string): Key => ({ pk: partition(scope), sk: 'RCREF#' + hex(fingerprint) }),

@@ -33,7 +33,11 @@ function issue(code: keyof typeof messages, path: string, locale: Locale) {
     pointer: '/purchase' + (path ? '/' + path.replaceAll('.', '/') : ''), detail: messages[code][locale === 'it' ? 1 : 0] }] });
 }
 
-export async function inspectPurchase(services: Services, ctx: CompanyAccess, input: ForeignPurchase, now: Date, locale: Locale) {
+export async function inspectPurchase(...args: Parameters<typeof preparePurchase>) {
+  return (await preparePurchase(...args)).preview;
+}
+
+export async function preparePurchase(services: Services, ctx: CompanyAccess, input: ForeignPurchase, now: Date, locale: Locale) {
   const { scope } = ctx;
   const repo = services.storage.repository;
   const reviewed_on = todayInRome(now);
@@ -52,24 +56,28 @@ export async function inspectPurchase(services: Services, ctx: CompanyAccess, in
     }
   }
   const { cockpit: _cockpit, ...buyer } = record.profile;
-  let example = null;
-  if (result.assessment.document_type) {
+  const { assessment, purchase } = result;
+  async function render(sequence?: number) {
+    if (!assessment.document_type) throw changed();
     const { schemas, reception_date } = schemaSelection(reviewed_on, 'sandbox', 'FPR12', () => now, locale);
-    const response = await callWorker(services.worker, { op: 'self_invoice_example', buyer, purchase: result.purchase, schemas, reception_date });
+    const response = await callWorker(services.worker, { op: 'self_invoice_example', buyer, purchase, schemas, reception_date,
+      ...(sequence !== undefined && { test_sequence: sequence }) });
     if (response.op !== 'self_invoice_example') throw damaged();
     if (!response.ok) throw issue('example', '', locale);
     const { report, xml } = response;
     const bytes = Buffer.byteLength(xml);
     if (report.file_bytes !== bytes || !xml.includes('<Causale>' + TEST_MODE_CAUSALE + '</Causale>') ||
-        !xml.includes('<Numero>TEST-AF/0</Numero>') || !xml.includes('<TipoDocumento>' + result.assessment.document_type + '</TipoDocumento>')) throw damaged();
+        !xml.includes('<Numero>TEST-AF/' + (sequence ?? 0) + '</Numero>') ||
+        !xml.includes('<TipoDocumento>' + assessment.document_type + '</TipoDocumento>')) throw damaged();
     if (!report.valid) throw issue('example', '', locale);
     if (report.format !== 'FPR12' || report.schemas.length !== schemas.length || report.truncated || report.issues.length ||
         !schemas.every(schema => report.schemas.some(check => check.valid && check.schema === schema))) throw damaged();
-    example = { test_marker: true, number: 'TEST-AF/0', sha256: sha256(xml), bytes, schemas };
+    return { xml, file: { test_marker: true as const, number: 'TEST-AF/' + (sequence ?? 0), sha256: sha256(xml), bytes, schemas } };
   }
+  const example = assessment.document_type ? (await render()).file : null;
   const terms = reviewTerms.parse({
     company: scope.company, livemode: scope.mode === 'live', profile_version: record.version,
     buyer: buyerSchema.parse(buyer), reviewed_on, ...result, example,
   });
-  return { object: 'foreign_purchase_preview' as const, ...terms, review_sha256: digestOf(terms) };
+  return { preview: { object: 'foreign_purchase_preview' as const, ...terms, review_sha256: digestOf(terms) }, render };
 }

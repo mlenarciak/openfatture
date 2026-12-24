@@ -249,6 +249,14 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Check the delivery note', it: 'Verifica il DDT' },
     detail: { en: 'Reload the note. Check the original reference, status, date, parties, next number and quantities before retrying.', it: 'Ricarica il DDT. Ricontrolla riferimento, stato, data, soggetti, prossimo numero e quantità prima di riprovare.' },
   },
+  self_invoice_simulation_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Check the test history', it: 'Verifica le simulazioni' },
+    detail: {
+      en: 'Refresh the trial history and review the buyer profile, draft and next test attempt before retrying.',
+      it: 'Ricarica le simulazioni e controlla il profilo di chi acquista, la bozza e il prossimo tentativo di prova.',
+    },
+  },
   foreign_purchase_conflict: {
     status: 409, retryable: false,
     title: { en: 'Review the foreign purchase', it: 'Verifica l’acquisto estero' },
