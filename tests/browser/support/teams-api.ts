@@ -21,7 +21,7 @@ const vault: SigningVault = {
   async open(_scope, _id, _version, handle) { return saved.get(handle)!; },
 };
 const resolve = async () => ['93.184.216.34'];
-const h = harness(undefined, { now: () => new Date(), worker: handle, webhooks: { resolve, vault } });
+const h = harness(undefined, { webhookAlerts: true, now: () => new Date(), worker: handle, webhooks: { resolve, vault } });
 const outbox = new Outbox(h.kv, { subscribers: subscribers(h.kv) });
 const worker = deliveryWorker({ kv: h.kv, vault, resolve, post: async () => 204, retry: async () => {} });
 h.app.addHook('preHandler', async request => {

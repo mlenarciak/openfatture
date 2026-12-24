@@ -44,7 +44,12 @@ export function liveTeam(api: string, company: string, request: APIRequestContex
     });
     await page.goto('/');
     await expect(page.locator('.company-heading')).toBeVisible({ timeout: 15_000 });
-    expect(calls.filter(item => item.mode === 'live')).toEqual([]);
+    if (name === 'owner') {
+      // The activated owner's returning session opens production directly. A teammate must explicitly enter.
+      await expect(page.locator('.direct-bar')).toBeVisible();
+      await expect(page.locator('.test-banner')).toHaveCount(0);
+      expect(calls.filter(item => item.mode === 'test')).toEqual([]);
+    } else expect(calls.filter(item => item.mode === 'live')).toEqual([]);
     const enter = async () => {
       await page.getByRole('button', { name: locale === 'it' ? 'Apri in produzione' : 'Open production workspace', exact: true }).click();
     };
