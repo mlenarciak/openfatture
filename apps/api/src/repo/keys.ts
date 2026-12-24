@@ -9,29 +9,23 @@ import { createHash } from 'node:crypto';
 import type { Key } from '@openfatture/storage';
 import { ACCOUNT_ID, COMPANY_ID, OBJECT_ID } from './ids.js';
 import type { AccountScope, TenantScope } from './scope.js';
+import { identityKeys } from './identity-keys.js';
+import { civilDate, hex, InvalidKeyError, matching, slug, subject } from './key-components.js';
 
-export class InvalidKeyError extends Error { override name = 'InvalidKeyError'; }
+export { consentPartition } from './identity-keys.js';
+export { InvalidKeyError } from './key-components.js';
+
 const PART = /^[^#\p{Cc}\p{Cs}]{1,200}$/u;
-const matching = (pattern: RegExp, what: string) => (value: string | number) => {
-  const text = String(value);
-  if (!pattern.test(text)) throw new InvalidKeyError(`Invalid ${what} ${JSON.stringify(text.slice(0, 40))}`);
-  return text;
-};
 const part = matching(PART, 'key component');
 const id = (value: string, pattern = OBJECT_ID) => { if (typeof value !== 'string' || !pattern.test(value)) throw new InvalidKeyError('Invalid object ID'); return value; };
 const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
-const hex = matching(/^[0-9a-f]{64}$/, 'sha256 hex digest');
-/** A Cognito `sub` (UUID) or an operator-assigned subject. */
-const subject = matching(/^[0-9A-Za-z_-]{1,128}$/, 'subject');
 const year = (value: number) => { if (!Number.isInteger(value) || value < 2000 || value > 2999) throw new InvalidKeyError('Invalid year'); return String(value); };
 /** A document number: a positive integer, written without leading zeros (one spelling per number). */
 const documentNumber = (value: number) => { if (!Number.isSafeInteger(value) || value < 1) throw new InvalidKeyError('Invalid document number'); return String(value); };
-const civilDate = matching(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'date');
 const country = matching(/^[A-Z]{2}$/, 'country code');
 /** A VAT number as FatturaPA's IdCodice: 1–28 upper-case letters or digits, without the country prefix. */
 const vatCode = matching(/^[0-9A-Z]{1,28}$/, 'VAT number');
 const partitaIva = matching(/^\d{11}$/, 'partita IVA');
-const slug = matching(/^[a-z][a-z0-9_]{0,31}$/, 'name');
 const fileNamePrefix = matching(/^[A-Z]{2}[0-9A-Z]{1,28}$/, 'file-name prefix');
 const fileNameProgressive = matching(/^[0-9A-Za-z]{5}$/, 'file-name progressive');
 
@@ -50,11 +44,6 @@ const company = (scope: TenantScope) => `CMP#${id(scope.company, COMPANY_ID)}`;
 /** The mode partition of a company: `CMP#<cmp>#<mode>`. */
 export const partition = (scope: TenantScope) => `${company(scope)}#${scope.mode}`;
 const idempotencyPartition = (scope: TenantScope) => `IDEMP#${id(scope.company, COMPANY_ID)}#${scope.mode}`;
-/**
- * The legal-acceptance partition of a user (PR-24): `CONSENT#<sub>`, not `USER#<sub>`, so IAM can fence the pre-sign-up
- * trigger's writes to this prefix (`dynamodb:LeadingKeys`) away from the memberships.
- */
-export const consentPartition = (sub: string) => `CONSENT#${subject(sub)}`;
 
 /** A non-negative integer, zero-padded so that string order is numeric order. */
 function padded(value: number, width: number) {
@@ -203,9 +192,7 @@ export const keys = Object.freeze({
   vatClaim: (vatNumber: string): Key => ({ pk: `VATCLAIM#IT${partitaIva(vatNumber)}`, sk: 'CLAIM' }),
   /** FISC-11: the transmitter's `<country><id>`, then the 5-character progressive. */
   fileName: (prefix: string, chars: string): Key => ({ pk: `FNAME#${fileNamePrefix(prefix)}#${fileNameProgressive(chars)}`, sk: 'USED' }),
-  inviteCode: (codeSha256: string): Key => ({ pk: `INVCODE#${hex(codeSha256)}`, sk: 'CODE' }),
-  /** One acceptance of a legal text (PR-24): `<document>#<version>`, the version being the text's publication date. */
-  consent: (sub: string, document: string, version: string): Key => ({ pk: consentPartition(sub), sk: `${slug(document)}#${civilDate(version)}` }),
+  ...identityKeys,
   pointer: (kind: 'PREF' | 'SDIID' | 'ROUTE', provider: string, env: string, value: string): Key => ({ pk: `${kind}#${slug(provider)}#${slug(env)}#${part(value)}`, sk: 'PTR' }),
   providerEvent: (provider: string, env: string, dedupeKey: string): Key => ({ pk: `PEVT#${slug(provider)}#${slug(env)}#${part(dedupeKey)}`, sk: 'PEVT' }),
   rateBucket: (bucket: string): Key => ({ pk: `RATE#${part(bucket)}`, sk: 'STATE' }),

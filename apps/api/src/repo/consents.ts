@@ -1,6 +1,6 @@
 import { ConditionalCheckFailedException, DynamoDBClient, PutItemCommand, QueryCommand, type AttributeValue } from '@aws-sdk/client-dynamodb';
 import { INVITE_CODE_CLIENT_CONFIG } from './invite-codes.js';
-import { consentPartition, keys } from './keys.js';
+import { consentPartition, identityKeys as keys } from './identity-keys.js';
 
 /**
  * Acceptance records of the legal texts (plan §2.1.1, §5.6, PR-24): which version of the terms of service a user
@@ -9,7 +9,7 @@ import { consentPartition, keys } from './keys.js';
  *
  * The partition is not `USER#<sub>` on purpose: the pre-sign-up trigger writes these items, and IAM can confine a role
  * to a partition-key prefix only (`dynamodb:LeadingKeys`), so with `CONSENT#` it can never write a `USER#` membership.
- * The keys come from PR-14's key builders (`keys.consent` and `consentPartition` in `./keys.ts`).
+ * The keys come from PR-14's key builders (`keys.consent` and `consentPartition` in `./identity-keys.ts`).
  */
 /**
  * `terms`: the terms of service (with the DPA, their annex); `privacy`: the privacy notice; `onerous_clauses`: the
