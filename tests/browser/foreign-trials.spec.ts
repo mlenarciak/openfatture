@@ -1,0 +1,103 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+import { foreignFixture } from './support/foreign';
+import { accessible, inLanguage } from './support/language';
+import { liveTeam } from './support/live-team';
+import { fits, withLocalApi } from './support/teams';
+
+for (const locale of ['it', 'en'] as const) test(locale + ' · recover a rejected exercise, try delivery and download the first XML', async ({ page, request }) => {
+  await withLocalApi('personal', async (api, company) => {
+    const t = foreignFixture(api, company, request);
+    const purchase = await t.create(1);
+    const url = '/v1/test_helpers/self_invoices/' + purchase.self_invoice + '/simulations';
+    const before = await t.call(t.drafts + '/' + purchase.self_invoice);
+    if (locale === 'it') await page.setViewportSize({ width: 360, height: 900 });
+    const { register, calls, control } = await t.open(page, locale);
+    await register.click();
+    await page.locator('.trade-list a').click();
+    const panel = page.locator('.foreign-trials');
+    const select = panel.locator('[name=outcome]');
+    const run = panel.locator('button[type=submit]');
+    const history = panel.getByRole('listitem');
+    await expect(run).toBeDisabled();
+    await select.selectOption('NS');
+    control.dropTrial = true;
+    await run.click();
+    await expect(panel.getByRole('alert')).toBeVisible();
+    await run.click();
+    await expect(history).toHaveCount(1);
+    await expect(run).toBeDisabled();
+    await expect(history.first()).toContainText('NS');
+    await select.selectOption('RC');
+    await run.click();
+    await expect(history).toHaveCount(2);
+    await expect(history.first()).toContainText('RC');
+    await expect(history.last()).toContainText('TEST-AF/1');
+    const writes = calls.filter(item => item.method === 'POST' && item.path === url);
+    expect(writes.map(item => item.status)).toEqual([201, 200, 201]);
+    expect(writes[1]!.body).toEqual(writes[0]!.body);
+    expect(writes[2]!.body).toMatchObject({ attempt: 2, simulation_only: true, outcome: 'RC', review_sha256: purchase.review_sha256 });
+    await history.last().locator('summary').click();
+    const saved = await t.call(url);
+    await expect(history.last()).toContainText(saved.data[0].xml.sha256);
+    await fits(page);
+    await inLanguage(page, locale, 'marked XML trial');
+    await accessible(page, 'marked XML trial');
+    await panel.screenshot({ path: 'test-results/trial-' + locale + '.png' });
+    const pending = page.waitForEvent('download');
+    await history.last().getByRole('button').click();
+    const result = await pending;
+    const file = await readFile(await result.path());
+    expect(result.suggestedFilename()).toBe('TEST-' + purchase.self_invoice + '-1.xml');
+    expect(createHash('sha256').update(file).digest('hex')).toBe(saved.data[0].xml.sha256);
+    expect(file.toString()).toContain('<Numero>TEST-AF/1</Numero>');
+    expect(await t.call(t.drafts + '/' + purchase.self_invoice)).toEqual(before);
+    expect(calls.filter(item => item.path.endsWith('/send'))).toEqual([]);
+  }, '--srl');
+});
+
+test('rejects a wrong history and blocks a changed XML before local download', async ({ page, request }) => {
+  await withLocalApi('personal', async (api, company) => {
+    const t = foreignFixture(api, company, request);
+    const purchase = await t.create(1);
+    const url = '/v1/test_helpers/self_invoices/' + purchase.self_invoice + '/simulations';
+    await t.call(url, { review_sha256: purchase.review_sha256, simulation_only: true, attempt: 1, outcome: 'MC' });
+    const { register, control } = await t.open(page, 'en');
+    await register.click();
+    control.wrongHistory = true;
+    await page.locator('.trade-list a').click();
+    await expect(page.getByRole('alert')).toContainText('do not match');
+    await expect(page.locator('.foreign-trials')).toHaveCount(0);
+    control.wrongHistory = false;
+    await page.locator('.form-failure button').click();
+    const panel = page.locator('.foreign-trials');
+    await expect(panel.getByRole('listitem')).toContainText('MC');
+    control.wrongFile = true;
+    const names: string[] = [];
+    page.on('download', file => { names.push(file.suggestedFilename()); });
+    await panel.getByRole('listitem').getByRole('button').click();
+    await expect(panel.getByRole('alert')).toContainText('could not be verified');
+    expect(names).toEqual([]);
+  });
+});
+
+test('read-only staff can inspect and retrieve a previous trial without running another', async ({ page, request }) => {
+  await withLocalApi('personal', async (api, company) => {
+    const t = foreignFixture(api, company, request);
+    const purchase = await t.create(1);
+    const url = '/v1/test_helpers/self_invoices/' + purchase.self_invoice + '/simulations';
+    await t.call(url, { review_sha256: purchase.review_sha256, simulation_only: true, attempt: 1, outcome: 'NS' });
+    await liveTeam(api, company, request).join('reviewer', 'member', ['company:read', 'self_invoices:read']);
+    const { register, calls } = await t.open(page, 'it', 'reviewer');
+    await register.click();
+    await page.locator('.trade-list a').click();
+    const panel = page.locator('.foreign-trials');
+    await expect(panel.getByRole('listitem')).toContainText('NS');
+    await expect(panel.getByRole('combobox')).toHaveCount(0);
+    const pending = page.waitForEvent('download');
+    await panel.getByRole('listitem').getByRole('button').click();
+    expect((await pending).suggestedFilename()).toContain('TEST-');
+    expect(calls.filter(item => item.method !== 'GET' && item.path.startsWith(url))).toEqual([]);
+  }, '--srl');
+});

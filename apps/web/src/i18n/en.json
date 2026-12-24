@@ -3922,6 +3922,27 @@
       "italian_rate": "Choose a supported Italian VAT rate."
     }
   },
+  "foreignTrials": {
+    "title": "Try an SdI outcome",
+    "lead": "Choose a result to test your workflow. Each exercise is independent. The marked XML stays in this sandbox and the draft stays unnumbered. Never send this XML to SdI.",
+    "pick": "Result to simulate",
+    "select": "Choose an outcome",
+    "outcome": {
+      "RC": "RC · Delivered",
+      "MC": "MC · Non-delivery",
+      "NS": "NS · Rejected"
+    },
+    "run": "Run test {number}",
+    "past": "Test history",
+    "noTests": "No tests yet.",
+    "cap": "All 20 exercises are complete. You can still download any test file.",
+    "file": "Download test XML",
+    "which": "Download XML for test {number}",
+    "failed": "The file could not be verified. Reload the test history before retrying.",
+    "attempt": "Test {number}",
+    "hint": "If a reply went missing, retry the same test or refresh the history.",
+    "done": "Test {number} recorded. No file was sent."
+  },
   "developers": {
     "title": "Developers",
     "keys": "API keys",

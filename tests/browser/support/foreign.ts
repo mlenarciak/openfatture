@@ -29,7 +29,8 @@ export function foreignFixture(api: string, company: string, request: APIRequest
   }
   async function open(page: Page, locale: Locale = 'it', actor = 'owner') {
     const calls: { method: string; path: string; status: number; body?: any }[] = [];
-    const control = { wrongMode: false, wrongDigest: false, wrongDraft: false, dropRecord: false, badPreview: false, changedActor: false };
+    const control = { wrongMode: false, wrongDigest: false, wrongDraft: false, dropRecord: false, badPreview: false, changedActor: false,
+      dropTrial: false, wrongHistory: false, wrongFile: false };
     await chooseLanguage(page, locale);
     await hostedOwner(page);
     await page.route(/\/v1\/.*/, async route => {
@@ -42,6 +43,21 @@ export function foreignFixture(api: string, company: string, request: APIRequest
       if (control.changedActor && pathname === '/v1/me') {
         const me = await response.json();
         return route.fulfill({ json: { ...me, user: { ...me.user, subject: 'replaced' } } });
+      }
+      if (pathname.startsWith('/v1/test_helpers/self_invoices/')) {
+        expect(live).toBe(false);
+        expect(h['openfatture-mode']).toBe('test');
+        expect(h['openfatture-company']).toBe(company);
+        if (response.ok() && control.dropTrial && current.method() === 'POST') {
+          control.dropTrial = false;
+          return route.abort('failed');
+        }
+        if (response.ok() && control.wrongHistory && current.method() === 'GET' && pathname.endsWith('/simulations')) {
+          return route.fulfill({ json: { ...await response.json(), review_sha256: '0'.repeat(64) } });
+        }
+        if (response.ok() && control.wrongFile && pathname.endsWith('/xml')) {
+          return route.fulfill({ contentType: 'application/xml', body: (await response.text()).replace('Software', 'Changed!') });
+        }
       }
       if (pathname.startsWith(root) || pathname.startsWith(drafts)) {
         expect(h['openfatture-mode']).toBe(mode);

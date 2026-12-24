@@ -93,6 +93,8 @@ The first write returns `201` and `Location`. On a lost response submit exactly 
 
 ## Rehearse a rejection in test mode
 
+Open a test purchase with a draft. Under **Try an SdI outcome**, select a result and run the test. The history shows the latest attempt first. Open its SHA-256 or download the marked XML. The browser checks the exact file and compares it with the original preview, allowing only the sandbox number and transmission reference to change. Readers can download previous exercises. Production and purchases without a draft have no test panel.
+
 Use a **synthetic** purchase with a linked draft in a test company. For the first attempt load the following JSON as `scenario`. The authenticated `bytes` helper must return the raw response as an ArrayBuffer. Every route in this exercise returns 404 in production.
 
 ```json
