@@ -4,7 +4,10 @@ import { readFileSync } from 'node:fs';
 import { test, type TestContext } from 'node:test';
 import { GetObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { SendMessageCommand } from '@aws-sdk/client-sqs';
-import { MemoryKV } from '@openfatture/storage';
+import { MemoryKV, type KeyValueStore } from '@openfatture/storage';
+import { createLocalLedger, DYNAMODB_ENDPOINT_ENV } from '@openfatture/storage/dynamo-local';
+import { DynamoKV } from '@openfatture/storage/dynamo';
+import { caseReview, caseHistory, incomingBacklog, incomingCases, reviewIncomingCase } from '../sdi-production/incoming-cases.js';
 import { changeDirectBinding, keys, tenantScope } from '../../apps/api/src/repo/index.js';
 import { SdiLedger } from '../../apps/api/src/repo/sdi-direct.js';
 import { consumeReceipt } from '../../apps/api/src/sdi/receipts.js';
@@ -33,9 +36,8 @@ const metadata = Buffer.from('<m:FileMetadati xmlns:m="http://ivaservizi.agenzia
   '<IdentificativoSdI>' + sdiId + '</IdentificativoSdI><NomeFile>' + name + '</NomeFile><Hash>' + sha(invoice) +
   '</Hash><CodiceDestinatario>' + code + '</CodiceDestinatario><Formato>FPR12</Formato><TentativiInvio>1</TentativiInvio><MessageId>123456789</MessageId></m:FileMetadati>');
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, kv: KeyValueStore = new MemoryKV()) {
   const inbox = new MemoryInbox();
-  const kv = new MemoryKV();
   const api = harness(kv, { directSdi: true, recipientCode: code });
   t.after(() => api.app.close());
   const c = await api.create('owner', pathF({ profile: { identity: { ...pathF().profile.identity, vat_number: vat, tax_code: taxCode } } }));
@@ -96,7 +98,7 @@ async function fixture(t: TestContext) {
     providerContext: 'operator', pins: nextPeerPin, recipientCode: code, read: async key => inbox.objects.get(key)!,
     verify: async () => { throw new Error('No signature service for incoming invoices'); },
   });
-  return { kv, scope, review, capture, input, bind, complete, inbox, manifest, parts, list, writes, run, preview, consume, flags };
+  return { kv, operator: { kv, repo, s3: ports.s3 }, scope, review, capture, input, bind, complete, inbox, manifest, parts, list, writes, run, preview, consume, flags };
 }
 
 test('operator inventory follows an unclaimed delivery across activation, suspension, recovery and duplicate receipt', async t => {
@@ -203,4 +205,156 @@ test('operator commands accept no arbitrary object, tenant, XML or queue argumen
   for (const args of [['incoming'], ['preview-incoming', '--review', 'case', '--confirm', '4'.repeat(64)],
     ['recover-incoming', '--review', 'case'], ['recover-incoming', '--review', 'case', '--confirm', 'yes'],
     ['recover-incoming', '--company', 'x', '--review', 'case', '--confirm', '4'.repeat(64)]]) assert.throws(() => argumentsFor(args));
+});
+
+const first = 'arn:aws:sts::111111111111:assumed-role/Operations/one';
+const second = 'arn:aws:iam::111111111111:user/operator/two';
+const followUpAt = '2027-01-02T03:34:05.678Z';
+type FollowUp = Parameters<typeof reviewIncomingCase>[2];
+async function cases(t: TestContext, kv?: KeyValueStore) {
+  const f = await fixture(t, kv);
+  const review = caseReview.parse({ action: 'claim', version: 0, arrivalSha256: f.review.arrivalSha256,
+    observed: 'missing_manifest', day, evidenceSha256: f.review.evidenceSha256, followUpAt });
+  const act = (input: FollowUp, digest?: string, who = first, at = now) =>
+    reviewIncomingCase(profile, target, input, who, f.operator, digest, at);
+  const check = (at = now) => incomingCases(profile, target, day, f.operator, at);
+  const backlog = (at = now) => incomingBacklog(profile, f.kv, at);
+  const commit = async (input: FollowUp, who = first, at = now) => {
+    const proposal = await act(input, undefined, who, at);
+    assert.equal(proposal.status, 'ready');
+    const result = await act(input, proposal.digest, who, at);
+    assert.equal(result.status, 'applied');
+    return proposal.digest;
+  };
+  return { ...f, review, act, check, commit, backlog };
+}
+
+async function unsupported(t: TestContext, kv: KeyValueStore) {
+  const f = await cases(t, kv);
+  for (const [i, extension] of ['.xml.p7m', '.zip'].entries()) {
+    await f.capture(Buffer.from(f.input.body.toString().replace(name, name.slice(0, -4) + extension)),
+      new Date(now.getTime() - 3000 - i * 1000));
+  }
+  const sources = structuredClone(Array.from(f.inbox.objects.keys()));
+  const start = await f.check();
+  assert.equal(start.unassigned, 3);
+  assert.equal(start.deadLetters, 1);
+  assert.equal((await f.backlog()).assigned, 0);
+  const { arrivalSha256 } = start.rows[0]!;
+  const review = { ...f.review, arrivalSha256, observed: 'unsupported_container' as const };
+  const proposal = await f.act(review);
+  assert.equal(proposal.status, 'ready');
+  assert.equal((await f.backlog()).assigned, 0);
+  await assert.rejects(() => f.act(review, proposal.digest, second));
+  await assert.rejects(() => f.act({ ...review, evidenceSha256: '6'.repeat(64) }, proposal.digest));
+  const digest = await f.commit(review);
+  assert.equal((await f.check()).unassigned, 2);
+  assert.equal((await f.backlog()).overdue, 0);
+  assert.equal((await f.backlog(new Date(followUpAt))).overdue, 1);
+  const close: FollowUp = { action: 'confirm_external', independentAccessConfirmed: true, day, arrivalSha256,
+    observed: 'unsupported_container', evidenceSha256: 'a'.repeat(64), version: 1 };
+  await assert.rejects(() => f.act(close, undefined, second), /Claim/);
+  await f.commit(close);
+  assert.equal((await f.backlog()).assigned, 0);
+  const resolved = await f.check();
+  assert.equal(resolved.rows[0]?.status, 'unsupported_container');
+  assert.equal(resolved.rows[0]?.followUp?.action, 'confirm_external');
+  assert.equal(resolved.unresolved, 3);
+  assert.equal(resolved.unassigned, 2);
+  assert.deepEqual(await f.act(review, digest), { status: 'already_applied', appliedVersion: 1, currentVersion: 2 });
+  await f.commit({ ...review, action: 'reopen', followUpAt, version: 2 }, second);
+  assert.equal((await f.backlog()).assigned, 1);
+  const paged = { get: f.kv.get.bind(f.kv), transact: f.kv.transact.bind(f.kv),
+    query: (query: Parameters<KeyValueStore['query']>[0]) => f.kv.query({ ...query, limit: 1 }) };
+  const log = await caseHistory(profile, paged, day, arrivalSha256);
+  assert.equal((await incomingBacklog(profile, paged)).assigned, 1);
+  assert.equal((await incomingBacklog({ ...profile, context: { ...profile.context, sdiProviderContext: 'other' } }, paged)).assigned, 0);
+  assert.deepEqual(log.log.map(x => x.review.action), ['claim', 'confirm_external', 'reopen']);
+  for (const secret of [first, second, name, vat, code, sdiId, f.scope.company, f.scope.account, '<Invoice']) {
+    assert.equal(JSON.stringify([log, resolved, proposal]).includes(secret), false);
+  }
+  assert.deepEqual(Array.from(f.inbox.objects.keys()), sources);
+  assert.deepEqual(f.writes, []);
+  f.inbox.objects.delete([...f.inbox.objects.keys()].find(k => k.endsWith('/' + arrivalSha256 + '.json'))!);
+  assert.equal((await f.check()).missing[0]?.arrivalSha256, arrivalSha256);
+}
+
+test('operator cases expose P7M and ZIP, preserve source state and support independent access, hand-off and lost replies',
+  t => unsupported(t, new MemoryKV()));
+const endpoint = process.env[DYNAMODB_ENDPOINT_ENV];
+test('incoming follow-up, open work and linked history on DynamoDB Local', { skip: !endpoint }, async t => {
+  const local = await createLocalLedger(endpoint!);
+  try { await unsupported(t, new DynamoKV({ table: local.table, client: local.client, clock: () => now.getTime() })); }
+  finally { await local.drop(); }
+});
+
+test('only one operator takes a version, and a later recorded receipt is still flagged for reconciliation', async t => {
+  const f = await cases(t);
+  const a = await f.act(f.review);
+  const b = await f.act(f.review, undefined, second);
+  assert.equal(a.status, 'ready');
+  assert.equal(b.status, 'ready');
+  const results = await Promise.allSettled([f.act(f.review, a.digest), f.act(f.review, b.digest, second)]);
+  assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+  const active = results[0]!.status === 'fulfilled' ? first : second;
+  const next = active === first ? second : first;
+  const escalation = { ...f.review, action: 'escalate' as const, followUpAt, version: 1 };
+  await assert.rejects(() => f.act(escalation, undefined, next), /Claim/);
+  const preview = await f.act(escalation, undefined, active);
+  assert.equal(preview.status, 'ready');
+  await f.complete();
+  await f.bind('activate');
+  await assert.rejects(() => f.act(escalation, preview.digest, active), /No arrival/);
+  await f.commit({ ...escalation, observed: 'pending', action: 'claim' }, next);
+  await f.commit({ ...escalation, observed: 'pending', version: 2 }, next);
+  const { day, arrivalSha256, evidenceSha256 } = f.review;
+  const close: FollowUp = { action: 'confirm_recorded', day, arrivalSha256, evidenceSha256, observed: 'recorded', version: 3 };
+  await assert.rejects(() => f.act(close, undefined, next), /No arrival/);
+  await assert.rejects(() => f.act({ ...close, action: 'confirm_external', independentAccessConfirmed: true, observed: 'pending' },
+    undefined, next), /unsupported/);
+  t.mock.timers.enable({ apis: ['Date'], now: now.getTime() });
+  assert.equal(await f.consume(), 'received');
+  assert.equal((await f.check()).changed, 1);
+  assert.equal((await f.backlog()).assigned, 1);
+  await f.commit(close, next);
+  assert.equal((await f.check()).changed, 0);
+  assert.equal((await f.backlog()).assigned, 0);
+  assert.equal((await caseHistory(profile, f.kv, day, arrivalSha256)).versions, 4);
+  assert.equal(await f.consume(), 'duplicate');
+  assert.deepEqual(f.writes, []);
+});
+
+test('rejects invented arrivals, stale deadlines, copied approvals, malformed history and unrecognised subjects', async t => {
+  const f = await cases(t);
+  const { review } = f;
+  for (const who of ['arn:aws:iam::111111111111:root', 'arn:aws:iam::222222222222:user/b', 'arn:aws:sts::111111111111:assumed-role/team']) {
+    await assert.rejects(() => f.act(review, undefined, who), /named/);
+  }
+  await assert.rejects(() => f.act({ ...review, arrivalSha256: '0'.repeat(64), observed: 'invalid_capture' }), /No arrival/);
+  await assert.rejects(() => f.act(review, undefined, first, new Date(followUpAt)), /future/);
+  await assert.rejects(() => f.act({ ...review, followUpAt, action: 'reopen' }), /Reopen/);
+  assert.throws(() => caseReview.parse({ ...review, company: f.scope.company }));
+  assert.throws(() => caseReview.parse({ ...review, body: '<file/>' }));
+  assert.throws(() => caseReview.parse({ ...review, action: 'confirm_external', followUpAt: undefined }));
+  const token = await f.commit(review);
+  await assert.rejects(() => f.act({ ...review, evidenceSha256: '9'.repeat(64) }, token), /changed/);
+  await assert.rejects(() => f.act(review, token, second), /changed/);
+  const channel = sha(Buffer.from(JSON.stringify(['prod', profile.account, profile.region, 'operator', service])));
+  const key = keys.incomingCaseEntry(channel, day, review.arrivalSha256, 1);
+  await f.kv.update(key, { set: { fingerprint: '0'.repeat(64) } });
+  await assert.rejects(() => caseHistory(profile, f.kv, day, review.arrivalSha256), /Invalid follow-up/);
+  assert.deepEqual(f.writes, []);
+});
+
+test('case commands only accept fixed flags and a distinct confirmation', () => {
+  const review = ['--review', '/secure/case.json'];
+  const confirm = ['--confirm', '4'.repeat(64)];
+  assert.equal(argumentsFor(['incoming-cases', '--day', day]).command, 'incoming-cases');
+  assert.equal(argumentsFor(['incoming-backlog']).command, 'incoming-backlog');
+  assert.equal(argumentsFor(['incoming-history', '--day', day, '--arrival', 'f'.repeat(64)]).command, 'incoming-history');
+  assert.equal(argumentsFor(['preview-case', ...review]).command, 'preview-case');
+  assert.equal(argumentsFor(['update-case', ...review, ...confirm]).command, 'update-case');
+  for (const args of [['incoming-history', '--day', day, '--arrival', 'no'], ['incoming-backlog', '--day', day],
+    ['preview-case', ...review, ...confirm], ['update-case', ...review], ['update-case', ...review, '--confirm', 'yes'],
+    ['update-case', ...review, ...confirm, '--company', 'x']]) assert.throws(() => argumentsFor(args));
 });

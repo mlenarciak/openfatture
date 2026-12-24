@@ -183,6 +183,17 @@ export const keys = Object.freeze({
   customerVat: (scope: TenantScope, countryCode: string, vat: string, customer: string): Key => ({ pk: partition(scope), sk: `XCV#${country(countryCode)}${vatCode(vat)}#${id(customer)}` }),
   idempotency: (scope: TenantScope, method: string, path: string, idempotencyKey: string): Key => ({ pk: `${idempotencyPartition(scope)}#${sha256(`${method} ${path} ${idempotencyKey}`)}`, sk: 'IDEMP' }),
   // Global items: read and written by workers and the auth layer only (§5.1)
+  // Channel operators only. No account, tenant, file name, VAT number or API route can select a case.
+  incomingCases: (channel: string) => `SDICASE#${hex(channel)}`,
+  incomingCaseFilter: (day: string) => `CASE#${civilDate(day)}#`,
+  incomingCaseBacklog: 'OPEN#',
+  incomingCaseHistory: (day: string, arrival: string) => `LOG#${civilDate(day)}#${hex(arrival)}#`,
+  incomingCase: (channel: string, day: string, arrival: string): Key =>
+    ({ pk: `SDICASE#${hex(channel)}`, sk: `CASE#${civilDate(day)}#${hex(arrival)}` }),
+  incomingCaseOpen: (channel: string, day: string, arrival: string): Key =>
+    ({ pk: `SDICASE#${hex(channel)}`, sk: `OPEN#${civilDate(day)}#${hex(arrival)}` }),
+  incomingCaseEntry: (channel: string, day: string, arrival: string, version: number): Key =>
+    ({ pk: `SDICASE#${hex(channel)}`, sk: `LOG#${civilDate(day)}#${hex(arrival)}#${padded(version, 12)}` }),
   apiKeyLookup: (secretSha256: string): Key => ({ pk: `APIKEY#${hex(secretSha256)}`, sk: 'KEY' }),
   /** One verified company per partita IVA (SEC-01): eleven digits, without the `IT` prefix. */
   vatClaim: (vatNumber: string): Key => ({ pk: `VATCLAIM#IT${partitaIva(vatNumber)}`, sk: 'CLAIM' }),
