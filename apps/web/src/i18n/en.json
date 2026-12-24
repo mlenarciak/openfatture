@@ -3631,6 +3631,12 @@
     "loading": "Checking reservation…",
     "checked": "Reservation {reference} matches this invoice."
   },
+  "recurringAccess": {
+    "label": "Recurring invoices",
+    "read": "Read schedules",
+    "write": "Manage schedules",
+    "hint": "Requires invoice access. Creating schedules and generating drafts also requires draft editing and customer read access."
+  },
   "developers": {
     "title": "Developers",
     "keys": "API keys",

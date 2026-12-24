@@ -3631,6 +3631,12 @@
     "loading": "Verifica dell’impegno in corso…",
     "checked": "L’impegno {reference} corrisponde alla fattura."
   },
+  "recurringAccess": {
+    "label": "Fatture ricorrenti",
+    "read": "Leggi i piani",
+    "write": "Gestisci i piani",
+    "hint": "Richiede la lettura delle fatture. Per creare piani e generare bozze occorrono anche modifica delle bozze e lettura dei clienti."
+  },
   "developers": {
     "title": "Sviluppatori",
     "keys": "Chiavi API",

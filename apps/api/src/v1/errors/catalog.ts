@@ -249,6 +249,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Check the delivery note', it: 'Verifica il DDT' },
     detail: { en: 'Reload the note. Check the original reference, status, date, parties, next number and quantities before retrying.', it: 'Ricarica il DDT. Ricontrolla riferimento, stato, data, soggetti, prossimo numero e quantità prima di riprovare.' },
   },
+  recurrence_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Review the recurring invoice', it: 'Verifica la fattura ricorrente' },
+    detail: { en: 'Refresh the schedule and check the original invoice, dates and current customer and issuer. Check for an existing draft before retrying.', it: 'Aggiorna il piano e controlla la fattura di origine, le date e i dati attuali del cliente e del cedente. Verifica se esiste già una bozza prima di riprovare.' },
+  },
   quote_conflict: {
     status: 409, retryable: false,
     title: { en: 'Check the quote', it: 'Verifica il preventivo' },

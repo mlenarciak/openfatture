@@ -6,6 +6,7 @@ import { MemoryArtifacts } from '../src/artifacts.js';
 import { ProviderWorker } from '../src/handlers/provider-worker.js';
 import { memoryWorkerArtifacts } from '../src/provider-artifacts.js';
 import { JobStore } from '../src/repo/index.js';
+import { scheduleTeam, path as recurringPath } from './support/recurring.js';
 import { deliveries, path as deliveryPath, url as noteUrl } from './support/delivery-notes.js';
 import { harness, NOW } from './support/companies.js';
 
@@ -229,4 +230,22 @@ it.each(['it', 'en'])('%s docs — two deliveries, exact DDT confirmations and o
     expected_total: result.document_total, review_sha256: result.review_sha256, documents_checked: true });
   expect(confirmationResult.statusCode, confirmationResult.body).toBe(201);
   expect((await t.get('/v1/invoices')).json().data).toMatchObject([{ id: confirmationResult.json().invoice, number: null }]);
+});
+
+it.each(['it', 'en'])('%s docs — draft the first recurring slot without a fiscal number', async locale => {
+  const [proposal, run] = examples(read(locale, 'recurring-invoices.md'));
+  const t = await scheduleTeam();
+  const body = { ...proposal, source: t.input.source };
+  const reviewed = await t.post(recurringPath + '/preview', body);
+  expect(reviewed.statusCode, reviewed.body).toBe(200);
+  const created = await t.post(recurringPath, { ...body, review_sha256: reviewed.json().review_sha256, terms_checked: true });
+  expect(created.statusCode, created.body).toBe(201);
+  const { id, state_sha256, next } = created.json();
+  t.advance(1);
+  const draft = await t.post(recurringPath + '/' + id + '/drafts', { ...run, state_sha256, occurrence_key: next.occurrence_key });
+  expect(draft.statusCode, draft.body).toBe(200);
+  const item = draft.json().history[0];
+  expect((await t.get(t.doc(item.invoice))).json()).toMatchObject({ number: null, status: 'draft',
+    origin_recurrence: { id, cycle: 1 }, date: '2026-12-08', payment: { due_date: '2026-12-11' } });
+  expect(t.queue).toHaveLength(0);
 });
