@@ -133,9 +133,11 @@ test('two production confirmations on a stored TD24 require no warehouse access 
     await expect(dialog).toContainText(first.number!);
     await expect(button(page, 'Invia allo SdI')).toBeDisabled();
     await dialog.getByRole('checkbox').check();
+    const path = '/v1/invoices/' + row.invoice;
+    const attempts = page.waitForResponse(response => new URL(response.url()).pathname === path + '/transmissions');
     await button(page, 'Invia allo SdI').click();
     await expect(dialog).toHaveCount(0);
-    const path = '/v1/invoices/' + row.invoice;
+    expect((await attempts).status()).toBe(200);
     const current = await (await request.get(api + path, { headers: t.headers('owner') })).json();
     expect(current).toMatchObject({ document_type: 'TD24', origin_deliveries: { id: row.id },
       references: proposal.document.references, status: 'submitting', sdi: { attempts: 1 } });
@@ -146,5 +148,6 @@ test('two production confirmations on a stored TD24 require no warehouse access 
       expected_number: current.number, expected_date: row.date,
     } });
     expect(calls.some(r => r.path.startsWith('/v1/delivery_'))).toBe(false);
+    await page.unrouteAll({ behavior: 'wait' });
   }, '--srl', '--active');
 });
