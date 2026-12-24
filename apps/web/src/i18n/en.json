@@ -3637,6 +3637,79 @@
     "write": "Manage schedules",
     "hint": "Requires invoice access. Creating schedules and generating drafts also requires draft editing and customer read access."
   },
+  "recurring": {
+    "title": "Recurring invoices",
+    "lead": "Track the next draft for each customer. Numbering and sending are always separate steps.",
+    "back": "All schedules",
+    "invoices": "Back to invoices",
+    "invalid": "The schedule no longer matches this company, mode or review. Reload it to check the latest details.",
+    "missing": "This schedule is unavailable with your current access.",
+    "filter": "Show schedules",
+    "all": "All dates and statuses",
+    "today": "Due today",
+    "overdue": "Overdue",
+    "refresh": "Refresh",
+    "empty": "No recurring schedules yet",
+    "start": "A schedule starts from an issued invoice for a saved customer.",
+    "noMatch": "No matching schedules on this page.",
+    "state": {
+      "active": "Active",
+      "paused": "Paused",
+      "completed": "Completed",
+      "cancelled": "Cancelled"
+    },
+    "interval": {
+      "monthly": "Monthly",
+      "quarterly": "Quarterly",
+      "yearly": "Yearly"
+    },
+    "policy": {
+      "review_each": "Review each draft request",
+      "draft_only": "Automatic drafting allowed"
+    },
+    "runner": {
+      "off": "No hosted schedule",
+      "enabled": "Openfatture prepares drafts",
+      "held": "Review required"
+    },
+    "reason": {
+      "owner_changed": "The owner’s authorisation changed.",
+      "company_changed": "The business or its activation changed.",
+      "terms_changed": "The customer, seller or fiscal terms changed. Check the source before continuing.",
+      "missed_date": "A scheduled date passed. Review any missing sales separately."
+    },
+    "due": "Next date {date}",
+    "last": "No further dates",
+    "cycle": "Cycle {cycle} of {total}",
+    "when": "Draft date",
+    "payment": "Payment due {date}",
+    "amount": "Total per invoice",
+    "original": "Invoice no. {number}",
+    "template": "Reviewed invoice template",
+    "templateHint": "The template shows amounts at the review date. The calendar gives each draft and payment date.",
+    "details": "Schedule and payment dates",
+    "scheduled": "Planned",
+    "stopped": "Cancelled cycle",
+    "skipped": "Skipped",
+    "next": "Next cycle",
+    "open": "Open document {cycle}",
+    "automatic": "Prepared automatically",
+    "adjustment": {
+      "none": "As scheduled",
+      "missing_day": "Day missing · skipped",
+      "short_month": "Last day of the month",
+      "weekend": "Weekend adjustment",
+      "short_month_and_weekend": "Month end and weekend adjustment"
+    },
+    "proof": "Review details",
+    "revision": "Revision {version}",
+    "key": "Occurrence key",
+    "edited": "This invoice was edited after the recurring draft was created.",
+    "provenance": "Recurring draft · cycle {cycle}",
+    "openPlan": "Open schedule",
+    "dates": "Dates follow the Rome calendar. Weekends can move a draft. Public holidays are ignored.",
+    "trail": "The link stays in the history even if you delete the draft. The same date cannot be billed twice by a schedule."
+  },
   "developers": {
     "title": "Developers",
     "keys": "API keys",

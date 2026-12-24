@@ -3637,6 +3637,79 @@
     "write": "Gestisci i piani",
     "hint": "Richiede la lettura delle fatture. Per creare piani e generare bozze occorrono anche modifica delle bozze e lettura dei clienti."
   },
+  "recurring": {
+    "title": "Fatture ricorrenti",
+    "lead": "Controlla la prossima bozza per ogni cliente. Emissione e invio restano operazioni separate.",
+    "back": "Tutti i piani",
+    "invoices": "Torna alle fatture",
+    "invalid": "Il piano non corrisponde più all’attività, alla modalità o ai dati verificati. Ricarica per controllare i dati aggiornati.",
+    "missing": "Con i tuoi permessi non puoi consultare questo piano.",
+    "filter": "Mostra piani",
+    "all": "Tutte le date e gli stati",
+    "today": "Da preparare oggi",
+    "overdue": "Date superate",
+    "refresh": "Aggiorna",
+    "empty": "Nessun piano ricorrente",
+    "start": "Il piano si basa su una fattura già emessa per un cliente salvato.",
+    "noMatch": "Nessun piano corrispondente in questa pagina.",
+    "state": {
+      "active": "Attivo",
+      "paused": "Sospeso",
+      "completed": "Completato",
+      "cancelled": "Interrotto"
+    },
+    "interval": {
+      "monthly": "Mensile",
+      "quarterly": "Trimestrale",
+      "yearly": "Annuale"
+    },
+    "policy": {
+      "review_each": "Conferma per ogni bozza",
+      "draft_only": "Bozze automatiche consentite"
+    },
+    "runner": {
+      "off": "Automazione Openfatture disattivata",
+      "enabled": "Bozze preparate da Openfatture",
+      "held": "Da verificare"
+    },
+    "reason": {
+      "owner_changed": "L’autorizzazione del titolare è cambiata.",
+      "company_changed": "L’attività o la sua attivazione è cambiata.",
+      "terms_changed": "Sono cambiati il cliente, il cedente o i dati fiscali. Controlla la fattura di origine prima di proseguire.",
+      "missed_date": "È passata una data prevista. Verifica a parte le eventuali vendite da fatturare."
+    },
+    "due": "Prossima data {date}",
+    "last": "Nessun’altra data",
+    "cycle": "Ciclo {cycle} di {total}",
+    "when": "Data della bozza",
+    "payment": "Pagamento entro il {date}",
+    "amount": "Totale per fattura",
+    "original": "Fattura n. {number}",
+    "template": "Modello di fattura verificato",
+    "templateHint": "Il modello riporta gli importi alla data di verifica. Per le date delle bozze e dei pagamenti consulta il calendario.",
+    "details": "Calendario e date di pagamento",
+    "scheduled": "In programma",
+    "stopped": "Ciclo annullato",
+    "skipped": "Saltato",
+    "next": "Prossimo ciclo",
+    "open": "Apri documento {cycle}",
+    "automatic": "Preparata in automatico",
+    "adjustment": {
+      "none": "Come da piano",
+      "missing_day": "Giorno assente · ciclo saltato",
+      "short_month": "Ultimo giorno del mese",
+      "weekend": "Spostata per il fine settimana",
+      "short_month_and_weekend": "Spostata per fine mese e fine settimana"
+    },
+    "proof": "Dettagli della verifica",
+    "revision": "Versione {version}",
+    "key": "Chiave del ciclo",
+    "edited": "La fattura è stata modificata dopo la creazione della bozza ricorrente.",
+    "provenance": "Bozza ricorrente · ciclo {cycle}",
+    "openPlan": "Apri piano",
+    "dates": "Le date seguono il calendario di Roma. Il fine settimana può spostare una bozza. Le festività non modificano le date.",
+    "trail": "Il collegamento resta nello storico anche se elimini la bozza. Un piano non può creare due bozze per la stessa fattura di origine e la stessa data."
+  },
   "developers": {
     "title": "Sviluppatori",
     "keys": "Chiavi API",

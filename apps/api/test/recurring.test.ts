@@ -37,7 +37,7 @@ async function cycle(kv?: KeyValueStore) {
   t.advance(1);
   const headers = await t.get(path + '?due=today&status=active');
   expect(headers.statusCode, headers.body).toBe(200);
-  expect(headers.json().data).toMatchObject([{ id: row.id, next: row.next, state_sha256 }]);
+  expect(headers.json().data).toMatchObject([{ id: row.id, next: row.next, state_sha256, customer_name: EXAMPLE_INPUT.customer.name }]);
   expect(headers.json().data[0]).not.toHaveProperty('template');
   const attempts = await Promise.all([t.post(url + '/drafts', run), t.post(url + '/drafts', run)]);
   expect(attempts.map(r => r.statusCode), attempts.map(r => r.body).join()).toEqual([200, 200]);

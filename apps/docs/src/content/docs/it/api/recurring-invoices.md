@@ -46,6 +46,12 @@ Controlla `template`, un calcolo con data odierna per la verifica, e `calendar` 
 
 Dopo il controllo invia gli **stessi campi** a `POST /v1/recurring_invoices` aggiungendo `review_sha256` dell’anteprima e `terms_checked: true`. Un nuovo piano restituisce 201. La stessa richiesta con lo stesso autore, riferimento e contenuto restituisce 200 con lo stato aggiornato. Per ogni fattura di origine può esistere un solo piano attivo o sospeso.
 
+## Consulta i piani nell’applicazione
+
+Nell’attività selezionata apri **Fatture → Fatture ricorrenti**. Filtra i piani per stato, bozze da preparare oggi o date superate. Apri una riga per confrontare fattura di origine, cliente, importo, modello verificato, calendario e scadenze dei pagamenti. Ogni documento generato rimanda al ciclo di origine. Modificarlo o eliminarlo non libera la data. Se il piano automatico è sospeso, controlla il motivo sopra il calendario.
+
+L’elenco usa `GET /v1/recurring_invoices`. Ogni riga riporta in `customer_name` il nome del cliente dal modello verificato. Il dettaglio include anche il modello completo e lo storico.
+
 ## Autorizza le bozze automatiche
 
 Se il servizio è configurato, un titolare dell’attività può autorizzare Openfatture a preparare bozze senza numero. Accedi con il tuo profilo di titolare e seleziona attività e modalità. Le chiavi API non possono autorizzare il servizio. In produzione il collegamento diretto allo SdI deve essere già attivo.

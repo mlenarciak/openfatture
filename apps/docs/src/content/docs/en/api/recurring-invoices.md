@@ -46,6 +46,12 @@ Check `template`, a calculation dated today for review, plus `calendar` for the 
 
 After review, post the **same fields** to `POST /v1/recurring_invoices` with `review_sha256` from the preview and `terms_checked: true`. A new plan returns 201. Repeating the request with the same actor, reference and body returns 200 with its current state. Only one active or paused plan is allowed per source invoice.
 
+## Read schedules in the workspace
+
+Open **Invoices → Recurring invoices** in the selected company. Filter by status, due today or overdue. Open a row to compare the original invoice, customer, amount, reviewed template, scheduled dates and payment dates. Each generated document links back to its cycle. Editing or deleting it does not free the date. If an automatic plan is on hold, check the reason above the calendar.
+
+The register uses `GET /v1/recurring_invoices`. Each list item includes `customer_name` from the reviewed template. Only the detail response contains the full template and history.
+
 ## Authorise hosted drafts
 
 Where the service is configured, a direct company owner can let Openfatture prepare unnumbered drafts. Use your signed-in session and select the company and mode. API keys cannot grant access. In production the direct SdI connection must already be active.
