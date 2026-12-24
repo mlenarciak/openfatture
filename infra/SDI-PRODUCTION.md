@@ -188,6 +188,51 @@ The inventory is read-only. It checks every page of the incoming arrival prefix 
 | `decode_failed`, `unsupported_container` | Keep the capture in place. Check `held` and gateway errors. Use the approved alternative for access, including the previous provider when available. Resolve the format through a reviewed change and synthetic test. Never strip a signature, unpack an archive into a customer partition or override the buyer. |
 | `invalid_capture`, `missing_manifest`, `invalid_manifest`, `conflict` | Escalate as a potential integrity or transport problem. Check whether a later retry is already recorded. Preserve the object versions, metadata and audit trail. The recovery command cannot create or repair objects. |
 
+#### Assign and follow up on an exception
+
+At each shift handover, check each UTC day since the previous inventory, including the last day reviewed and the current day. Repeat after an alarm. The daily comparison is the only one that discovers new arrivals. The backlog spans all days with assigned work. A zero backlog by itself does not establish that the inbox is clear.
+
+```sh
+npm run sdi:production -- incoming-cases --day 2026-12-21
+npm run sdi:production -- incoming-backlog
+npm run sdi:production -- incoming-history --day 2026-12-21 --arrival "$ARRIVAL_DIGEST"
+```
+
+Work through `unassigned`, `overdue`, `changed` and `missing`. Treat a missing capture as an incident even after a case closed. A late successful retry can change the observed status while an operator is working. Compare the original with the ledger again. Group repeat captures in the private incident, keep the individual arrival digests and reconcile each one. The daily `unresolved` count always counts files without a matching ledger receipt, including files the buyer obtained independently.
+
+Use a named production session. Assign the case to yourself with the next check time agreed with the on-call lead. Save the private review outside the checkout, owned by you and mode 0600. Set `version` to zero for a new case and to the current follow-up version for any change. Use the exact `observed` value from the latest inventory, a UTC follow-up time with milliseconds and a digest of the evidence for this step in the restricted incident file. The dates and values below are illustrative.
+
+```json
+{
+  "day": "2026-12-21",
+  "arrivalSha256": "<64 lowercase hex characters>",
+  "version": 0,
+  "observed": "unsupported_container",
+  "action": "claim",
+  "followUpAt": "2026-12-21T15:30:00.000Z",
+  "evidenceSha256": "<64 lowercase hex characters>"
+}
+```
+
+```sh
+npm run sdi:production -- preview-case --review /secure/case.json
+npm run sdi:production -- update-case --review /secure/case.json --confirm "$CASE_PREVIEW_DIGEST"
+```
+
+Review the operator digest, arrival, source state, evidence, next version and deadline before confirming. The digest binds the reviewed observation and the AWS operator session. The incident record maps that digest to the person on duty. Use `claim` again at handover or on a new session. Check history on a conflict. An exact retry after a lost response reports the original committed version and the current version. Never reuse that result as evidence of the current file status.
+
+| Action | Required evidence and result |
+| --- | --- |
+| `claim` | Open or take over an unresolved case. Set a future `followUpAt`. |
+| `escalate` | Record an escalation to the responsible lead in the incident and set the next check time. The assigned operator stays responsible. No message is sent. |
+| `confirm_recorded` | The assigned operator verifies a matching `recorded` arrival. Omit `followUpAt`. |
+| `confirm_external` | For `unsupported_container` or `decode_failed` only, obtain independent proof of the buyer's access through an approved alternative. Set `independentAccessConfirmed` to true and omit `followUpAt`. This closes the manual task only. The original delivery remains unresolved in the inventory. |
+| `reopen` | Reopen a closed case on new evidence. Set a future `followUpAt`. |
+
+Only `update-case` writes this register. It atomically updates the current case, appends the previous record's digest and the reviewed change to history, and updates the open list. The separate `SDICASE` partition holds timestamps, fixed states and digests only. There are no taxpayer identifiers, messages or document bytes. Keep output restricted. The register neither posts a purchase nor changes the file, the queue, the routing claim or the mandate. Keep the existing alarms and original evidence until follow-up is complete.
+
+#### Recover a pending delivery
+
 Only for a confirmed `pending` case, privately reconcile the arrival, account, company, original SdI identifier and mandate at the time of receipt. Save a private JSON file outside the repository, owned by the operator and mode 0600. Use the evidence digest from the retained independent case record. The example contains placeholders.
 
 ```json

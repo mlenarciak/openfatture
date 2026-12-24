@@ -23,8 +23,9 @@ export const incomingReview = z.strictObject({
 type Review = z.infer<typeof incomingReview>;
 type Targets = ReturnType<typeof incomingTargets>;
 type Ports = { s3: Reader; kv: Pick<KeyValueStore, 'get'>; repo: Pick<Repository, 'companyRecord' | 'directBinding' | 'read'> };
-type Status = 'invalid_capture' | 'decode_failed' | 'unsupported_container' | 'missing_manifest' | 'invalid_manifest'
-  | 'channel_mismatch' | 'unroutable_buyer' | 'unclaimed_buyer' | 'inactive_buyer' | 'conflict' | 'recorded' | 'pending';
+export const incomingStatus = z.enum(['invalid_capture', 'decode_failed', 'unsupported_container', 'missing_manifest', 'invalid_manifest',
+  'channel_mismatch', 'unroutable_buyer', 'unclaimed_buyer', 'inactive_buyer', 'conflict', 'recorded', 'pending']);
+type Status = z.infer<typeof incomingStatus>;
 type Finding = { status: Status; receivedAt: string | null; processed?: { company: string; account: string; sdiId: string }; reference?: {
   company: string; account: string; companyVersion: number; profileVersion: number; sdiId: string; key: string; manifestSha256: string;
 } };
