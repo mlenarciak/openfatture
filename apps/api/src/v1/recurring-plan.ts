@@ -1,6 +1,6 @@
 import { addDays, daysBetween, decimalToUnits, invoiceToInput, todayInRome, type CivilDate, type Invoice } from '@openfatture/domain';
 import { documentOf, type InvoiceRecord, type TenantScope } from '../repo/index.js';
-import type { CompanyAccess } from './auth.js';
+import type { DraftAccess } from './invoices.js';
 import { digestOf, type PrepareSale } from './commercial.js';
 import type { Locale } from './errors/catalog.js';
 import { ProblemError } from './errors/problem.js';
@@ -40,7 +40,7 @@ function repeat(original: Invoice, date: CivilDate, days: number | null) {
   };
 }
 
-async function derive(readers: Readers, access: CompanyAccess, input: Plan, date: CivilDate, locale: Locale) {
+async function derive(readers: Readers, access: DraftAccess, input: Plan, date: CivilDate, locale: Locale) {
   const record = await readers.read(access.scope, input.source.id);
   const original = documentOf(record);
   const livemode = access.mode === 'live';
@@ -56,7 +56,7 @@ async function derive(readers: Readers, access: CompanyAccess, input: Plan, date
   return { record, original, days, sale, invoice, livemode };
 }
 
-export async function plan(readers: Readers, access: CompanyAccess, input: Plan, now: Date, locale: Locale) {
+export async function plan(readers: Readers, access: DraftAccess, input: Plan, now: Date, locale: Locale) {
   const today = todayInRome(now);
   const { record, original, days, sale, invoice, livemode } = await derive(readers, access, input, today, locale);
   const calendar = dates(input.cadence, days);
@@ -71,7 +71,7 @@ export async function plan(readers: Readers, access: CompanyAccess, input: Plan,
 }
 
 /** A date may roll. Terms, rule version, profile, buyer, amount and source cannot. */
-export async function prepareCycle(readers: Readers, access: CompanyAccess, row: Stored, today: CivilDate, locale: Locale) {
+export async function prepareCycle(readers: Readers, access: DraftAccess, row: Stored, today: CivilDate, locale: Locale) {
   const { record, days, sale, invoice, livemode } = await derive(readers, access, row, today, locale);
   const due = paymentDate(row.template.date as CivilDate, days);
   const normalized = { ...invoice, date: row.template.date as CivilDate,
@@ -79,6 +79,6 @@ export async function prepareCycle(readers: Readers, access: CompanyAccess, row:
   if (sale.scope.profileVersion !== row.profile_version || sale.buyerVersion !== row.customer_version ||
       invoice.customer !== row.customer || days !== row.payment_days || invoice.totals.document_total !== row.document_total ||
       reviewHash(normalized, livemode) !== row.template.review_hash ||
-      (invoice.payment?.due_date ?? null) !== row.next?.due_date || sale.scope.today !== today) throw changed();
+      (invoice.payment?.due_date ?? null) !== paymentDate(today, days) || sale.scope.today !== today) throw changed();
   return { sale, record, draft_review_hash: reviewHash(invoice, livemode) };
 }

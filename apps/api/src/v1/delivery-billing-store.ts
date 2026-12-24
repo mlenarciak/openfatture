@@ -104,7 +104,7 @@ export async function reserve(storage: Storage, access: CompanyAccess, input: Bi
 
 /** Every persisted DDT reference must be backed by the same live reservation. No change to a sale
  * or its status can swap the source, remove lines or free goods for a second invoice. */
-export async function guardBilling(storage: Storage, unit: UnitOfWork, access: CompanyAccess, record: InvoiceRecord,
+export async function guardBilling(storage: Storage, unit: UnitOfWork, access: Pick<CompanyAccess, 'scope' | 'actor' | 'subject'>, record: InvoiceRecord,
   purpose: { release: 'draft_deleted' | 'invoice_voided'; at: string } | { profile?: CompanyFiscalProfile }) {
   const document = documentOf(record);
   const origin = record.origin_deliveries;

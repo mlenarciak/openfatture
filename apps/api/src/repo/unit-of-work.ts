@@ -118,9 +118,9 @@ const INDEX_ATTRIBUTES = new Set(['gsi1pk', 'gsi1sk', 'gsi2pk', 'gsi2sk']);
  * The work queues business operations may put mode items in (`gsi2`); operator queues (`operatorQueue`,
  * OPERATOR_QUEUES) only from a live unit. `UNDISP#` is the unit's own, on its event and audit record (ADR-0028).
  */
-const WORK_QUEUE = new RegExp(`^(DUE|OPEN)#[0-${WORK_SHARDS - 1}]$`);
+const WORK_QUEUE = new RegExp(`^(DUE|OPEN|RECUR)#[0-${WORK_SHARDS - 1}]$`);
 /** The mode items each work queue holds (§4.5 AP17, AP18). */
-const WORK_ITEMS = { DUE: /^(JOB|DLV)#/, OPEN: /^(INV|SINV)#/ } as const;
+const WORK_ITEMS = { RECUR: /^RCR#rcr_[0-9A-HJKMNP-TV-Z]{26}$/, DUE: /^(JOB|DLV)#/, OPEN: /^(INV|SINV)#/ } as const;
 /** Company items shared by both modes: they carry the shared stamp only. */
 const SHARED = /^(META$|MEMBER#|INVITE#)/;
 const ONE_MODE = 'An API key, binding or verification is created by a put on an absent key and then changed by updates without a stamp, so it keeps its mode';
@@ -314,8 +314,8 @@ export class UnitOfWork {
     // The scheduler re-enqueues what `DUE#` holds and alarms on what `OPEN#` holds (PR-35): jobs and deliveries are
     // due, invoices are open, nothing else enters either queue.
     const work = typeof queue === 'string' ? WORK_QUEUE.exec(queue)?.[1] : undefined;
-    const queued = typeof queue === 'string' && (listed ? work !== undefined && WORK_ITEMS[work as 'DUE' | 'OPEN'].test(key.sk) : queue === operator);
-    if (queue !== undefined && !queued) throw new InvalidKeyError('gsi2pk names a work queue (DUE# for jobs and deliveries, OPEN# for invoices) or, from a live unit, the operator queue of verifications and bindings');
+    const queued = typeof queue === 'string' && (listed ? work !== undefined && WORK_ITEMS[work as keyof typeof WORK_ITEMS].test(key.sk) : queue === operator);
+    if (queue !== undefined && !queued) throw new InvalidKeyError('gsi2pk names a work queue (DUE# for jobs and deliveries, OPEN# for invoices, RECUR# for recurring invoices) or, from a live unit, the operator queue of verifications and bindings');
     if (sk2 !== undefined && !((listed || zone === 'company') && typeof sk2 === 'string' && sk2.endsWith(`#${key.pk}#${key.sk}`))) throw new InvalidKeyError('gsi2sk ends with the item\'s own key');
   }
 

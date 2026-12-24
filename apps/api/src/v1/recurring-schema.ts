@@ -33,7 +33,13 @@ const terms = z.object({
   payment_days: z.int().min(0).max(366).nullable(), document_total: amountSchema,
   template, calendar: z.array(slot).min(1).max(120),
 });
-const stamp = z.object({ actor: actorSchema, at: z.iso.datetime() });
+const worker = z.object({ type: z.literal('system'), id: z.literal('recurring-drafts').meta({ pattern: '^recurring-drafts$' }) });
+const stamp = z.object({ actor: z.union([actorSchema, worker]), at: z.iso.datetime() });
+export const reasons = z.enum(['missed_date', 'owner_changed', 'company_changed', 'terms_changed']);
+const automatic = z.object({
+  status: z.enum(['enabled', 'held']), owner: actorSchema.shape.id, granted_at: z.iso.datetime(),
+  company_version: version, authority_sha256: digest, reason: reasons.nullable(),
+}).describe('Explicit owner grant for the hosted draft worker. A hold pauses the plan. Absent when disabled.');
 const entry = z.object({
   cycle, occurrence_key: occurrenceKey, outcome: z.enum(['drafted', 'skipped']),
   date: civilDateSchema, invoice: invoice.nullable(), draft_review_hash: digest.nullable(), ...stamp.shape,
@@ -43,7 +49,7 @@ const heading = {
   object: z.literal('recurring_invoice'), id: recurrenceId, company: terms.shape.company, livemode: z.boolean(),
   reference, version, status: state, created: stamp, updated: stamp,
   source: terms.shape.source, source_number: z.string(), customer: terms.shape.customer,
-  release_policy: policy, cadence: terms.shape.cadence, document_total: amountSchema,
+  release_policy: policy, cadence: terms.shape.cadence, document_total: amountSchema, automation: automatic.optional(),
   next: slot.extend({ occurrence_key: occurrenceKey }).nullable().describe('Next unprocessed slot, including while paused. Only active schedules can draft.'),
   review_sha256: digest,
 };
@@ -90,6 +96,16 @@ export const draftInput = z.strictObject({
   execution: z.enum(['reviewed', 'runner']), draft_checked: z.literal(true).optional().describe('Required only for reviewed execution.'),
 }).meta({ id: 'RecurringInvoiceDraftRequest', examples: [{ ...check, occurrence_key: initial.next.occurrence_key,
   expected_total: initial.document_total, execution: 'reviewed', draft_checked: true }] });
+export const automaticInput = z.strictObject({
+  ...guard, enabled: z.boolean(), review_sha256: digest, confirmed: z.literal(true),
+}).meta({ id: 'RecurringInvoiceAutomationRequest', examples: [{ ...check, review_sha256, enabled: true, confirmed: true }] });
+export const capability = z.object({
+  object: z.literal('recurring_invoice_automation'), id: recurrenceId, company: terms.shape.company, livemode: z.boolean(),
+  ...guard, available: z.boolean(), reason: z.enum(['not_configured', 'requires_draft_only', 'not_active', 'overdue', 'activation_required']).nullable(),
+}).meta({ id: 'RecurringInvoiceAutomation', examples: [{ object: 'recurring_invoice_automation', ...check, company: proposal.company,
+  livemode: false, id, available: false, reason: 'requires_draft_only' }] });
+export type AutomaticInput = z.output<typeof automaticInput>;
+export type Reason = z.output<typeof reasons>;
 export const recurring = row.meta({ id: 'RecurringInvoice', examples: [example] });
 export const list = z.object({
   object: z.literal('list'), has_more: z.boolean(), next_cursor: z.string().nullable(), data: z.array(header),
@@ -111,5 +127,6 @@ export function advance(data: Omit<RecordData, 'next' | 'state_sha256'>) {
   const slot = available[data.history.length];
   const next = slot && !['completed', 'cancelled'].includes(data.status) ? { ...slot, occurrence_key: keyForCycle(data.id, slot.cycle) } : null;
   const current = z.object(progress).parse({ ...data, status: !slot ? 'completed' : data.status, next });
+  if (!next) delete current.automation;
   return { ...current, state_sha256: digestOf(current) };
 }

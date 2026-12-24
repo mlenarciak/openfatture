@@ -5,7 +5,7 @@ sidebar:
   order: 4.14
 ---
 
-A schedule belongs to one company and mode. It records a finite calendar and the terms of a repeat sale. You or a scoped integration request each draft. Creating the plan alone does not run a background job. **The schedule never numbers, sends or charges.** Review each new draft through the [ordinary invoice workflow](/docs/en/api/invoices/).
+A schedule belongs to one company and mode. It records a finite calendar and the terms of a repeat sale. Drafts can be requested one at a time, by an integration or by an optional hosted worker. Creating the plan alone does not run a background job. **The schedule never numbers, sends or charges.** Review each new draft through the [ordinary invoice workflow](/docs/en/api/invoices/).
 
 ## Choose access and release
 
@@ -45,6 +45,15 @@ Check `template`, a calculation dated today for review, plus `calendar` for the 
 - `keep` uses the selected date. `next_monday` or `previous_friday` shifts a Saturday or Sunday, even across a month or year. The calendar ignores public holidays. Draft dates are operational reminders. Check the date of the transaction and the relevant deadlines before numbering.
 
 After review, post the **same fields** to `POST /v1/recurring_invoices` with `review_sha256` from the preview and `terms_checked: true`. A new plan returns 201. Repeating the request with the same actor, reference and body returns 200 with its current state. Only one active or paused plan is allowed per source invoice.
+
+## Authorise hosted drafts
+
+Where the service is configured, a direct company owner can let Openfatture prepare unnumbered drafts. Use your signed-in session and select the company and mode. API keys cannot grant access. In production the direct SdI connection must already be active.
+
+1. Open a current `draft_only` plan and review its template and dates. Read `GET /v1/recurring_invoices/{id}/automation`. Match the company, mode, version and `state_sha256` against the plan. Check `available` and `reason`. If the service is unavailable you can still make explicit draft requests on eligible plans.
+2. Post the current `version`, `state_sha256` and `review_sha256` with `enabled: true` and `confirmed: true` to the same URL. Check for `automation.status` equal to `enabled` on the returned plan. While enabled the worker handles due dates. Disable it before requesting or skipping a draft yourself.
+3. Follow the plan’s `history`. A delayed or repeated check uses the current day in Rome. A missed date, a change to the owner’s membership, company, parties or fiscal terms can pause the plan with `automation.status` equal to `held`. Check `automation.reason` and the next date. Resolve missed sales separately and skip any overdue slots before resuming.
+4. To revoke access, post the latest fields from step 2 with `enabled: false`. Pausing or cancelling also revokes access. Resuming requires a new grant for hosted drafts. Revocation does not remove previously created drafts. After an interrupted reply, read the plan again before deciding whether anything is missing.
 
 ## Generate a draft
 

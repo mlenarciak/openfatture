@@ -9,7 +9,7 @@ import type { invoiceRoutes } from './invoices.js';
 
 export type PrepareSale = ReturnType<typeof invoiceRoutes>['prepareSale'];
 export const actorSchema = z.object({ type: z.enum(['user', 'api_key']), id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) });
-export function author({ actor }: CompanyAccess) {
+export function author({ actor }: Pick<CompanyAccess, 'actor'>) {
   if (actor.type === 'system') throw new ProblemError('permission_denied');
   return { type: actor.type, id: actor.type === 'user' ? actor.subject : actor.key };
 }

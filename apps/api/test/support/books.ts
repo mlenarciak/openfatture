@@ -21,7 +21,7 @@ export const purchasePath = '/v1/purchases';
 export const payment = (reference: string, amount: string, balance_token: string, date = '2026-12-07') => ({
   action: 'record', reference, amount, balance_token, date, method: 'transfer',
 });
-export async function books(kv?: KeyValueStore, parser: FatturapaWorker = handle) {
+export async function books(kv?: KeyValueStore, parser: FatturapaWorker = handle, recurringDrafts = false) {
   let ms = NOW.getTime();
   // Keep the repository clock and the synthetic API clock together, including idempotency expiry.
   kv ??= new MemoryKV({ clock: () => ms });
@@ -29,7 +29,7 @@ export async function books(kv?: KeyValueStore, parser: FatturapaWorker = handle
   const artifacts = new MemoryArtifacts();
   const queue: Key[] = [];
   const worker = new ProviderWorker({ jobs: new JobStore(kv, { clock: () => ms }), now, artifacts: memoryWorkerArtifacts(artifacts), log: () => {} });
-  const api = harness(kv, { worker: parser, artifacts, now, dispatchJob: key => queue.push(key) });
+  const api = harness(kv, { recurringDrafts, worker: parser, artifacts, now, dispatchJob: key => queue.push(key) });
   apps.push(api.app);
   const company = await api.create('owner', { profile: createPresetProfile('srl') });
   const scope = tenantScope({ account: company.account, company: company.id, mode: 'test' });

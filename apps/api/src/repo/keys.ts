@@ -42,7 +42,7 @@ export type PartitionType = typeof PARTITION_TYPES[number];
 export const LIST_TYPES = ['INV', 'SINV', 'RIN', 'COL', 'PAY', 'CUS'] as const;
 export type ListType = typeof LIST_TYPES[number];
 /** GSI2 queues (AP17–AP19), sharded 0–3; operator queues (AP20) are not sharded. */
-export type WorkQueue = 'DUE' | 'OPEN' | 'UNDISP';
+export type WorkQueue = 'DUE' | 'OPEN' | 'UNDISP' | 'RECUR';
 export const WORK_SHARDS = 4;
 
 const account = (scope: AccountScope | TenantScope) => `ACC#${id(scope.account, ACCOUNT_ID)}`;
