@@ -31,4 +31,22 @@ Download [incoming requests and export problems](/docs/examples/sandbox-failures
 
 There is no hosted switch for storage faults or a bank consent flow. Importing a statement file grants no access to the bank.
 
+### Rehearse expired bank consent
+
+This offline example is for an application that supplies [statement entries](/docs/en/api/statements/). It uses fictional times, grants and data. It has no bank endpoint, access token or network calls.
+
+Save [the exercise](/docs/examples/bank-consent.mts), [the synthetic steps](/docs/examples/bank-consent.json) and [the statement parser](/docs/examples/statement-file.mts) in one directory. Keep the filenames. With Node.js 22.18 or later run
+
+```sh
+node --experimental-strip-types bank-consent.mts
+```
+
+You should see `discarded: 1`, `blocked: 1`, `overlaps: 1`, `accepted: 3` and `gap: false` in the JSON report.
+
+1. Two entries arrive before expiry. The next reply arrives exactly at expiry and is discarded. The following read is blocked. The local checkpoint stays at two.
+2. Remove the final step in a copy of the JSON. Even after explicit renewal the gap stays open. Do not mark the interval complete or assume no activity.
+3. Restore the original steps. The new response explicitly covers the gap and the first repeated row matches. Only one more movement is accepted. Change the repeated row’s amount to `20,01` to see the run stop on a conflicting reference.
+
+A bank movement alone never marks an invoice paid. Recording a payment is a separate action.
+
 <TestingIndex locale="en" />

@@ -9,6 +9,8 @@ Il movimento descrive una voce del conto bancario. Un [incasso o pagamento](/doc
 
 Per conservare gli abbinamenti insieme al prospetto mensile [salva entrambi i file e verifica le impronte](/docs/it/api/statement-exports/).
 
+Se un’applicazione a monte legge i dati bancari, [simula la scadenza del consenso in locale](/docs/it/api/testing/#simula-la-scadenza-del-consenso-bancario) prima di importare i movimenti. Usa solo i file di fantasia forniti.
+
 ## Assegna i permessi
 
 Lo storico comprende entrate e uscite. Servono tutti e quattro i permessi aziendali.

@@ -1,0 +1,28 @@
+---
+title: Novità delle API
+description: Confronta questa versione con le API del 23 dicembre 2026, verifica i passaggi di aggiornamento e cerca metodi, campi e permessi.
+sidebar:
+  order: 8
+tableOfContents: false
+---
+import ChangeIndex from '../../../../components/ChangeIndex.astro';
+
+## Dal 23 dicembre 2026
+
+Il confronto riguarda il contratto di questa documentazione e la versione del 23 dicembre. La data delle API resta `2026-12-01`. Impostala con `OpenFatture-Version`. Alcune operazioni potrebbero mancare su un’installazione precedente o richiedere un’attivazione separata. Prima di aggiornare confronta l’impronta SHA-256 del [file OpenAPI](/docs/openapi.v1.yaml) pubblicato sul server con quella riportata sotto.
+
+### Controlli per l’aggiornamento
+
+1. **Mantieni una chiave per azione.** Prima di creare una bozza, una nota di credito o di debito, finalizzare o inviare, salva un’`Idempotency-Key` e il contenuto esatto della richiesta. Riutilizzali solo per la stessa azione. Controlla `Idempotent-Replayed` e rileggi la fattura se non conosci l’esito. Consulta la [guida ai tentativi](/docs/it/api/errors/).
+2. **Aggiorna la gestione dei permessi.** Le risposte per azienda e chiavi possono contenere nuovi valori dei permessi. Accetta campi e valori sconosciuti in lettura. Concedi solo permessi riconosciuti e approvati. Controlla `access_expires_at` per il collaboratore e `installation` per la chiave. Verifica separatamente gli [accessi del team](/docs/it/api/requests/) e quelli delle [integrazioni](/docs/it/api/apps/).
+3. **Verifica il sezionale prima di emettere.** Leggi `numbering_authority`. Una risposta precedente potrebbe non includerlo. Se non sai chi assegna il numero, verifica prima di proseguire. [Aprire un sezionale](/docs/it/api/numbering-openings/) e [confrontare un file del gestionale](/docs/it/api/invoices/) sono operazioni diverse. Le simulazioni con numerazione esterna sono disponibili solo in test.
+4. **Mantieni i riferimenti alle origini.** Conserva i collegamenti a [preventivi](/docs/it/api/quotes/), [DDT](/docs/it/api/delivery-notes/), [ricorrenze](/docs/it/api/recurring-invoices/) e [documenti storici](/docs/it/api/history/). Per le prove dell’esito controlla lo storico dei tentativi. Un webhook riuscito non dimostra la consegna da parte dello SdI.
+5. **Prova l’integrazione.** Simula la [prima vendita](/docs/it/api/first-sale/) e recupera gli [eventi mancanti](/docs/it/api/webhooks/). Verifica gli [effetti in test](/docs/it/api/testing/) prima di usare un nuovo metodo. Puoi eseguire gli esempi scaricabili in PHP, TypeScript e curl.
+
+### Come leggere il confronto
+
+Cerca per ID operazione, campo o permesso. Il file JSON elenca tutti i metodi attuali con collegamenti in entrambe le lingue. Le operazioni esistenti con modifiche specifiche hanno note di aggiornamento. Le altre operazioni esistenti possono comunque includere novità comuni.
+
+Ogni operazione comprende ora `x-openfatture-testing`. Cerca `OpenFatture-Trace` per vedere i metodi che documentano [l’intestazione diagnostica facoltativa](/docs/it/api/requests/#registra-una-chiamata-api). La registrazione riguarda solo le richieste autenticate con una chiave operativa aziendale. Una voce assente non dimostra che una scrittura sia fallita.
+
+<ChangeIndex locale="it" />

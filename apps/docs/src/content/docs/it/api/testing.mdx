@@ -31,4 +31,22 @@ Scarica [le richieste di ricezione e gli errori di esportazione](/docs/examples/
 
 Il servizio non offre un comando per simulare guasti all’archivio né un flusso di consenso bancario. Importare un estratto conto non concede accesso alla banca.
 
+### Simula la scadenza del consenso bancario
+
+Questo esercizio locale riguarda un’applicazione che fornisce [movimenti bancari](/docs/it/api/statements/). Usa orari, consensi e dati di fantasia. Non utilizza collegamenti bancari, credenziali o richieste di rete.
+
+Salva nella stessa cartella [l’esercizio](/docs/examples/bank-consent.mts), [i passaggi simulati](/docs/examples/bank-consent.json) e [il programma di lettura](/docs/examples/statement-file.mts). Mantieni i nomi dei file. Con Node.js 22.18 o successivo esegui
+
+```sh
+node --experimental-strip-types bank-consent.mts
+```
+
+Nel risultato JSON trovi `discarded: 1`, `blocked: 1`, `overlaps: 1`, `accepted: 3` e `gap: false`.
+
+1. Due movimenti arrivano prima della scadenza. La risposta successiva arriva al momento della scadenza e viene scartata. La lettura seguente è bloccata. La posizione salvata resta a due.
+2. In una copia del file JSON elimina l’ultimo passaggio. Anche dopo il rinnovo esplicito manca ancora la copertura di un intervallo. Non considerarlo completo o privo di movimenti.
+3. Ripristina i passaggi originali. La nuova risposta conferma la copertura dell’intervallo e il primo movimento ripetuto coincide. Entra un solo movimento in più. Cambia l’importo della riga ripetuta a `20,01` per vedere come il conflitto sul riferimento blocca l’esercizio.
+
+Un movimento bancario da solo non segna una fattura come pagata. La registrazione del pagamento è un’azione separata.
+
 <TestingIndex locale="it" />
