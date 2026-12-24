@@ -47,6 +47,7 @@ import { communicationRoutes } from './communications.js';
 import { statementExportRoutes } from './statement-export.js';
 import { statementRoutes } from './statements.js';
 import { collectionsRoutes } from './collections.js';
+import { requestLogRoutes } from './request-logs.js';
 import { installationRoutes } from './installations.js';
 import { apiKeyRoutes } from './api-keys.js';
 import { liveWorkspaceRoutes } from './live-workspace.js';
@@ -97,7 +98,7 @@ export interface V1Options {
  */
 export const V1_CORS = {
   methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'],
-  allowedHeaders: ['Authorization', 'Content-Type', 'Accept-Language', 'Idempotency-Key', 'If-Match', 'OpenFatture-Version', 'OpenFatture-Company', 'OpenFatture-Mode'],
+  allowedHeaders: ['Authorization', 'Content-Type', 'Accept-Language', 'Idempotency-Key', 'If-Match', 'OpenFatture-Version', 'OpenFatture-Company', 'OpenFatture-Mode', 'OpenFatture-Trace'],
   exposedHeaders: ['Request-Id', 'OpenFatture-Version', 'Content-Language', 'Idempotent-Replayed', 'RateLimit', 'RateLimit-Policy', 'Retry-After', 'Link', 'ETag', 'OpenFatture-Artifact', 'Content-Disposition'],
   credentials: false,
   maxAge: 600,
@@ -345,6 +346,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   });
   app.setNotFoundHandler((request, reply) => { stampV1(request, reply); return sendProblem(reply, request, 'route_not_found'); });
 
+  requestLogRoutes(app, options.storage, options.now ?? (() => new Date()));
   const api = app.withTypeProvider<ZodTypeProvider>();
   api.get('/me', {
     config: { management: true },

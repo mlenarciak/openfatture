@@ -5,6 +5,8 @@
 import { when, type Condition, type Item, type WriteOp } from '@openfatture/storage';
 
 export const TTL_SECONDS = {
+  /** Short, explicitly requested company API diagnostics. */
+  requestLog: 7 * 86_400,
   /** `IDEMP#` records (§2.2 "Idempotency"). */
   idempotency: 72 * 3600,
   /** `EVT#` items: events are readable through the API for 30 days (§4.4). */

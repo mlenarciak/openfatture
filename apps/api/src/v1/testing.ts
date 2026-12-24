@@ -757,6 +757,13 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Risali dalla correzione al primo tentativo del gestionale. Decodifica il file originale e confronta entrambe le impronte con gli stessi byte.',
     },
   },
+  {
+    ids: ['listRequestLogs', 'retrieveRequestLog'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Call /v1/me with a test company key and OpenFatture-Trace: record. As an administrator find that Request-Id in test and verify it is absent in live.',
+      it: 'Chiama /v1/me con una chiave aziendale di test e OpenFatture-Trace: record. Come amministratore trova quel Request-Id in test e verifica che sia assente in produzione.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

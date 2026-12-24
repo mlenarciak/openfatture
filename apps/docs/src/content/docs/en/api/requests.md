@@ -29,6 +29,25 @@ Accept-Language: en
 For automation, [choose a scoped key](/docs/en/api/keys/). Operational credentials carry their mode. Management credentials can administer access only. The operation pages list the minimum scope and any extra conditions.
 :::
 
+## Record one API call
+
+From your server, opt in on a single call with an [operational company key](/docs/en/api/keys/). Start with a synthetic business and use a test key. The following is an HTTP illustration. The ellipsis stands for the key you keep in server-side secret storage.
+
+```http
+GET /v1/me HTTP/1.1
+Host: api.openfatture.com
+Authorization: Bearer of_test_…
+OpenFatture-Version: 2026-12-01
+OpenFatture-Trace: record
+```
+
+Keep the **response** `Request-Id`. A company owner or administrator can use a session with `OpenFatture-Company` and `OpenFatture-Mode: test` to [look up that ID](/docs/en/api/operations/retrieve-request-log/) or [page through recent calls](/docs/en/api/operations/list-request-logs/). Use `live` to review live calls separately. Keys cannot read the log.
+
+- `GET /v1/request_logs?method=POST&status=422&operation_id=createInvoice` finds draft validation failures. Add `api_key_id=key_…` for a single public key ID. Combine exact filters and keep them unchanged when passing `cursor`. A page may be empty and still have a `next_cursor`.
+- For seven days the log shows the server request ID, company, mode, public key ID, HTTP method, OpenAPI operation ID, API version, status, server duration, replay indicator and recording and expiry times. It excludes paths, query strings, IP addresses, request and response contents, error text and secret values. `idempotent_replayed` reports the `Idempotent-Replayed` header only.
+- Recording is optional per call. Authenticated successes and some failures such as validation errors can appear. Public routes, invalid credentials, account keys, management keys and session calls do not produce entries. A successful response may also lack an entry if recording failed. The log does not affect the invoice, usage or the existing operational logs.
+- A missing entry or a `404` is inconclusive. Before retrying a write, check the resource and use the [same idempotency key and payload](/docs/en/api/errors/). Share only the request ID, environment, operation, status and a short description when asking for help.
+
 ## Hosted browser sign-in
 
 1. The app starts managed login with PKCE. On return it verifies `state` and exchanges `code` and `code_verifier` at [POST /v1/session](/docs/en/api/operations/create-session/). This route accepts neither a password nor a six-digit email code.

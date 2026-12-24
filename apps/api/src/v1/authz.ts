@@ -94,6 +94,7 @@ export const AUTHZ_RULES = Object.freeze({
   'preservation.observe': { roles: ADMINS, keys: 'never' },
   'numbering.propose': { roles: ADMINS, keys: 'never' },
   'numbering.approve': { roles: OWNER, keys: 'never' },
+  'request_logs.read': { roles: ADMINS, keys: 'never' },
   'installations.read': { roles: ADMINS, keys: 'never' },
   'installations.manage': { roles: OWNER, keys: 'never' },
   'usage.read': { roles: { ...ADMINS, accountant: true }, keys: { scopes: ['usage:read'] } },

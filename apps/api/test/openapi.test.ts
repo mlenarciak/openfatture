@@ -102,6 +102,7 @@ describe('the committed /v1 OpenAPI document', () => {
       '/v1/received_invoices', '/v1/received_invoices/{id}', '/v1/received_invoices/{id}/files/{kind}', '/v1/received_invoices/{id}/reviews', '/v1/received_invoices/{id}/xml',
       '/v1/receiving_route', '/v1/receiving_route/registrations',
       '/v1/recurring_invoices', '/v1/recurring_invoices/preview', '/v1/recurring_invoices/{id}', '/v1/recurring_invoices/{id}/actions', '/v1/recurring_invoices/{id}/automation', '/v1/recurring_invoices/{id}/drafts',
+      '/v1/request_logs', '/v1/request_logs/{id}',
       '/v1/self_invoices', '/v1/self_invoices/{id}',
       '/v1/session', '/v1/session/logout', '/v1/session/refresh',
       '/v1/statement_exports', '/v1/statement_exports/{id}', '/v1/statement_movements', '/v1/statement_movements/{id}', '/v1/statement_movements/{id}/adjustments', '/v1/test_helpers/invoice_submissions',
@@ -165,6 +166,7 @@ describe('the committed /v1 OpenAPI document', () => {
       'get /v1/foreign_purchases/{id}': ['self_invoices:read', 'company:read'],
       'get /v1/self_invoices': ['self_invoices:read', 'company:read'],
       'get /v1/self_invoices/{id}': ['self_invoices:read', 'company:read'],
+      'get /v1/request_logs': [], 'get /v1/request_logs/{id}': [],
       'get /v1/recurring_invoices': ['recurring_invoices:read', 'invoices:read'],
       'post /v1/recurring_invoices': ['recurring_invoices:write', 'invoices:write', 'customers:read'],
       'post /v1/recurring_invoices/preview': ['recurring_invoices:read', 'invoices:read', 'customers:read'],
@@ -254,6 +256,18 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(Object.keys(document.paths['/v1/companies'].get.responses['200'].headers)).toContain('Link');
     expect(Object.keys(document.paths['/v1/company/profile'].patch.requestBody.content)).toEqual(['application/json', 'application/merge-patch+json']);
     for (const name of ['Location', 'IdempotentReplayed', 'Link']) expect(document.components.headers[name].schema.type).toBe('string');
+    const trace = { $ref: '#/components/parameters/OpenFattureTrace' };
+    expect(document.components.parameters.OpenFattureTrace).toMatchObject({ in: 'header', name: 'OpenFatture-Trace', required: false, schema: { enum: ['record'] } });
+    expect(document.paths['/v1/me'].get.parameters).toContainEqual(trace);
+    expect(document.paths['/v1/meta/rules'].get.parameters).not.toContainEqual(trace);
+    for (const path of ['/v1/request_logs', '/v1/request_logs/{id}']) {
+      const read = document.paths[path].get;
+      expect(read.security).toEqual([{ session: [] }]);
+      expect(read.parameters).not.toContainEqual(trace);
+      for (const name of ['OpenFatture-Company', 'OpenFatture-Mode']) {
+        expect(read.parameters).toContainEqual(expect.objectContaining({ name, required: true }));
+      }
+    }
     expect(document.paths['/v1/me'].get.security).toEqual([{ session: [] }, { api_key: [] }, { api_key_basic: [] }]);
     expect(Object.keys(document.components.securitySchemes).sort()).toEqual(['api_key', 'api_key_basic', 'session', 'session_cookie']);
     expect(document.components.securitySchemes.session_cookie).toMatchObject({ type: 'apiKey', in: 'cookie', name: '__Host-of_rt' });
@@ -291,6 +305,7 @@ describe('the committed /v1 OpenAPI document', () => {
       'ReceivedFile', 'ReceivedInvoice', 'ReceivedInvoiceDetail', 'ReceivedInvoiceList', 'ReceivedSimulation', 'ReceivedSimulationList', 'ReceivedSimulationRequest',
       'ReceivingRegistration', 'ReceivingRegistrationList', 'ReceivingRegistrationRequest', 'ReceivingRoute',
       'RecurringInvoice', 'RecurringInvoiceAutomation', 'RecurringInvoiceAutomationRequest', 'RecurringInvoiceChangeRequest', 'RecurringInvoiceCreateRequest', 'RecurringInvoiceDraftRequest', 'RecurringInvoiceList', 'RecurringInvoicePreview', 'RecurringInvoicePreviewRequest',
+      'RequestLog', 'RequestLogList',
       'RulePack', 'RulePackList', 'SandboxReference', 'SdiArtifactLink', 'SdiError', 'SdiNotificationRequest', 'SdiNotificationResult', 'SearchPurchaseInboxRequest', 'SelfInvoice', 'SelfInvoiceList', 'SelfInvoiceSimulation', 'SelfInvoiceSimulationHistory', 'SelfInvoiceSimulationRequest', 'Session', 'StatementAdjustment', 'StatementAdjustmentList', 'StatementAdjustmentRequest', 'StatementExport', 'StatementExportFile', 'StatementExportList', 'StatementExportRequest', 'StatementMovement', 'StatementMovementList', 'StatementMovementRequest', 'TeamInvitation', 'TeamInvitationList', 'Transmission', 'TransmissionException', 'TransmissionExceptionAcknowledgeRequest', 'TransmissionExceptionList', 'TransmissionExceptionSummary', 'TransmissionList', 'UpdateMemberRequest', 'UpdateVatReviewRequest', 'UsageList', 'UsageSummary', 'VatLookup', 'VatLookupRequest', 'VatReview', 'VatReviewUpload',
       'WebhookDelivery', 'WebhookDeliveryList', 'WebhookEndpoint', 'WebhookEndpointCreateRequest', 'WebhookEndpointList',
       'WebhookEndpointPatchRequest', 'WebhookSigningKey',

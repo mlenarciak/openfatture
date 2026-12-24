@@ -25,6 +25,8 @@ Controlla lo stato HTTP e `Content-Type` prima di interpretare il corpo. Un erro
 
 Decidi il comportamento usando `code` e `status`. Mostra `detail` nella lingua dell’utente. Il gateway può rispondere in inglese. `type` apre una scheda con entrambe le lingue. Se il codice non è noto, mostra un messaggio generico e conserva `request_id`. Per l’assistenza bastano metodo, rotta senza dati personali, ora, stato, codice e ID richiesta. Evita token, IBAN, XML, URL firmati e corpi completi.
 
+Per diagnosticare una chiamata con chiave aziendale puoi [registrare l’ID della richiesta e l’esito HTTP](/docs/it/api/requests/#registra-una-chiamata-api). Una risposta HTTP positiva da sola non dimostra la consegna da parte dello SdI.
+
 ### Errori per campo ed esiti simulati
 
 - In `422 validation_failed` leggi `errors[]`. Il membro `pointer` indica il campo nel JSON, per esempio `/lines/0/unit_price`. Il codice della voce, come `total_mismatch`, è distinto da quello della risposta.

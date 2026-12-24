@@ -29,6 +29,25 @@ Accept-Language: it
 Per le integrazioni [scegli una chiave con permessi specifici](/docs/it/api/keys/). Le chiavi operative definiscono la modalità. Le chiavi di gestione amministrano solo gli accessi. Le pagine di ogni operazione indicano il permesso minimo e le eventuali condizioni aggiuntive.
 :::
 
+## Registra una chiamata API
+
+Dal tuo server puoi richiedere la registrazione di una singola chiamata con una [chiave operativa aziendale](/docs/it/api/keys/). Inizia con un’attività di fantasia e una chiave di test. Nell’esempio HTTP i puntini indicano la chiave custodita sul server.
+
+```http
+GET /v1/me HTTP/1.1
+Host: api.openfatture.com
+Authorization: Bearer of_test_…
+OpenFatture-Version: 2026-12-01
+OpenFatture-Trace: record
+```
+
+Conserva il `Request-Id` della **risposta**. Un titolare o amministratore può usare una sessione con `OpenFatture-Company` e `OpenFatture-Mode: test` per [cercare l’ID](/docs/it/api/operations/retrieve-request-log/) o [consultare le chiamate recenti](/docs/it/api/operations/list-request-logs/). Per le chiamate di produzione usa `live`. Le chiavi non possono leggere il registro.
+
+- `GET /v1/request_logs?method=POST&status=422&operation_id=createInvoice` trova gli errori di validazione delle bozze. Aggiungi `api_key_id=key_…` per un singolo ID pubblico della chiave. I filtri sono esatti e si applicano insieme. Mantienili quando passi `cursor`. Anche una pagina vuota può avere un `next_cursor`.
+- Per sette giorni il registro mostra l’ID della richiesta assegnato dal server, azienda, modalità, ID pubblico della chiave, metodo HTTP, ID dell’operazione OpenAPI, versione API, stato, durata sul server, indicatore di ripetizione, orari di registrazione e scadenza. Esclude percorsi, parametri URL, indirizzi IP, contenuti delle richieste e delle risposte, testi degli errori e segreti. `idempotent_replayed` indica soltanto la presenza di `Idempotent-Replayed: true`.
+- La registrazione è facoltativa per ogni chiamata. Comprende le risposte positive e alcuni errori dopo l’autenticazione, ad esempio quelli di validazione. Sono esclusi percorsi pubblici, credenziali non valide, chiavi dell’account o di gestione e chiamate con sessione. Se la registrazione fallisce può mancare anche una chiamata riuscita. Il registro non influisce su fatture, conteggi di utilizzo o log operativi esistenti.
+- Una voce assente o un `404` non dimostrano che l’operazione sia fallita. Prima di ritentare una scrittura controlla la risorsa e usa [la stessa chiave di idempotenza e lo stesso contenuto](/docs/it/api/errors/). Per chiedere aiuto condividi soltanto ID della richiesta, ambiente, operazione, stato e una breve descrizione.
+
 ## Accesso dell’app ospitata
 
 1. L’app avvia l’accesso gestito con PKCE. Al ritorno verifica `state` e scambia `code` e `code_verifier` con [POST /v1/session](/docs/it/api/operations/create-session/). Questa rotta non riceve la password o il codice a sei cifre.
