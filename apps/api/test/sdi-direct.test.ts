@@ -17,6 +17,7 @@ import { consumeReceipt, inspectDelivery, type InboxPorts } from '../src/sdi/rec
 import { validDirectXml } from '../src/sdi/schema.js';
 import { dispatch, type SendPorts } from '../src/sdi/sender.js';
 import type { RiceviFileResult } from '../src/sdi/soap.js';
+import { collectEvidence } from './support/customer-handover.js';
 import { harness, NOW, pathF, PERSON } from './support/companies.js';
 
 const apps: { close(): Promise<unknown> }[] = [];
@@ -248,6 +249,27 @@ describe('direct SdICoop production boundary, in-memory transport only', () => {
     for (const change of [{ stage: 'dev' }, { mode: 'test' }, { flags: {} }, { host: SDI_PRODUCTION_URL + '?redirect' }] as const) {
       expect(() => assertEnvironment({ ...options, ...change })).toThrow();
     }
+  });
+
+  it.each(['RC', 'MC', 'NS'] as const)('hands over the exact %s pair without issuing the working XML', async type => {
+    const t = await setup();
+    await dispatch(t.ledger, await t.queue(), t.ports);
+    const file = t.files[0]!;
+    const event = receipt(type, file);
+    expect(await t.consume(event)).toBe('applied');
+    const before = await t.get();
+    const raw = [...event.store.entries()].find(([name]) => name.endsWith('.bin'))![1];
+    const parts = [file.data, raw];
+    const saved = await collectEvidence(t, t.scope, parts);
+    expect(saved?.storage).toHaveLength(2);
+    expect(saved?.storage[0]).toContain('/' + (type === 'NS' ? 'rejected' : 'issued') + '/' + t.scope.company + '/');
+    expect(saved?.storage[1]).toContain('/receipts/' + t.scope.company + '/');
+    if (type !== 'RC') expect(saved?.result.status).toBe('needs_review');
+    if (type === 'RC') for (const scenario of ['changed', 'denied', 'unavailable', 'other_origin', 'other_owner', 'installation'] as const) {
+      await collectEvidence(t, t.scope, parts, scenario);
+    }
+    expect(await t.get()).toEqual(before);
+    expect(t.submit).toHaveBeenCalledTimes(1);
   });
 
   it.each(['RC', 'MC', 'NS'] as const)('queues, submits and reconciles %s exactly once', async type => {
@@ -503,6 +525,10 @@ describe('production isolation and duplicate controls', () => {
     expect((await read()).json().issues).toEqual(expect.arrayContaining(['missing_original', 'missing_metadata']));
     t.archive.set('sdi/received/' + scope.company + '/' + hash(invoice.data) + '.xml', invoice.data.toString());
     t.archive.set('sdi/metadata/' + scope.company + '/' + hash(metadata) + '.xml', metadata.toString());
+    const handover = await collectEvidence(t, scope, [invoice.data, metadata]);
+    expect(handover?.paths.slice(-2)).toEqual([url, doc + '/files/metadata']);
+    expect(handover?.storage).toHaveLength(1);
+    expect(handover?.result.status).toBe('needs_review');
     const report = await read();
     expect(report.statusCode, report.body).toBe(200);
     expect(report.json()).toMatchObject({ buyer_matches: true, source: 'sdicoop', issues: [], documents: [{ eligible: true, index: 1 }] });

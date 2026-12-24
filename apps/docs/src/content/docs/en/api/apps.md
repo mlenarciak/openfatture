@@ -89,3 +89,16 @@ Two reads must agree. On `409 usage_changed` restart the review. Beyond 15,000 s
 Filter `GET /v1/api_keys?installation=ins_…` and review any independent keys, teammates and endpoints separately. Save the customer’s [history](/docs/en/api/history/) and reconcile open work. Use **Disconnect** or [DELETE /v1/app_installations/{id}](/docs/en/api/operations/revoke-app-installation/) with the current `If-Match`.
 
 The grant stays in history. Current and overlapping secrets stop authenticating. New app writes check the grant again at commit. Future webhook attempts stop. An HTTP request already sent cannot be recalled. Queued invoice work and incoming receipts continue for the customer. Independently issued credentials, people and customer webhooks remain active until separately revoked.
+
+### Confirm the disconnection offline
+
+Have an account administrator save the unfiltered [access report](/docs/en/api/requests/) immediately before **Disconnect**, then again after it. Use the same company and coverage and keep both SHA-256 values independently. For a real company include both modes. Keep both reports private. Follow the [customer handover guide](/docs/en/api/period-exports/) for `handover.mjs` and `period-close.mjs` and to collect the fiscal files with a separate customer-controlled key.
+
+```sh
+chmod 600 before.json after.json
+node handover.mjs check-access "$INSTALLATION_ID" before.json "$BEFORE_SHA256" after.json "$AFTER_SHA256"
+```
+
+Use the `ins_…` ID of the installation. This comparison needs neither credentials nor a connection. A matched result (exit 0) covers this grant in the indicated mode. The installation was revoked between observations, its linked keys can no longer act and its destinations lack delivery permission. A configured webhook can remain visible.
+
+Exit 2 means the installation or its dependants still need checking, or account-level credentials were outside the reviewer’s access. Resolve the cause and take another report. Exit 1 means the files, independent digests or selected scope prevent comparison. Look up independent people, invitations, apps, keys and endpoints in the original reports even on a match. `review_separately` lists counts. The command performs no revocations and cannot tell who has a copy of an independent credential.

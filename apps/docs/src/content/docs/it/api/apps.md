@@ -89,3 +89,16 @@ Le due letture devono coincidere. In caso di `409 usage_changed` ripeti il contr
 Filtra `GET /v1/api_keys?installation=ins_…` e controlla separatamente chiavi indipendenti, collaboratori e altri endpoint. Salva lo [storico](/docs/it/api/history/) e verifica gli invii aperti. Scegli **Disconnetti** o [DELETE /v1/app_installations/{id}](/docs/it/api/operations/revoke-app-installation/) con `If-Match` aggiornato.
 
 L’autorizzazione resta nello storico. I segreti attuali e quelli ancora validi durante la rotazione smettono di funzionare. Le nuove scritture ricontrollano i permessi al salvataggio. I tentativi webhook successivi si fermano. Una richiesta HTTP già partita non può essere ritirata. Invii in coda e ricevute in arrivo proseguono per il cliente. Chiavi indipendenti, persone e webhook del cliente restano attivi fino a revoca separata.
+
+### Verificare la disconnessione senza rete
+
+Chiedi a un amministratore dell’account di salvare il [rapporto sugli accessi](/docs/it/api/requests/) senza filtri subito prima di **Disconnetti** e di nuovo dopo. Mantieni la stessa attività e la stessa copertura. Conserva separatamente entrambe le impronte SHA-256. Per un’attività in produzione includi entrambe le modalità. Proteggi i rapporti. Nella [guida alla consegna al cliente](/docs/it/api/period-exports/) trovi `handover.mjs` e `period-close.mjs` e le istruzioni per recuperare i documenti fiscali con una chiave separata sotto il controllo del cliente.
+
+```sh
+chmod 600 before.json after.json
+node handover.mjs check-access "$INSTALLATION_ID" before.json "$BEFORE_SHA256" after.json "$AFTER_SHA256"
+```
+
+Usa l’ID `ins_…` dell’installazione. Il confronto non richiede credenziali né rete. Un esito positivo (uscita 0) riguarda questa autorizzazione nella modalità indicata. La revoca è avvenuta fra le due osservazioni, le chiavi collegate non sono più utilizzabili e le destinazioni hanno perso il permesso di consegna. Un webhook configurato può rimanere visibile.
+
+L’uscita 2 indica che l’installazione o le sue dipendenze richiedono un controllo oppure che il revisore non vede le chiavi dell’account. Risolvi la causa e ripeti il rapporto. L’uscita 1 indica che i file, le impronte o la copertura impediscono il confronto. Anche dopo un esito positivo verifica nei rapporti originali le persone, gli inviti, le altre app, le chiavi e le destinazioni indipendenti. `review_separately` riporta i conteggi. Il comando non effettua revoche e non può sapere chi possiede una copia delle credenziali indipendenti.

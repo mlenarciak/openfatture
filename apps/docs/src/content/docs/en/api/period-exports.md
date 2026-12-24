@@ -66,6 +66,36 @@ For each side, **opening net + new charges − credits applied − payments + re
 
 Compare issued and received originals with the [preservation evidence journal](/docs/en/api/preservation/) before changing services.
 
+## Give the customer a portable copy
+
+The report covers the operating books through the cutoff, including earlier activity. Prepare a final report again after late receipts. Keep the approved report ID and SHA-256 separately. A company can still collect its own files after [disconnecting an app](/docs/en/api/apps/).
+
+Download matching copies of [handover.mjs](/docs/examples/handover.mjs) and [period-close.mjs](/docs/examples/period-close.mjs) into the same folder. Run with Node.js 22+ on a private filesystem that supports Unix permissions. Start with a synthetic company. Use a short-lived operational key issued directly to that company with exactly `exports:read`, `invoices:read`, `received_invoices:read` and `collections:read`. Supply `OF_API_KEY` from a secret manager. The script refuses keys with extra permissions, app-managed keys and agent credentials. Replace the sample company and set the report variables before running.
+
+```sh
+umask 077
+export OF_COMPANY=cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+export OF_MODE=test
+export OF_ORIGIN=https://api.openfatture.com
+node handover.mjs collect ./copy-01 "$REPORT_ID" "$REPORT_SHA256"
+```
+
+Use `OF_MODE=live` only with the intended company’s production key and a production report. For local tests, the origin can be an HTTP loopback address at `127.0.0.1`. The collector uses GET requests. It verifies the report and accounting totals first. It retrieves each available reconciled direct invoice and RC, MC or NS, plus incoming originals and metadata. It never requests the working sales XML. Temporary storage links use a separate request without API credentials. Sandbox sales do not have a production receipt pair.
+
+Store the printed `manifest_sha256` independently. Revoke the temporary key. Restore the directory on the receiving side with private permissions and run this check without network access or credentials.
+
+```sh
+node handover.mjs verify ./copy-01 "$REPORT_SHA256" "$MANIFEST_SHA256"
+```
+
+`report.json` holds the full monthly export. `manifest.json` maps invoice and attempt, or received file and part, to `files/<sha256>.bin`. Identical bytes are saved once. The verifier reconstructs the expected list from the report. It checks every digest, rejects extra or missing files and requires private directories and files. Protect the entire package including the report. Agree on a secure transfer with the customer separately.
+
+- **Exit 0** means the operating files matched, with no report exceptions or separate history entries.
+- **Exit 2** keeps a verified package for review. Check `gaps`, the item reasons, report exceptions and the separate [imported history](/docs/en/api/history/). A missing pair, a pending result, no verified files or a missing due date can require follow-up.
+- **Exit 1** means a bad input, access failure, interrupted collection or failed integrity check. Do not rely on partial files. Resolve the cause and collect into a new directory.
+
+Keep the [preservation records](/docs/en/api/preservation/), provider packages and [bank comparison](/docs/en/api/statement-exports/) separately. This check covers the frozen report and its evidence. It cannot certify legal preservation or prove that every external source was included.
+
 ## Check a category change
 
 In the document list, **Category at export** shows the decision saved with that report. After a correction, prepare another report for the same month to compare both versions. Open [Supplier invoices](/docs/en/api/purchases/) for the current category history.
