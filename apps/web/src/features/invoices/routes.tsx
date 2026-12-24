@@ -27,6 +27,7 @@ import { Pager, usePages } from './pagination';
 import { canCopy, IN_FLIGHT, nextListRefresh, STATUSES, statusLabel, type Invoice, type InvoiceListItem, type Status } from './model';
 import { euro } from './money';
 
+const Deliveries = lazy(() => import('./deliveries'));
 const Quotes = lazy(() => import('./quotes'));
 const Balances = lazy(() => import('./balances'));
 
@@ -58,9 +59,9 @@ export function InvoiceRoutes({ company, path }: { company: string; path: string
   const rights = useRights();
   const root = useRef<HTMLDivElement>(null);
   const [area, id] = path.split('/').filter(Boolean);
-  const page = area === 'preventivi' ? 'quotes' : area === 'scadenziario' ? 'balances' : area === 'ricevute' ? 'received' : area === 'catalogo' ? 'products' : area === 'profilo' ? 'profile' : area === 'clienti' ? 'customers' : id ? 'invoice' : 'list';
+  const page = area === 'ddt' ? 'deliveries' : area === 'preventivi' ? 'quotes' : area === 'scadenziario' ? 'balances' : area === 'ricevute' ? 'received' : area === 'catalogo' ? 'products' : area === 'profilo' ? 'profile' : area === 'clienti' ? 'customers' : id ? 'invoice' : 'list';
   const shown = useRef<string>(undefined);
-  const current = page === 'quotes' ? 'quotes:' + (id ?? 'list') : page === 'invoice' ? `invoice:${id}` : page;
+  const current = page === 'deliveries' ? 'delivery:' + (id ?? 'list') : page === 'quotes' ? 'quotes:' + (id ?? 'list') : page === 'invoice' ? `invoice:${id}` : page;
   useEffect(() => {
     const previous = shown.current;
     shown.current = current;
@@ -69,7 +70,8 @@ export function InvoiceRoutes({ company, path }: { company: string; path: string
     root.current?.querySelector<HTMLElement>('h1')?.focus();
   }, [current]);
   return <div ref={root} className="invoice-workspace" data-page={page}>
-    {page === 'quotes' ? <Suspense fallback={<Pending />}><Quotes key={company + '/' + current} company={company} id={id} /></Suspense>
+    {page === 'deliveries' ? <Suspense fallback={<Pending />}><Deliveries key={company + '/' + current} company={company} id={id} /></Suspense>
+      : page === 'quotes' ? <Suspense fallback={<Pending />}><Quotes key={company + '/' + current} company={company} id={id} /></Suspense>
       : page === 'balances' ? <Suspense fallback={<Pending />}><Balances company={company} /></Suspense>
       : page === 'received' ? <ReceivedFiles company={company} />
       : page === 'profile' ? <ProfilePage company={company} writable={rights.editProfile} invoices={rights.invoices} />

@@ -63,6 +63,8 @@ const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: '/signup', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/onboarding/$step', component: () => null }),
   // The invoice workspace (PR-40), rendered by SignedIn.
+  createRoute({ getParentRoute: () => rootRoute, path: '/ddt', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/ddt/$id', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/preventivi', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/preventivi/$id', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/fatture', component: () => null }),
@@ -70,6 +72,8 @@ const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: '/clienti', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/profilo', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/attivazione', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/reale/ddt', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/reale/ddt/$id', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/reale/preventivi', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/reale/preventivi/$id', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/reale/fatture', component: () => null }),

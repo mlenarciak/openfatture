@@ -45,7 +45,7 @@ for (const locale of ['it', 'en'] as const) test(locale + ' · quote, original P
   await expect(page.locator('[name=series]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /(?:Save draft|Salva la bozza|Finalizz|Finalize)/ })).toHaveCount(0);
   await button(page, en ? 'Go to the preview' : 'Vai all’anteprima').click();
-  const form = page.locator('form.quote-form');
+  const form = page.locator('form.trade-form');
   await form.locator('[name=offerReference]').fill('OFF-2026/42');
   await form.locator('[name=offerExpiry]').fill(valid());
   await expect(form).toContainText('122');
@@ -61,12 +61,12 @@ for (const locale of ['it', 'en'] as const) test(locale + ' · quote, original P
   expect(response.status(), await response.text()).toBe(201);
   const quote = await response.json();
   expect(quote).toMatchObject({ company: id, livemode: false, offer: { customer: customer.id } });
-  await expect(page.locator('.quote-sheet')).toContainText('Assistenza');
+  await expect(page.locator('.trade-sheet')).toContainText('Assistenza');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('OFF-2026/43');
   await fits(page);
   await inLanguage(page, locale, 'commercial offer');
   await accessible(page, 'commercial offer');
-  if (!en) await page.locator('.quote-grid').screenshot({ path: 'test-results/quote-it.png' });
+  if (!en) await page.locator('.trade-grid').screenshot({ path: 'test-results/quote-it.png' });
   const download = page.waitForEvent('download');
   await button(page, en ? 'Download quote PDF' : 'Scarica PDF del preventivo').click();
   const pdf = await download;
@@ -93,11 +93,11 @@ for (const locale of ['it', 'en'] as const) test(locale + ' · quote, original P
   await expect(page.locator('[data-quote=converted]')).toBeVisible();
   await expect(conversion).toHaveCount(0);
   await nav(page).click();
-  const filter = page.locator('.quote-tools select');
+  const filter = page.locator('.trade-tools select');
   await filter.selectOption('accepted');
-  await expect(page.locator('.quote-list')).toHaveCount(0);
+  await expect(page.locator('.trade-list')).toHaveCount(0);
   await filter.selectOption('converted');
-  await expect(page.locator('.quote-list a')).toHaveCount(1);
+  await expect(page.locator('.trade-list a')).toHaveCount(1);
   await fits(page);
   expect(calls.filter(r => r.path.endsWith('/draft'))).toHaveLength(1);
   expect(calls.some(r => r.mode === 'live' || /\/(send|finalize)$/.test(r.path))).toBe(false);
@@ -119,7 +119,7 @@ test('a live quote reviewer can decide without fetching the invoice directory or
     await nav(page, true).click();
     await expect(page.locator('.workspace-nav a[href="/reale/fatture"]')).toHaveCount(0);
     await expect(page.locator('[href$="/preventivi/nuovo"]')).toHaveCount(0);
-    await page.locator('.quote-list a').click();
+    await page.locator('.trade-list a').click();
     await decide(page, true);
     await expect(page.locator('[data-quote=accepted]')).toHaveCount(1);
     await expect(button(page, 'Create invoice draft')).toHaveCount(0);
@@ -151,7 +151,7 @@ test('a live preparer with no directory or profile can quote an inline buyer, an
     await page.locator('.editor-line').getByLabel('Prezzo unitario (euro)').fill('100');
     await page.locator('#payment-method').selectOption('MP01');
     await page.getByLabel('Aliquota IVA', { exact: true }).selectOption('22.00');
-    const form = page.locator('form.quote-form');
+    const form = page.locator('form.trade-form');
     await form.locator('[name=offerReference]').fill('OFF-2026/44');
     await form.locator('[name=offerExpiry]').fill(valid());
     await expect(form).toContainText('122');

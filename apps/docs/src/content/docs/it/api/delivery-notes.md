@@ -21,6 +21,17 @@ Usa una sola attività e modalità. Inizia con una [S.r.l. di prova](/docs/it/ap
 
 Titolare, amministratori e responsabili della fatturazione possono operare. Il commercialista può leggere. I collaboratori richiedono permessi espliciti. Emissione e preparazione sono indipendenti. Anche le chiavi aziendali richiedono permessi espliciti. Agenti, vecchie chiavi senza limiti, lettori e chiavi di account non hanno accesso al registro. I soli permessi DDT non danno accesso alle fatture.
 
+## Usa il registro di magazzino
+
+Apri **DDT** per l’azienda selezionata. Filtra per stato o mese oppure inserisci il riferimento ordine o il numero DDT esatto e premi **Applica filtro**. **Da fatturare** mostra le partenze con merce ancora disponibile. Continua alla pagina successiva anche se quella attuale è vuota.
+
+1. Apri una bozza. Verifica cedente, cessionario, indirizzo di consegna, vettore, data e beni. Il prossimo numero è una proposta. Un collega potrebbe usarlo prima di te.
+2. Scegli **Emetti DDT**. Verifica la numerazione dedicata e conferma che la merce debba ancora partire. Controlla il numero proposto. Se un collega lo ha utilizzato, aggiorna il DDT e ripeti il controllo.
+3. Stampa il DDT emesso. Scegli **Registra partenza** soltanto quando la merce è effettivamente partita. Usa **Annulla DDT inutilizzato** per un documento numerato mai usato. Scegli il file di prova e conferma i fatti. Il browser invia l’impronta del file. Conserva l’originale nel tuo archivio.
+4. Dopo la partenza trovi le quantità impegnate e disponibili su ogni riga. Anche le bozze di fattura impegnano le quantità. Apri **Registro e impronte** per confrontare le impronte di spedizione, versione e prova.
+
+Un addetto alle spedizioni con il solo permesso `delivery_notes:issue` può registrare la partenza per un DDT numerato. Per assegnare i numeri occorre anche leggere i clienti salvati. I permessi DDT non danno accesso alle fatture o alla rubrica.
+
 ## Prepara e controlla
 
 [POST /v1/delivery_notes](/docs/it/api/operations/register-delivery-note/) riserva un `reference` univoco per azienda e modalità. Usa un codice ordine senza dati personali. Sostituisci `cus_…` e la data di esempio. Scegli oggi nel fuso di Roma o un giorno futuro per la consegna prevista.
