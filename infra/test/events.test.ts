@@ -258,6 +258,13 @@ test('the isolated webhook role receives one delivery, unwraps only bound webhoo
   const api = statementsOf('Api');
   assert.deepEqual(actionsOn(api, mentions(keyId)), ['kms:Encrypt']);
   assert.deepEqual(actionsOn(worker, mentions(keyId)), ['kms:Decrypt']);
+  const tableKey = byPrefix('AWS::Logs::LogGroup', 'WebhookDeliveryLogs')[1].Properties.KmsKeyId;
+  assert.ok(mentions('DataKey')(tableKey));
+  assert.deepEqual(worker.filter(s => s.Action.some((name: string) => name.startsWith('kms:')) && !mentions(keyId)(s.Resource)), [{
+    Action: ['kms:Decrypt'], Effect: 'Allow', Resource: tableKey,
+    Condition: { StringEquals: { 'kms:ViaService': 'dynamodb.eu-south-1.amazonaws.com' } },
+  }]);
+  assert.equal(app[queueId]!.Properties.SqsManagedSseEnabled, true);
   for (const s of [...api, ...worker].filter(stmt => mentions(keyId)(stmt.Resource))) {
     assert.deepEqual(s.Condition, { StringEquals: { 'kms:EncryptionContext:Purpose': 'openfatture-webhook' } });
   }

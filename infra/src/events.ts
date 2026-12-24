@@ -192,7 +192,8 @@ export function eventsCore(scope: Stack, props: EventsCoreProps) {
   props.api.addEnvironment('WEBHOOK_SIGNING_KEY_ARN', signingKey.keyArn);
   signing(props.api, 'kms:Encrypt');
   const { fn: webhook } = fn('WebhookDelivery', 'apps/api/src/handlers/webhook-delivery.ts', 'OpenFatture signed HTTPS event delivery', {
-    reserved: RESERVED_CONCURRENCY.webhookDelivery, timeoutSeconds: 10, memorySize: 512,
+    // The deliveries queue uses SQS-managed encryption. Only DynamoDB needs the table key on behalf of this worker.
+    ledgerOnly: true, reserved: RESERVED_CONCURRENCY.webhookDelivery, timeoutSeconds: 10, memorySize: 512,
     environment: { WEBHOOK_SIGNING_KEY_ARN: signingKey.keyArn, WEBHOOK_DELIVERIES_QUEUE_URL: deliveries.queueUrl },
   });
   signing(webhook, 'kms:Decrypt');
