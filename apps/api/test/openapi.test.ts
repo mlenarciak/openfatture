@@ -110,7 +110,7 @@ describe('the committed /v1 OpenAPI document', () => {
       '/v1/test_helpers/self_invoices/{id}/simulations', '/v1/test_helpers/self_invoices/{id}/simulations/{attempt}/xml', '/v1/test_mail',
       '/v1/transmission_exceptions', '/v1/transmission_exceptions/summary', '/v1/transmission_exceptions/{id}', '/v1/transmission_exceptions/{id}/acknowledge', '/v1/usage', '/v1/usage/summary',
       '/v1/webhook_deliveries', '/v1/webhook_deliveries/{id}', '/v1/webhook_deliveries/{id}/replay',
-      '/v1/webhook_endpoints', '/v1/webhook_endpoints/{id}', '/v1/webhook_endpoints/{id}/roll_secret', '/v1/webhook_endpoints/{id}/test',
+      '/v1/webhook_endpoints', '/v1/webhook_endpoints/{id}', '/v1/webhook_endpoints/{id}/roll_secret', '/v1/webhook_endpoints/{id}/test', '/v1/webhook_notifications',
     ]);
     // The least scope a key needs, as the authorization matrix checks it (src/v1/authz.ts, where a write scope of
     // customers or products also reads them).
@@ -134,6 +134,7 @@ describe('the committed /v1 OpenAPI document', () => {
       'post /v1/webhook_endpoints': ['webhooks:write'], 'delete /v1/webhook_endpoints/{id}': ['webhooks:write'],
       'patch /v1/webhook_endpoints/{id}': ['webhooks:write'], 'post /v1/webhook_endpoints/{id}/roll_secret': ['webhooks:write'],
       'post /v1/webhook_endpoints/{id}/test': ['webhooks:write'],
+      'get /v1/webhook_notifications': [], 'post /v1/webhook_notifications': [],
       'get /v1/numbering_series': ['invoices:read'], 'post /v1/numbering_series': ['company:write'],
       'post /v1/period_exports': ['exports:read', 'invoices:read', 'received_invoices:read', 'collections:read'],
       'get /v1/preservation': ['exports:read', 'invoices:read', 'received_invoices:read'],
@@ -308,7 +309,7 @@ describe('the committed /v1 OpenAPI document', () => {
       'RequestLog', 'RequestLogList',
       'RulePack', 'RulePackList', 'SandboxReference', 'SdiArtifactLink', 'SdiError', 'SdiNotificationRequest', 'SdiNotificationResult', 'SearchPurchaseInboxRequest', 'SelfInvoice', 'SelfInvoiceList', 'SelfInvoiceSimulation', 'SelfInvoiceSimulationHistory', 'SelfInvoiceSimulationRequest', 'Session', 'StatementAdjustment', 'StatementAdjustmentList', 'StatementAdjustmentRequest', 'StatementExport', 'StatementExportFile', 'StatementExportList', 'StatementExportRequest', 'StatementMovement', 'StatementMovementList', 'StatementMovementRequest', 'TeamInvitation', 'TeamInvitationList', 'Transmission', 'TransmissionException', 'TransmissionExceptionAcknowledgeRequest', 'TransmissionExceptionList', 'TransmissionExceptionSummary', 'TransmissionList', 'UpdateMemberRequest', 'UpdateVatReviewRequest', 'UsageList', 'UsageSummary', 'VatLookup', 'VatLookupRequest', 'VatReview', 'VatReviewUpload',
       'WebhookDelivery', 'WebhookDeliveryList', 'WebhookEndpoint', 'WebhookEndpointCreateRequest', 'WebhookEndpointList',
-      'WebhookEndpointPatchRequest', 'WebhookSigningKey',
+      'WebhookEndpointPatchRequest', 'WebhookNotification', 'WebhookNotificationRequest', 'WebhookSigningKey',
     ]);
     // Invoice writes: If-Match in, ETag out (PR-31).
     expect(document.paths['/v1/invoices/{id}'].patch.parameters).toContainEqual({ $ref: '#/components/parameters/IfMatch' });

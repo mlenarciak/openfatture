@@ -118,9 +118,9 @@ const INDEX_ATTRIBUTES = new Set(['gsi1pk', 'gsi1sk', 'gsi2pk', 'gsi2sk']);
  * The work queues business operations may put mode items in (`gsi2`); operator queues (`operatorQueue`,
  * OPERATOR_QUEUES) only from a live unit. `UNDISP#` is the unit's own, on its event and audit record (ADR-0028).
  */
-const WORK_QUEUE = new RegExp(`^(DUE|OPEN|RECUR)#[0-${WORK_SHARDS - 1}]$`);
+const WORK_QUEUE = new RegExp(`^(DUE|OPEN|RECUR|WHALERT)#[0-${WORK_SHARDS - 1}]$`);
 /** The mode items each work queue holds (§4.5 AP17, AP18). */
-const WORK_ITEMS = { RECUR: /^RCR#rcr_[0-9A-HJKMNP-TV-Z]{26}$/, DUE: /^(JOB|DLV)#/, OPEN: /^(INV|SINV)#/ } as const;
+const WORK_ITEMS = { WHALERT: /^WAS#[0-9a-f]{64}$/, RECUR: /^RCR#rcr_[0-9A-HJKMNP-TV-Z]{26}$/, DUE: /^(JOB|DLV)#/, OPEN: /^(INV|SINV)#/ } as const;
 /** Company items shared by both modes: they carry the shared stamp only. */
 const SHARED = /^(META$|MEMBER#|INVITE#)/;
 const ONE_MODE = 'An API key, binding or verification is created by a put on an absent key and then changed by updates without a stamp, so it keeps its mode';
@@ -184,7 +184,7 @@ const touchesAny = (op: WriteOp, names: readonly string[]) => 'put' in op ? name
  * company.
  */
 function neverByKey(zone: WriteZone, key: Key, op: WriteOp, creates: boolean): boolean {
-  if (zone === 'mode' && /^(INS|INSREF)#/.test(key.sk)) return true;
+  if (zone === 'mode' && /^(INS|INSREF|WAS)#/.test(key.sk)) return true;
   if (zone === 'company_membership' || zone === 'account_membership') return true;
   // Unlinking a company from its account is deleting it, as far as the account sees.
   if (zone === 'account' && key.sk.startsWith('CMP#') && 'delete' in op) return true;
@@ -315,7 +315,7 @@ export class UnitOfWork {
     // due, invoices are open, nothing else enters either queue.
     const work = typeof queue === 'string' ? WORK_QUEUE.exec(queue)?.[1] : undefined;
     const queued = typeof queue === 'string' && (listed ? work !== undefined && WORK_ITEMS[work as keyof typeof WORK_ITEMS].test(key.sk) : queue === operator);
-    if (queue !== undefined && !queued) throw new InvalidKeyError('gsi2pk names a work queue (DUE# for jobs and deliveries, OPEN# for invoices, RECUR# for recurring invoices) or, from a live unit, the operator queue of verifications and bindings');
+    if (queue !== undefined && !queued) throw new InvalidKeyError('gsi2pk names a work queue (DUE# for jobs and deliveries, OPEN# for invoices, RECUR# for recurring invoices, WHALERT# for owner alerts) or, from a live unit, the operator queue of verifications and bindings');
     if (sk2 !== undefined && !((listed || zone === 'company') && typeof sk2 === 'string' && sk2.endsWith(`#${key.pk}#${key.sk}`))) throw new InvalidKeyError('gsi2sk ends with the item\'s own key');
   }
 

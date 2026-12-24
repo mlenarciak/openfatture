@@ -11097,6 +11097,87 @@ components:
           data: []
           has_more: false
           next_cursor: null
+    WebhookNotification:
+      type: object
+      properties:
+        object:
+          type: string
+          const: webhook_notification
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        enabled:
+          type: boolean
+        locale:
+          type: string
+          enum:
+            - it
+            - en
+        version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        last_checked_at:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            - type: "null"
+        verification_pending:
+          type: boolean
+        last_attempted_at:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            - type: "null"
+        last_result:
+          anyOf:
+            - type: string
+              enum:
+                - accepted
+                - unconfirmed
+            - type: "null"
+        available:
+          type: boolean
+        renewal_required:
+          type: boolean
+        updated:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            - type: "null"
+      required:
+        - object
+        - company
+        - livemode
+        - enabled
+        - locale
+        - version
+        - last_checked_at
+        - verification_pending
+        - last_attempted_at
+        - last_result
+        - available
+        - renewal_required
+        - updated
+      examples:
+        - enabled: true
+          locale: it
+          version: 1
+          last_checked_at: null
+          verification_pending: false
+          last_attempted_at: null
+          last_result: null
+          object: webhook_notification
+          company: cmp_01H00000000000000000000000
+          livemode: false
+          available: true
+          renewal_required: false
+          updated: "2026-12-01T10:00:00.000Z"
     ReceivingRegistration:
       type: object
       properties:
@@ -30834,6 +30915,29 @@ components:
       additionalProperties: false
       examples:
         - status: paused
+    WebhookNotificationRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        locale:
+          type: string
+          enum:
+            - it
+            - en
+        version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+      required:
+        - enabled
+        - locale
+        - version
+      additionalProperties: false
+      examples:
+        - enabled: true
+          locale: it
+          version: 0
     ReceivingRegistrationRequest:
       type: object
       properties:
@@ -41872,6 +41976,137 @@ paths:
         exercise:
           en: A signed HTTP request can reach the registered URL in either mode. A replay can repeat downstream actions.
           it: Una richiesta HTTP firmata può raggiungere l’URL registrato in entrambe le modalità. La ripetizione può riattivare azioni esterne.
+  /v1/webhook_notifications:
+    get:
+      operationId: retrieveWebhookNotification
+      summary: Check my webhook alerts
+      tags:
+        - Events
+      description: Read deployment availability, personal opt-in and the last check or attempt. Version zero means no decision yet. Only for the signed-in direct company owner, separately for each mode.
+      parameters:
+        - name: OpenFatture-Company
+          in: header
+          required: true
+          description: The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`.
+          schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        - name: OpenFatture-Mode
+          in: header
+          required: true
+          description: "`test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`)."
+          schema:
+            type: string
+            enum:
+              - test
+              - live
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-i18n:
+        it:
+          summary: Verifica i miei avvisi webhook
+      x-openfatture-scopes: []
+      responses:
+        "200":
+          description: Personal preference and last alert attempt. Acceptance does not prove delivery.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookNotification"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Use an owner session. Compare your two preferences without exposing an address.
+          it: Con una sessione da titolare confronta le preferenze dei due ambienti senza mostrare indirizzi.
+    post:
+      operationId: setWebhookNotification
+      summary: Set my webhook alerts
+      tags:
+        - Events
+      description: Submit the version from GET. Opt-in can send real email even in test, only to the current verified mailbox. Includes existing automatic disables. Turn off to cancel future reservations. Only for the signed-in direct company owner, separately for each mode.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookNotificationRequest"
+      parameters:
+        - name: OpenFatture-Company
+          in: header
+          required: true
+          description: The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`.
+          schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        - name: OpenFatture-Mode
+          in: header
+          required: true
+          description: "`test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`)."
+          schema:
+            type: string
+            enum:
+              - test
+              - live
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-i18n:
+        it:
+          summary: Configura i miei avvisi webhook
+      x-openfatture-scopes: []
+      responses:
+        "200":
+          description: Personal preference and last alert attempt. Acceptance does not prove delivery.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookNotification"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: external
+        exercise:
+          en: Even test mode may send a real email to your verified address. Opt in only on a company you control.
+          it: Anche in prova puoi ricevere una vera email al tuo indirizzo verificato. Attiva gli avvisi solo in un’azienda che controlli.
   /v1/receiving_route:
     get:
       operationId: retrieveReceivingRoute

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { when } from '@openfatture/storage';
@@ -93,7 +94,7 @@ export function installationRoutes(app: FastifyInstance, storage: Storage, clock
         const hook = endpoint(scope, item);
         if (hook?.installation !== row.id) continue;
         unit.put({ ...keys.entity(scope, 'WE', hook.id), tenant, ...hook, version: hook.version + 1,
-          updated: row.revoked_at!, status: 'disabled', disabled_reason: 'grant_revoked' },
+          updated: row.revoked_at!, status: 'disabled', disabled_reason: 'grant_revoked', disabled_incident: randomUUID() },
         { when: when.eq('version', hook.version), label: 'hook' });
       }
     }

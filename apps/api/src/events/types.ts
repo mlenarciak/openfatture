@@ -34,7 +34,7 @@ export const EVENT_TYPES = [
   'invitation.created', 'invitation.revoked', 'invitation.declined', 'member.joined', 'member.updated', 'member.removed',
   'api_key.created', 'api_key.rolled', 'api_key.revoked',
   'webhook_endpoint.created', 'webhook_endpoint.updated', 'webhook_endpoint.deleted', 'webhook_endpoint.disabled',
-  'webhook_endpoint.test', 'webhook_delivery.replayed',
+  'webhook_endpoint.test', 'webhook_delivery.replayed', 'webhook_notification.updated',
   'approval.requested', 'approval.decided',
 ] as const;
 export type EventType = typeof EVENT_TYPES[number];

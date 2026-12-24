@@ -245,6 +245,7 @@ export function eventRoutes(app: FastifyInstance, storage: Storage, now: () => D
         if (!await activeSubscriber(repo, ctx.scope, row, now().getTime())) throw new ProblemError('webhook_endpoint_inactive');
       } else row.owner = owner(ctx);
       row.disabled_reason = null;
+      delete row.disabled_incident;
       delete row.blocked_until;
       delete row.failure_since;
       delete row.failures;

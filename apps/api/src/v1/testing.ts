@@ -764,6 +764,20 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Chiama /v1/me con una chiave aziendale di test e OpenFatture-Trace: record. Come amministratore trova quel Request-Id in test e verifica che sia assente in produzione.',
     },
   },
+  {
+    ids: ['retrieveWebhookNotification'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Use an owner session. Compare your two preferences without exposing an address.',
+      it: 'Con una sessione da titolare confronta le preferenze dei due ambienti senza mostrare indirizzi.',
+    },
+  },
+  {
+    ids: ['setWebhookNotification'], partition: 'per_mode', test_effect: 'external',
+    exercise: {
+      en: 'Even test mode may send a real email to your verified address. Opt in only on a company you control.',
+      it: 'Anche in prova puoi ricevere una vera email al tuo indirizzo verificato. Attiva gli avvisi solo in un’azienda che controlli.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {
