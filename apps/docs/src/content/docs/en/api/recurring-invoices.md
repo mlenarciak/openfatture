@@ -1,0 +1,70 @@
+---
+title: Recurring invoice drafts
+description: Review an issued invoice, schedule recurring drafts, pause or skip a cycle and recover the same draft after an interruption.
+sidebar:
+  order: 4.14
+---
+
+A schedule belongs to one company and mode. It records a finite calendar and the terms of a repeat sale. You or a scoped integration request each draft. Creating the plan alone does not run a background job. **The schedule never numbers, sends or charges.** Review each new draft through the [ordinary invoice workflow](/docs/en/api/invoices/).
+
+## Choose access and release
+
+- Reading requires `recurring_invoices:read` and `invoices:read`. A preview also needs `customers:read`. Choosing write includes the corresponding read permission.
+- Creating a schedule or generating a draft requires `recurring_invoices:write`, `invoices:write` and `customers:read`. Pausing, skipping, resuming and cancelling need schedule write and invoice read. Only explicitly scoped staff, managers, approvers and individual company keys can manage schedules. Accountants can read. Account keys, agents and unrestricted legacy keys cannot use these operations.
+- Choose `review_each` to require a reviewed draft request with `draft_checked: true` every time. Choose `draft_only` to also permit a company key to request due drafts with `execution: "runner"`. On a runner request omit `draft_checked`. Configure any timer in your integration. Leave issue and send permissions off that key.
+
+## Review a template and calendar
+
+Read `GET /v1/invoices/{id}`. Use an issued TD01 with a confirmed RC or MC, a saved domestic customer, RF01 or RF19 and a positive total. Public bodies, health services excluded from SdI, special regimes, dated line periods, document references, overrides of the XML, linked adjustments and drafts originating from another schedule are excluded.
+
+Send `POST /v1/recurring_invoices/preview`. Replace the specimen ID, version, hash and dates with current values. The first adjusted date must be after the original sale and on or after today in Rome.
+
+```json
+{
+  "reference": "RIN-2026-01",
+  "source": {
+    "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+    "version": 5,
+    "review_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "release_policy": "review_each",
+  "cadence": {
+    "start_date": "2026-12-08",
+    "interval": "monthly",
+    "cycles": 12,
+    "short_month": "last_day",
+    "weekend": "next_monday"
+  }
+}
+```
+
+Check `template`, a calculation dated today for review, plus `calendar` for the actual draft and payment dates. Description text is copied, so check for old months or order numbers. Free-form notes, client reference, metadata and source number do not carry over. The original payment interval of 0–366 calendar days is applied to each adjusted draft date. No payment deadline is invented when absent.
+
+- Choose `monthly`, `quarterly` or `yearly` and 1–120 slots. The original day is the anchor for every slot.
+- When that day is missing, `last_day` uses the end of the month. `skip` records `missing_day` in the calendar and consumes the slot. Neither choice changes the original day in later months.
+- `keep` uses the selected date. `next_monday` or `previous_friday` shifts a Saturday or Sunday, even across a month or year. The calendar ignores public holidays. Draft dates are operational reminders. Check the date of the transaction and the relevant deadlines before numbering.
+
+After review, post the **same fields** to `POST /v1/recurring_invoices` with `review_sha256` from the preview and `terms_checked: true`. A new plan returns 201. Repeating the request with the same actor, reference and body returns 200 with its current state. Only one active or paused plan is allowed per source invoice.
+
+## Generate a draft
+
+List `GET /v1/recurring_invoices?due=today` and `?due=overdue`. Follow `next_cursor` even on empty filtered pages. Read `GET /v1/recurring_invoices/{id}` and compare the company, mode, state, calendar and reviewed terms. On `next.draft_on` in Rome, send `POST /v1/recurring_invoices/{id}/drafts`. Substitute the current version, state digest, `next.occurrence_key` and total.
+
+```json
+{
+  "version": 1,
+  "state_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "occurrence_key": "rcr_01JF9B6Z3V8Q4W2N7R5T0YXKCB/001",
+  "expected_total": "122.00",
+  "execution": "reviewed",
+  "draft_checked": true
+}
+```
+
+Find the matching key in `history`. Follow `history[].invoice` to the current document. Its `origin_recurrence` keeps the source, cycle and original draft hash. Edits can change the invoice review hash. After a lost reply repeat the same request as the same actor. A later deletion keeps the history link and the slot consumed. A second plan cannot create a draft for the same source and date.
+
+## Resolve exceptions
+
+Post `version`, `state_sha256`, `confirmed: true` and an `action` to `/v1/recurring_invoices/{id}/actions`. Use `pause`, `resume`, `skip` or `cancel`. Only `skip` also requires `occurrence_key` for the next slot. Pausing keeps the dates. Review and explicitly skip missed slots before resuming. No backdating or automatic catch-up. Resolve any missed real sale separately.
+
+A 409 requires a fresh read. Recheck the actor, state, template, buyer, issuer, fiscal rules, target date and documents already generated. If the terms or cadence must change, pause and check what was billed, cancel the old plan and review a replacement with a new reference. Cancellation is final and leaves previous drafts and invoices untouched. If a changed customer or tax treatment makes the original ineligible, use a separately reviewed sale.

@@ -2401,6 +2401,110 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/recurring_invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List recurring invoices
+         * @description Newest schedule IDs first. Filter by original invoice, status or active dates due today or overdue in Rome. Follow the cursor even through empty filtered pages. Recurring invoices never assign numbers or send to SdI.
+         */
+        get: operations["listRecurringInvoices"];
+        put?: never;
+        /**
+         * Save a recurring invoice schedule
+         * @description Confirm a reviewed preview. One active or paused schedule per source in this company and mode. Repeat the original request as the same actor for recovery. Draft generation requires a separate request. Recurring invoices never assign numbers or send to SdI.
+         */
+        post: operations["createRecurringInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recurring_invoices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a schedule and its history
+         * @description Review frozen terms, dates and decisions. Each generated draft stays linked even if edited, numbered or deleted. Read the invoice for its fiscal status. Recurring invoices never assign numbers or send to SdI.
+         */
+        get: operations["retrieveRecurringInvoice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recurring_invoices/{id}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause, resume, skip or cancel
+         * @description Confirm the current version and state hash. A skipped cycle requires its exact next key. Resolve missed dates before resuming. Cancellation is terminal and does not change existing invoices. Recurring invoices never assign numbers or send to SdI.
+         */
+        post: operations["changeRecurringInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recurring_invoices/{id}/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate one due draft
+         * @description Only the current cycle on its Rome date can generate a draft. Send the reviewed key, state proof and total. Runner execution needs draft_only and an explicit company key. Changes to the buyer, profile or fiscal rules stop generation. Same actor and body return the current schedule without duplicating a draft. Recurring invoices never assign numbers or send to SdI.
+         */
+        post: operations["draftRecurringInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recurring_invoices/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a recurring invoice
+         * @description Start with an issued TD01 and a saved domestic buyer. Inspect the template derived today, the exact payment offset, all adjusted dates and missing days. No schedule is saved. Recurring invoices never assign numbers or send to SdI.
+         */
+        post: operations["previewRecurringInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/session": {
         parameters: {
             query?: never;
@@ -2965,7 +3069,7 @@ export type components = {
                         previous_role?: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
                         /** @enum {string} */
                         role?: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-                        scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+                        scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
                     };
                 };
                 id: string;
@@ -3028,7 +3132,7 @@ export type components = {
                 /** @enum {string} */
                 mode: "test" | "live";
                 revoked_at: string | null;
-                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
                 /** @enum {string} */
                 status: "active" | "expired" | "revoked";
                 version: number;
@@ -3053,7 +3157,7 @@ export type components = {
                 id: string;
                 /** @enum {string} */
                 role: "admin" | "member" | "approver" | "accountant" | "viewer";
-                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
+                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
             }[];
             keys: {
                 agent: boolean;
@@ -3070,7 +3174,7 @@ export type components = {
                 };
                 expires_at: string | null;
                 grantable_modes: ("test" | "live")[];
-                grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+                grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
                 id: string;
                 installation: string | null;
                 /** @enum {string} */
@@ -3081,7 +3185,7 @@ export type components = {
                 parent_key: string | null;
                 previous_expires_at: string | null;
                 revoked_at: string | null;
-                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
                 /**
                  * @description Recorded grant state. A disabled key has lost its parent or installation authority. Possession of credentials is unknown.
                  * @enum {string}
@@ -3097,7 +3201,7 @@ export type components = {
                 company_role: ("owner" | "admin" | "member" | "approver" | "accountant" | "viewer") | null;
                 /** @enum {string} */
                 company_status: "none" | "active" | "expired";
-                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
+                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
                 subject: string;
                 version: number | null;
             }[];
@@ -3177,7 +3281,7 @@ export type components = {
             };
             expires_at: string | null;
             grantable_modes: ("test" | "live")[];
-            grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+            grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
             id: string;
             installation?: string;
             /** @enum {string} */
@@ -3193,7 +3297,7 @@ export type components = {
             previous_expires_at: string | null;
             revoked_at: string | null;
             rolled_at: string | null;
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
             /**
              * @description A disabled child has no active granting management key or app installation.
              * @enum {string}
@@ -3239,7 +3343,7 @@ export type components = {
             /** @description Only for management keys allowed to create or rotate keys. Default test only. */
             grantable_modes?: ("test" | "live")[];
             /** @description Management only. Maximum rights this credential may give to people or operational keys. */
-            grantable_scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+            grantable_scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
             /** @description Only company owners. Bind this operational key to the installed app, mode, scopes and maximum expiry. */
             installation?: string;
             /**
@@ -3255,7 +3359,7 @@ export type components = {
             /** @description A short label for the integration, without secrets. */
             name: string;
             /** @description Explicit rights only. A management key takes only members and keys permissions. */
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
         };
         /**
          * @example {
@@ -3397,7 +3501,7 @@ export type components = {
             reference: string;
             revoked_at: string | null;
             revoked_by: string | null;
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
             /** @enum {string} */
             status: "active" | "expired" | "revoked";
             version: 1 | 2;
@@ -3438,7 +3542,7 @@ export type components = {
             /** @description Opaque unique reference in this company and mode. Never reuse it, even after revocation. */
             reference: string;
             /** @description Maximum operational rights for this installation. Each key gets a subset. */
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
         };
         /**
          * @description A short-lived download link of an invoice file (`GET /v1/invoices/{id}/xml?redirect=false`).
@@ -4309,7 +4413,7 @@ export type components = {
             object: "company_member";
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
             subject: string;
             version: number;
         };
@@ -9200,7 +9304,7 @@ export type components = {
             locale?: "it" | "en";
             /** @enum {string} */
             role: "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
             /** @description Request an email notification in addition to the in-app invitation. Default false. */
             send_email?: boolean;
         };
@@ -9508,6 +9612,15 @@ export type components = {
                 draft_review_hash: string;
                 id: string;
                 quote_sha256: string;
+            };
+            /** @description Original schedule, stable cycle key and hashes of the reviewed plan and unmodified draft. Independent of the current status. */
+            origin_recurrence?: {
+                cycle: number;
+                draft_review_hash: string;
+                id: string;
+                occurrence_key: string;
+                review_sha256: string;
+                source: string;
             };
             overrides: {
                 social_security?: {
@@ -10749,6 +10862,15 @@ export type components = {
                 draft_review_hash: string;
                 id: string;
                 quote_sha256: string;
+            };
+            /** @description Original schedule, stable cycle key and hashes of the reviewed plan and unmodified draft. Independent of the current status. */
+            origin_recurrence?: {
+                cycle: number;
+                draft_review_hash: string;
+                id: string;
+                occurrence_key: string;
+                review_sha256: string;
+                source: string;
             };
             /** @description Increases when a finalized invoice is reopened (FISC-09). */
             revision: number;
@@ -12435,7 +12557,7 @@ export type components = {
             revision: string;
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
             subject: string;
         };
         /**
@@ -12532,7 +12654,7 @@ export type components = {
                     /** @enum {string} */
                     role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
                     sandbox_only: boolean;
-                    scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+                    scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
                 }[];
             } | null;
             /** @constant */
@@ -15905,6 +16027,1335 @@ export type components = {
             state: "simulation" | "inactive" | "suspended" | "unavailable" | "ready";
             verified_at: string | null;
         };
+        /**
+         * @example {
+         *       "reference": "RIN-2027-01",
+         *       "source": {
+         *         "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "version": 5,
+         *         "review_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+         *       },
+         *       "cadence": {
+         *         "start_date": "2027-01-31",
+         *         "interval": "monthly",
+         *         "short_month": "last_day",
+         *         "weekend": "keep",
+         *         "cycles": 12
+         *       },
+         *       "release_policy": "review_each",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "source_number": "7",
+         *       "source_date": "2026-12-07",
+         *       "customer": "cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "customer_version": 1,
+         *       "profile_version": 1,
+         *       "payment_days": 24,
+         *       "document_total": "1042.00",
+         *       "template": {
+         *         "review_hash": "cbc5c943f24945bd3cbefe31755cf04ff1ecc3febba847bb7ef905b0d8015bc1",
+         *         "type": "invoice",
+         *         "document_type": "TD01",
+         *         "date": "2026-12-07",
+         *         "date_source": "today",
+         *         "customer": "cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "customer_details": {
+         *           "type": "it_business",
+         *           "name": "Cliente Sintetico S.r.l.",
+         *           "vat_number": "12352081991",
+         *           "address": {
+         *             "street": "Via degli Esempi",
+         *             "street_number": "3",
+         *             "postal_code": "20100",
+         *             "city": "Milano",
+         *             "province": "MI",
+         *             "country": "IT"
+         *           },
+         *           "delivery": {
+         *             "recipient_code": "RC00000"
+         *           }
+         *         },
+         *         "customer_tax_ids": {
+         *           "vat": {
+         *             "country": "IT",
+         *             "id": "12352081991"
+         *           }
+         *         },
+         *         "tax_regime": "RF19",
+         *         "lines": [
+         *           {
+         *             "number": 1,
+         *             "description": "Consulenza di dicembre",
+         *             "unit_price": "1000.00",
+         *             "vat": {
+         *               "rate": "0.00",
+         *               "nature": "N2.2"
+         *             },
+         *             "vat_source": "regime",
+         *             "kind": "standard",
+         *             "amount": "1000.00",
+         *             "derived": false,
+         *             "counts_as_revenue": true,
+         *             "withholding": false
+         *           },
+         *           {
+         *             "number": 2,
+         *             "description": "Rimborso imposta di bollo",
+         *             "unit_price": "2.00",
+         *             "vat": {
+         *               "rate": "0.00",
+         *               "nature": "N2.2"
+         *             },
+         *             "vat_source": "regime",
+         *             "kind": "stamp_duty_recharge",
+         *             "amount": "2.00",
+         *             "derived": true,
+         *             "derived_by": "stamp_duty",
+         *             "counts_as_revenue": true,
+         *             "withholding": false
+         *           }
+         *         ],
+         *         "social_security": [
+         *           {
+         *             "type": "TC22",
+         *             "rate": "4.00",
+         *             "base": "1000.00",
+         *             "amount": "40.00",
+         *             "vat": {
+         *               "rate": "0.00",
+         *               "nature": "N2.2"
+         *             },
+         *             "withholding": false,
+         *             "encoding": "cassa_block"
+         *           }
+         *         ],
+         *         "withholding_taxes": [],
+         *         "stamp_duty": {
+         *           "applies": true,
+         *           "virtual": true,
+         *           "amount": "2.00",
+         *           "threshold": "77.47",
+         *           "trigger_base": "1040.00",
+         *           "charged_to_customer": true,
+         *           "included_in_total": true
+         *         },
+         *         "notes": [
+         *           {
+         *             "text": "Operazione effettuata in regime forfettario ai sensi dell'articolo 1, commi da 54 a 89, della Legge n. 190/2014 e successive modificazioni",
+         *             "derived": true,
+         *             "derived_by": "regime_wording",
+         *             "causale": [
+         *               "Operazione effettuata in regime forfettario ai sensi dell'articolo 1, commi da 54 a 89, della Legge n. 190/2014 e successive modificazioni"
+         *             ]
+         *           },
+         *           {
+         *             "text": "Operazione non soggetta a ritenuta alla fonte a titolo di acconto ai sensi dell'articolo 1, comma 67, Legge n. 190 del 2014 e successive modificazioni",
+         *             "derived": true,
+         *             "derived_by": "no_withholding_wording",
+         *             "causale": [
+         *               "Operazione non soggetta a ritenuta alla fonte a titolo di acconto ai sensi dell'articolo 1, comma 67, Legge n. 190 del 2014 e successive modificazioni"
+         *             ]
+         *           }
+         *         ],
+         *         "vat_summary": [
+         *           {
+         *             "rate": "0.00",
+         *             "nature": "N2.2",
+         *             "taxable_amount": "1042.00",
+         *             "vat_amount": "0.00",
+         *             "legal_reference": "Art. 1 c.54-89 L.190/2014 - regime forfettario"
+         *           }
+         *         ],
+         *         "totals": {
+         *           "lines": "1000.00",
+         *           "social_security": "40.00",
+         *           "stamp_duty_recharge": "2.00",
+         *           "taxable": "1042.00",
+         *           "vat": "0.00",
+         *           "document_total": "1042.00",
+         *           "withholding": "0.00",
+         *           "amount_payable": "1042.00",
+         *           "revenue_effect": "1042.00"
+         *         },
+         *         "payment": {
+         *           "method": "MP05",
+         *           "due_date": "2026-12-31",
+         *           "amount": "1042.00"
+         *         },
+         *         "delivery": {
+         *           "recipient_code": "RC00000",
+         *           "channel": "recipient_code",
+         *           "courtesy_copy": false
+         *         },
+         *         "sdi_blocked": false,
+         *         "document_channel": "sdi",
+         *         "overrides": {},
+         *         "rules_version": "it-2026.1+sdi-1.8.4",
+         *         "derivation_fingerprint": "fnv1a64:e294ba683e3fab76"
+         *       },
+         *       "calendar": [
+         *         {
+         *           "cycle": 1,
+         *           "month": "2027-01",
+         *           "scheduled_on": "2027-01-31",
+         *           "draft_on": "2027-01-31",
+         *           "due_date": "2027-02-24",
+         *           "adjustment": "none"
+         *         },
+         *         {
+         *           "cycle": 2,
+         *           "month": "2027-02",
+         *           "scheduled_on": "2027-02-28",
+         *           "draft_on": "2027-02-28",
+         *           "due_date": "2027-03-24",
+         *           "adjustment": "short_month"
+         *         },
+         *         {
+         *           "cycle": 3,
+         *           "month": "2027-03",
+         *           "scheduled_on": "2027-03-31",
+         *           "draft_on": "2027-03-31",
+         *           "due_date": "2027-04-24",
+         *           "adjustment": "none"
+         *         },
+         *         {
+         *           "cycle": 4,
+         *           "month": "2027-04",
+         *           "scheduled_on": "2027-04-30",
+         *           "draft_on": "2027-04-30",
+         *           "due_date": "2027-05-24",
+         *           "adjustment": "short_month"
+         *         },
+         *         {
+         *           "cycle": 5,
+         *           "month": "2027-05",
+         *           "scheduled_on": "2027-05-31",
+         *           "draft_on": "2027-05-31",
+         *           "due_date": "2027-06-24",
+         *           "adjustment": "none"
+         *         },
+         *         {
+         *           "cycle": 6,
+         *           "month": "2027-06",
+         *           "scheduled_on": "2027-06-30",
+         *           "draft_on": "2027-06-30",
+         *           "due_date": "2027-07-24",
+         *           "adjustment": "short_month"
+         *         },
+         *         {
+         *           "cycle": 7,
+         *           "month": "2027-07",
+         *           "scheduled_on": "2027-07-31",
+         *           "draft_on": "2027-07-31",
+         *           "due_date": "2027-08-24",
+         *           "adjustment": "none"
+         *         },
+         *         {
+         *           "cycle": 8,
+         *           "month": "2027-08",
+         *           "scheduled_on": "2027-08-31",
+         *           "draft_on": "2027-08-31",
+         *           "due_date": "2027-09-24",
+         *           "adjustment": "none"
+         *         },
+         *         {
+         *           "cycle": 9,
+         *           "month": "2027-09",
+         *           "scheduled_on": "2027-09-30",
+         *           "draft_on": "2027-09-30",
+         *           "due_date": "2027-10-24",
+         *           "adjustment": "short_month"
+         *         },
+         *         {
+         *           "cycle": 10,
+         *           "month": "2027-10",
+         *           "scheduled_on": "2027-10-31",
+         *           "draft_on": "2027-10-31",
+         *           "due_date": "2027-11-24",
+         *           "adjustment": "none"
+         *         },
+         *         {
+         *           "cycle": 11,
+         *           "month": "2027-11",
+         *           "scheduled_on": "2027-11-30",
+         *           "draft_on": "2027-11-30",
+         *           "due_date": "2027-12-24",
+         *           "adjustment": "short_month"
+         *         },
+         *         {
+         *           "cycle": 12,
+         *           "month": "2027-12",
+         *           "scheduled_on": "2027-12-31",
+         *           "draft_on": "2027-12-31",
+         *           "due_date": "2028-01-24",
+         *           "adjustment": "none"
+         *         }
+         *       ],
+         *       "object": "recurring_invoice",
+         *       "id": "rcr_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "version": 1,
+         *       "created": {
+         *         "actor": {
+         *           "type": "user",
+         *           "id": "owner"
+         *         },
+         *         "at": "2026-12-07T10:00:00.000Z"
+         *       },
+         *       "updated": {
+         *         "actor": {
+         *           "type": "user",
+         *           "id": "owner"
+         *         },
+         *         "at": "2026-12-07T10:00:00.000Z"
+         *       },
+         *       "next": {
+         *         "cycle": 1,
+         *         "month": "2027-01",
+         *         "scheduled_on": "2027-01-31",
+         *         "draft_on": "2027-01-31",
+         *         "due_date": "2027-02-24",
+         *         "adjustment": "none",
+         *         "occurrence_key": "rcr_01JF9B6Z3V8Q4W2N7R5T0YXKCB/001"
+         *       },
+         *       "review_sha256": "54ea3789ce787a809bcb16f022d95e6373fbce1ec2d2071c65373ce6f07afb5d",
+         *       "status": "active",
+         *       "history": [],
+         *       "state_sha256": "0158f5b02bf7f1e18c9da75990aeb09aec4f21d4a647b7e68f685b3ef48132c8"
+         *     }
+         */
+        RecurringInvoice: {
+            cadence: {
+                cycles: number;
+                /** @enum {string} */
+                interval: "monthly" | "quarterly" | "yearly";
+                /** @enum {string} */
+                short_month: "last_day" | "skip";
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                start_date: string;
+                /** @enum {string} */
+                weekend: "keep" | "next_monday" | "previous_friday";
+            };
+            calendar: {
+                /** @enum {string} */
+                adjustment: "none" | "short_month" | "weekend" | "short_month_and_weekend" | "missing_day";
+                cycle: number;
+                draft_on: string | null;
+                due_date: string | null;
+                month: string;
+                scheduled_on: string | null;
+            }[];
+            company: string;
+            created: {
+                actor: {
+                    id: string;
+                    /** @enum {string} */
+                    type: "user" | "api_key";
+                };
+                /** Format: date-time */
+                at: string;
+            };
+            customer: string;
+            customer_version: number;
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            document_total: string;
+            history: {
+                actor: {
+                    id: string;
+                    /** @enum {string} */
+                    type: "user" | "api_key";
+                };
+                /** Format: date-time */
+                at: string;
+                cycle: number;
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date: string;
+                draft_review_hash: string | null;
+                invoice: string | null;
+                occurrence_key: string;
+                /** @enum {string} */
+                outcome: "drafted" | "skipped";
+            }[];
+            id: string;
+            livemode: boolean;
+            /** @description Next unprocessed slot, including while paused. Only active schedules can draft. */
+            next: {
+                /** @enum {string} */
+                adjustment: "none" | "short_month" | "weekend" | "short_month_and_weekend" | "missing_day";
+                cycle: number;
+                draft_on: string | null;
+                due_date: string | null;
+                month: string;
+                occurrence_key: string;
+                scheduled_on: string | null;
+            } | null;
+            /** @constant */
+            object: "recurring_invoice";
+            payment_days: number | null;
+            profile_version: number;
+            /** @description Unique schedule reference within this company and mode. Never reused. Do not include personal data. */
+            reference: string;
+            /**
+             * @description Review each run or allow a scoped runner to generate unnumbered drafts. Never numbers or sends.
+             * @enum {string}
+             */
+            release_policy: "review_each" | "draft_only";
+            review_sha256: string;
+            source: {
+                id: string;
+                review_hash: string;
+                version: number;
+            };
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            source_date: string;
+            source_number: string;
+            state_sha256: string;
+            /** @enum {string} */
+            status: "active" | "paused" | "cancelled" | "completed";
+            template: {
+                altri_dati_gestionali?: {
+                    [key: string]: unknown;
+                }[];
+                client_reference_id?: string;
+                /** @description As sent: a saved customer's ID, or the inline party. */
+                customer: string | components["schemas"]["InvoiceParty"];
+                /** @description The frozen snapshot of the customer the invoice was derived for. */
+                customer_details: components["schemas"]["InvoiceParty"];
+                customer_tax_ids: {
+                    tax_code?: string;
+                    vat?: {
+                        country: string;
+                        /** @description IdCodice: 1 to 28 printable ASCII characters (a foreign tax ID may hold `-`, `/` or `.`). */
+                        id: string;
+                    };
+                };
+                /** @description Data, Europe/Rome. */
+                date: string;
+                /**
+                 * @description `today`: the draft is dated the day it is derived (a draft without a fixed date); finalize fixes it.
+                 * @enum {string}
+                 */
+                date_source: "input" | "today";
+                delivery: {
+                    /** @enum {string} */
+                    channel: "recipient_code" | "pec" | "none" | "foreign" | "pa_office";
+                    courtesy_copy: boolean;
+                    pec?: string;
+                    recipient_code: string;
+                };
+                /** @description What the derivation depended on: a change of profile, customer or rule pack makes a draft `derivation_stale`. */
+                derivation_fingerprint: string;
+                /** @enum {string} */
+                document_channel: "sdi" | "paper_health";
+                /** @enum {string} */
+                document_type: "TD01" | "TD02" | "TD24" | "TD04" | "TD05";
+                issuer_rea?: {
+                    [key: string]: unknown;
+                };
+                lines: components["schemas"]["InvoiceLine"][];
+                metadata?: {
+                    [key: string]: string;
+                };
+                /** @description The derived wording first (stripped from every write), then your notes; each with its Causale elements. */
+                notes: {
+                    causale: string[];
+                    derived: boolean;
+                    derived_by?: string;
+                    text: string;
+                }[];
+                /**
+                 * @description Select an additional tax regime enabled on this company. Omit to use the main regime. RF11 and RF18 support TD01, TD04 and TD05 with explicit 0% VAT, Natura and a legal reference on every line.
+                 * @enum {string}
+                 */
+                operation_regime?: "RF11" | "RF18";
+                overrides: {
+                    social_security?: {
+                        recharge?: boolean;
+                    };
+                    stamp_duty?: {
+                        applies?: boolean;
+                        charge_customer?: boolean;
+                    };
+                    withholding?: {
+                        causale: string;
+                        rate: string;
+                        type: string;
+                    }[];
+                };
+                payment?: {
+                    amount: string;
+                    due_date?: string;
+                    iban?: string;
+                    method?: string;
+                    terms?: string;
+                };
+                references?: {
+                    [key: string]: unknown;
+                };
+                related_document?: {
+                    date: string;
+                    number: string;
+                    sdi_id?: string;
+                };
+                /** @description Opaque review hash of this derived document, including the buyer, VAT, stamp, series and resolved date. Use expected_review_hash on finalize and send. Independent of the XML artifact hash and the allocated number. */
+                review_hash: string;
+                /** @description The rule pack and the SdI rule set the invoice was derived with (`it-2026.1+sdi-1.8.4`). */
+                rules_version: string;
+                sdi_blocked: boolean;
+                /** @description The numbering series code; absent: the company's default series. */
+                series?: string;
+                social_security: {
+                    amount: string;
+                    base: string;
+                    /** @enum {string} */
+                    encoding: "cassa_block" | "line";
+                    rate: string;
+                    type: string;
+                    vat: {
+                        legal_reference?: string;
+                        nature?: string;
+                        /** @description AliquotaIVA: a decimal string. */
+                        rate: string;
+                    };
+                    withholding: boolean;
+                }[];
+                stamp_duty: {
+                    amount: string;
+                    applies: boolean;
+                    charged_to_customer: boolean;
+                    included_in_total: boolean;
+                    threshold: string;
+                    trigger_base: string;
+                    virtual: boolean;
+                };
+                /**
+                 * @description Effective RegimeFiscale of this document. To select an enabled additional regime use operation_regime.
+                 * @enum {string}
+                 */
+                tax_regime: "RF19" | "RF01" | "RF11" | "RF18";
+                totals: {
+                    /** @description ImportoPagamento: a decimal string. */
+                    amount_payable: string;
+                    /** @description ImportoTotaleDocumento: a decimal string. */
+                    document_total: string;
+                    lines: string;
+                    /** @description The signed effect on revenue: + for an invoice or a debit note, − for a credit note (API-03): a decimal string. */
+                    revenue_effect: string;
+                    social_security: string;
+                    stamp_duty_recharge: string;
+                    taxable: string;
+                    vat: string;
+                    withholding: string;
+                };
+                /** @enum {string} */
+                type: "invoice" | "credit_note" | "debit_note";
+                vat_summary: {
+                    /** @enum {string} */
+                    esigibilita?: "I" | "D" | "S";
+                    legal_reference?: string;
+                    nature?: string;
+                    rate: string;
+                    taxable_amount: string;
+                    vat_amount: string;
+                }[];
+                withholding_taxes: {
+                    amount: string;
+                    base: string;
+                    causale: string;
+                    rate: string;
+                    type: string;
+                }[];
+            };
+            updated: {
+                actor: {
+                    id: string;
+                    /** @enum {string} */
+                    type: "user" | "api_key";
+                };
+                /** Format: date-time */
+                at: string;
+            };
+            version: number;
+        };
+        /**
+         * @example {
+         *       "version": 1,
+         *       "state_sha256": "0158f5b02bf7f1e18c9da75990aeb09aec4f21d4a647b7e68f685b3ef48132c8",
+         *       "action": "pause",
+         *       "confirmed": true
+         *     }
+         */
+        RecurringInvoiceChangeRequest: {
+            /** @enum {string} */
+            action: "pause" | "resume" | "cancel" | "skip";
+            /** @constant */
+            confirmed: true;
+            /** @description Required only for skip. Use next.occurrence_key. */
+            occurrence_key?: string;
+            state_sha256: string;
+            version: number;
+        };
+        /**
+         * @example {
+         *       "reference": "RIN-2027-01",
+         *       "source": {
+         *         "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "version": 5,
+         *         "review_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+         *       },
+         *       "cadence": {
+         *         "start_date": "2027-01-31",
+         *         "interval": "monthly",
+         *         "short_month": "last_day",
+         *         "weekend": "keep",
+         *         "cycles": 12
+         *       },
+         *       "release_policy": "review_each",
+         *       "review_sha256": "54ea3789ce787a809bcb16f022d95e6373fbce1ec2d2071c65373ce6f07afb5d",
+         *       "terms_checked": true
+         *     }
+         */
+        RecurringInvoiceCreateRequest: {
+            cadence: {
+                cycles: number;
+                /** @enum {string} */
+                interval: "monthly" | "quarterly" | "yearly";
+                /** @enum {string} */
+                short_month: "last_day" | "skip";
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                start_date: string;
+                /** @enum {string} */
+                weekend: "keep" | "next_monday" | "previous_friday";
+            };
+            /** @description Unique schedule reference within this company and mode. Never reused. Do not include personal data. */
+            reference: string;
+            /**
+             * @description Review each run or allow a scoped runner to generate unnumbered drafts. Never numbers or sends.
+             * @enum {string}
+             */
+            release_policy: "review_each" | "draft_only";
+            review_sha256: string;
+            source: {
+                id: string;
+                review_hash: string;
+                version: number;
+            };
+            /** @constant */
+            terms_checked: true;
+        };
+        /**
+         * @example {
+         *       "version": 1,
+         *       "state_sha256": "0158f5b02bf7f1e18c9da75990aeb09aec4f21d4a647b7e68f685b3ef48132c8",
+         *       "occurrence_key": "rcr_01JF9B6Z3V8Q4W2N7R5T0YXKCB/001",
+         *       "expected_total": "1042.00",
+         *       "execution": "reviewed",
+         *       "draft_checked": true
+         *     }
+         */
+        RecurringInvoiceDraftRequest: {
+            /**
+             * @description Required only for reviewed execution.
+             * @constant
+             */
+            draft_checked?: true;
+            /** @enum {string} */
+            execution: "reviewed" | "runner";
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            expected_total: string;
+            occurrence_key: string;
+            state_sha256: string;
+            version: number;
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "has_more": false,
+         *       "next_cursor": null,
+         *       "data": [
+         *         {
+         *           "object": "recurring_invoice",
+         *           "id": "rcr_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "livemode": false,
+         *           "reference": "RIN-2027-01",
+         *           "version": 1,
+         *           "status": "active",
+         *           "created": {
+         *             "actor": {
+         *               "type": "user",
+         *               "id": "owner"
+         *             },
+         *             "at": "2026-12-07T10:00:00.000Z"
+         *           },
+         *           "updated": {
+         *             "actor": {
+         *               "type": "user",
+         *               "id": "owner"
+         *             },
+         *             "at": "2026-12-07T10:00:00.000Z"
+         *           },
+         *           "source": {
+         *             "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *             "version": 5,
+         *             "review_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+         *           },
+         *           "source_number": "7",
+         *           "customer": "cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "release_policy": "review_each",
+         *           "cadence": {
+         *             "start_date": "2027-01-31",
+         *             "interval": "monthly",
+         *             "short_month": "last_day",
+         *             "weekend": "keep",
+         *             "cycles": 12
+         *           },
+         *           "document_total": "1042.00",
+         *           "next": {
+         *             "cycle": 1,
+         *             "month": "2027-01",
+         *             "scheduled_on": "2027-01-31",
+         *             "draft_on": "2027-01-31",
+         *             "due_date": "2027-02-24",
+         *             "adjustment": "none",
+         *             "occurrence_key": "rcr_01JF9B6Z3V8Q4W2N7R5T0YXKCB/001"
+         *           },
+         *           "review_sha256": "54ea3789ce787a809bcb16f022d95e6373fbce1ec2d2071c65373ce6f07afb5d",
+         *           "state_sha256": "0158f5b02bf7f1e18c9da75990aeb09aec4f21d4a647b7e68f685b3ef48132c8"
+         *         }
+         *       ]
+         *     }
+         */
+        RecurringInvoiceList: {
+            data: {
+                cadence: {
+                    cycles: number;
+                    /** @enum {string} */
+                    interval: "monthly" | "quarterly" | "yearly";
+                    /** @enum {string} */
+                    short_month: "last_day" | "skip";
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    start_date: string;
+                    /** @enum {string} */
+                    weekend: "keep" | "next_monday" | "previous_friday";
+                };
+                company: string;
+                created: {
+                    actor: {
+                        id: string;
+                        /** @enum {string} */
+                        type: "user" | "api_key";
+                    };
+                    /** Format: date-time */
+                    at: string;
+                };
+                customer: string;
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                document_total: string;
+                id: string;
+                livemode: boolean;
+                /** @description Next unprocessed slot, including while paused. Only active schedules can draft. */
+                next: {
+                    /** @enum {string} */
+                    adjustment: "none" | "short_month" | "weekend" | "short_month_and_weekend" | "missing_day";
+                    cycle: number;
+                    draft_on: string | null;
+                    due_date: string | null;
+                    month: string;
+                    occurrence_key: string;
+                    scheduled_on: string | null;
+                } | null;
+                /** @constant */
+                object: "recurring_invoice";
+                /** @description Unique schedule reference within this company and mode. Never reused. Do not include personal data. */
+                reference: string;
+                /**
+                 * @description Review each run or allow a scoped runner to generate unnumbered drafts. Never numbers or sends.
+                 * @enum {string}
+                 */
+                release_policy: "review_each" | "draft_only";
+                review_sha256: string;
+                source: {
+                    id: string;
+                    review_hash: string;
+                    version: number;
+                };
+                source_number: string;
+                state_sha256: string;
+                /** @enum {string} */
+                status: "active" | "paused" | "cancelled" | "completed";
+                updated: {
+                    actor: {
+                        id: string;
+                        /** @enum {string} */
+                        type: "user" | "api_key";
+                    };
+                    /** Format: date-time */
+                    at: string;
+                };
+                version: number;
+            }[];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
+         * @example {
+         *       "object": "recurring_invoice_preview",
+         *       "reference": "RIN-2027-01",
+         *       "source": {
+         *         "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "version": 5,
+         *         "review_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+         *       },
+         *       "cadence": {
+         *         "start_date": "2027-01-31",
+         *         "interval": "monthly",
+         *         "short_month": "last_day",
+         *         "weekend": "keep",
+         *         "cycles": 12
+         *       },
+         *       "release_policy": "review_each",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "source_number": "7",
+         *       "source_date": "2026-12-07",
+         *       "customer": "cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "customer_version": 1,
+         *       "profile_version": 1,
+         *       "payment_days": 24,
+         *       "document_total": "1042.00",
+         *       "template": {
+         *         "review_hash": "cbc5c943f24945bd3cbefe31755cf04ff1ecc3febba847bb7ef905b0d8015bc1",
+         *         "type": "invoice",
+         *         "document_type": "TD01",
+         *         "date": "2026-12-07",
+         *         "date_source": "today",
+         *         "customer": "cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "customer_details": {
+         *           "type": "it_business",
+         *           "name": "Cliente Sintetico S.r.l.",
+         *           "vat_number": "12352081991",
+         *           "address": {
+         *             "street": "Via degli Esempi",
+         *             "street_number": "3",
+         *             "postal_code": "20100",
+         *             "city": "Milano",
+         *             "province": "MI",
+         *             "country": "IT"
+         *           },
+         *           "delivery": {
+         *             "recipient_code": "RC00000"
+         *           }
+         *         },
+         *         "customer_tax_ids": {
+         *           "vat": {
+         *             "country": "IT",
+         *             "id": "12352081991"
+         *           }
+         *         },
+         *         "tax_regime": "RF19",
+         *         "lines": [
+         *           {
+         *             "number": 1,
+         *             "description": "Consulenza di dicembre",
+         *             "unit_price": "1000.00",
+         *             "vat": {
+         *               "rate": "0.00",
+         *               "nature": "N2.2"
+         *             },
+         *             "vat_source": "regime",
+         *             "kind": "standard",
+         *             "amount": "1000.00",
+         *             "derived": false,
+         *             "counts_as_revenue": true,
+         *             "withholding": false
+         *           },
+         *           {
+         *             "number": 2,
+         *             "description": "Rimborso imposta di bollo",
+         *             "unit_price": "2.00",
+         *             "vat": {
+         *               "rate": "0.00",
+         *               "nature": "N2.2"
+         *             },
+         *             "vat_source": "regime",
+         *             "kind": "stamp_duty_recharge",
+         *             "amount": "2.00",
+         *             "derived": true,
+         *             "derived_by": "stamp_duty",
+         *             "counts_as_revenue": true,
+         *             "withholding": false
+         *           }
+         *         ],
+         *         "social_security": [
+         *           {
+         *             "type": "TC22",
+         *             "rate": "4.00",
+         *             "base": "1000.00",
+         *             "amount": "40.00",
+         *             "vat": {
+         *               "rate": "0.00",
+         *               "nature": "N2.2"
+         *             },
+         *             "withholding": false,
+         *             "encoding": "cassa_block"
+         *           }
+         *         ],
+         *         "withholding_taxes": [],
+         *         "stamp_duty": {
+         *           "applies": true,
+         *           "virtual": true,
+         *           "amount": "2.00",
+         *           "threshold": "77.47",
+         *           "trigger_base": "1040.00",
+         *           "charged_to_customer": true,
+         *           "included_in_total": true
+         *         },
+         *         "notes": [
+         *           {
+         *             "text": "Operazione effettuata in regime forfettario ai sensi dell'articolo 1, commi da 54 a 89, della Legge n. 190/2014 e successive modificazioni",
+         *             "derived": true,
+         *             "derived_by": "regime_wording",
+         *             "causale": [
+         *               "Operazione effettuata in regime forfettario ai sensi dell'articolo 1, commi da 54 a 89, della Legge n. 190/2014 e successive modificazioni"
+         *             ]
+         *           },
+         *           {
+         *             "text": "Operazione non soggetta a ritenuta alla fonte a titolo di acconto ai sensi dell'articolo 1, comma 67, Legge n. 190 del 2014 e successive modificazioni",
+         *             "derived": true,
+         *             "derived_by": "no_withholding_wording",
+         *             "causale": [
+         *               "Operazione non soggetta a ritenuta alla fonte a titolo di acconto ai sensi dell'articolo 1, comma 67, Legge n. 190 del 2014 e successive modificazioni"
+         *             ]
+         *           }
+         *         ],
+         *         "vat_summary": [
+         *           {
+         *             "rate": "0.00",
+         *             "nature": "N2.2",
+         *             "taxable_amount": "1042.00",
+         *             "vat_amount": "0.00",
+         *             "legal_reference": "Art. 1 c.54-89 L.190/2014 - regime forfettario"
+         *           }
+         *         ],
+         *         "totals": {
+         *           "lines": "1000.00",
+         *           "social_security": "40.00",
+         *           "stamp_duty_recharge": "2.00",
+         *           "taxable": "1042.00",
+         *           "vat": "0.00",
+         *           "document_total": "1042.00",
+         *           "withholding": "0.00",
+         *           "amount_payable": "1042.00",
+         *           "revenue_effect": "1042.00"
+         *         },
+         *         "payment": {
+         *           "method": "MP05",
+         *           "due_date": "2026-12-31",
+         *           "amount": "1042.00"
+         *         },
+         *         "delivery": {
+         *           "recipient_code": "RC00000",
+         *           "channel": "recipient_code",
+         *           "courtesy_copy": false
+         *         },
+         *         "sdi_blocked": false,
+         *         "document_channel": "sdi",
+         *         "overrides": {},
+         *         "rules_version": "it-2026.1+sdi-1.8.4",
+         *         "derivation_fingerprint": "fnv1a64:e294ba683e3fab76"
+         *       },
+         *       "calendar": [
+         *         {
+         *           "cycle": 1,
+         *           "month": "2027-01",
+         *           "scheduled_on": "2027-01-31",
+         *           "draft_on": "2027-01-31",
+         *           "due_date": "2027-02-24",
+         *           "adjustment": "none"
+         *         },
+         *         {
+         *           "cycle": 2,
+         *           "month": "2027-02",
+         *           "scheduled_on": "2027-02-28",
+         *           "draft_on": "2027-02-28",
+         *           "due_date": "2027-03-24",
+         *           "adjustment": "short_month"
+         *         },
+         *         {
+         *           "cycle": 3,
+         *           "month": "2027-03",
+         *           "scheduled_on": "2027-03-31",
+         *           "draft_on": "2027-03-31",
+         *           "due_date": "2027-04-24",
+         *           "adjustment": "none"
+         *         },
+         *         {
+         *           "cycle": 4,
+         *           "month": "2027-04",
+         *           "scheduled_on": "2027-04-30",
+         *           "draft_on": "2027-04-30",
+         *           "due_date": "2027-05-24",
+         *           "adjustment": "short_month"
+         *         },
+         *         {
+         *           "cycle": 5,
+         *           "month": "2027-05",
+         *           "scheduled_on": "2027-05-31",
+         *           "draft_on": "2027-05-31",
+         *           "due_date": "2027-06-24",
+         *           "adjustment": "none"
+         *         },
+         *         {
+         *           "cycle": 6,
+         *           "month": "2027-06",
+         *           "scheduled_on": "2027-06-30",
+         *           "draft_on": "2027-06-30",
+         *           "due_date": "2027-07-24",
+         *           "adjustment": "short_month"
+         *         },
+         *         {
+         *           "cycle": 7,
+         *           "month": "2027-07",
+         *           "scheduled_on": "2027-07-31",
+         *           "draft_on": "2027-07-31",
+         *           "due_date": "2027-08-24",
+         *           "adjustment": "none"
+         *         },
+         *         {
+         *           "cycle": 8,
+         *           "month": "2027-08",
+         *           "scheduled_on": "2027-08-31",
+         *           "draft_on": "2027-08-31",
+         *           "due_date": "2027-09-24",
+         *           "adjustment": "none"
+         *         },
+         *         {
+         *           "cycle": 9,
+         *           "month": "2027-09",
+         *           "scheduled_on": "2027-09-30",
+         *           "draft_on": "2027-09-30",
+         *           "due_date": "2027-10-24",
+         *           "adjustment": "short_month"
+         *         },
+         *         {
+         *           "cycle": 10,
+         *           "month": "2027-10",
+         *           "scheduled_on": "2027-10-31",
+         *           "draft_on": "2027-10-31",
+         *           "due_date": "2027-11-24",
+         *           "adjustment": "none"
+         *         },
+         *         {
+         *           "cycle": 11,
+         *           "month": "2027-11",
+         *           "scheduled_on": "2027-11-30",
+         *           "draft_on": "2027-11-30",
+         *           "due_date": "2027-12-24",
+         *           "adjustment": "short_month"
+         *         },
+         *         {
+         *           "cycle": 12,
+         *           "month": "2027-12",
+         *           "scheduled_on": "2027-12-31",
+         *           "draft_on": "2027-12-31",
+         *           "due_date": "2028-01-24",
+         *           "adjustment": "none"
+         *         }
+         *       ],
+         *       "review_sha256": "54ea3789ce787a809bcb16f022d95e6373fbce1ec2d2071c65373ce6f07afb5d"
+         *     }
+         */
+        RecurringInvoicePreview: {
+            cadence: {
+                cycles: number;
+                /** @enum {string} */
+                interval: "monthly" | "quarterly" | "yearly";
+                /** @enum {string} */
+                short_month: "last_day" | "skip";
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                start_date: string;
+                /** @enum {string} */
+                weekend: "keep" | "next_monday" | "previous_friday";
+            };
+            calendar: {
+                /** @enum {string} */
+                adjustment: "none" | "short_month" | "weekend" | "short_month_and_weekend" | "missing_day";
+                cycle: number;
+                draft_on: string | null;
+                due_date: string | null;
+                month: string;
+                scheduled_on: string | null;
+            }[];
+            company: string;
+            customer: string;
+            customer_version: number;
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            document_total: string;
+            livemode: boolean;
+            /** @constant */
+            object: "recurring_invoice_preview";
+            payment_days: number | null;
+            profile_version: number;
+            /** @description Unique schedule reference within this company and mode. Never reused. Do not include personal data. */
+            reference: string;
+            /**
+             * @description Review each run or allow a scoped runner to generate unnumbered drafts. Never numbers or sends.
+             * @enum {string}
+             */
+            release_policy: "review_each" | "draft_only";
+            review_sha256: string;
+            source: {
+                id: string;
+                review_hash: string;
+                version: number;
+            };
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            source_date: string;
+            source_number: string;
+            template: {
+                altri_dati_gestionali?: {
+                    [key: string]: unknown;
+                }[];
+                client_reference_id?: string;
+                /** @description As sent: a saved customer's ID, or the inline party. */
+                customer: string | components["schemas"]["InvoiceParty"];
+                /** @description The frozen snapshot of the customer the invoice was derived for. */
+                customer_details: components["schemas"]["InvoiceParty"];
+                customer_tax_ids: {
+                    tax_code?: string;
+                    vat?: {
+                        country: string;
+                        /** @description IdCodice: 1 to 28 printable ASCII characters (a foreign tax ID may hold `-`, `/` or `.`). */
+                        id: string;
+                    };
+                };
+                /** @description Data, Europe/Rome. */
+                date: string;
+                /**
+                 * @description `today`: the draft is dated the day it is derived (a draft without a fixed date); finalize fixes it.
+                 * @enum {string}
+                 */
+                date_source: "input" | "today";
+                delivery: {
+                    /** @enum {string} */
+                    channel: "recipient_code" | "pec" | "none" | "foreign" | "pa_office";
+                    courtesy_copy: boolean;
+                    pec?: string;
+                    recipient_code: string;
+                };
+                /** @description What the derivation depended on: a change of profile, customer or rule pack makes a draft `derivation_stale`. */
+                derivation_fingerprint: string;
+                /** @enum {string} */
+                document_channel: "sdi" | "paper_health";
+                /** @enum {string} */
+                document_type: "TD01" | "TD02" | "TD24" | "TD04" | "TD05";
+                issuer_rea?: {
+                    [key: string]: unknown;
+                };
+                lines: components["schemas"]["InvoiceLine"][];
+                metadata?: {
+                    [key: string]: string;
+                };
+                /** @description The derived wording first (stripped from every write), then your notes; each with its Causale elements. */
+                notes: {
+                    causale: string[];
+                    derived: boolean;
+                    derived_by?: string;
+                    text: string;
+                }[];
+                /**
+                 * @description Select an additional tax regime enabled on this company. Omit to use the main regime. RF11 and RF18 support TD01, TD04 and TD05 with explicit 0% VAT, Natura and a legal reference on every line.
+                 * @enum {string}
+                 */
+                operation_regime?: "RF11" | "RF18";
+                overrides: {
+                    social_security?: {
+                        recharge?: boolean;
+                    };
+                    stamp_duty?: {
+                        applies?: boolean;
+                        charge_customer?: boolean;
+                    };
+                    withholding?: {
+                        causale: string;
+                        rate: string;
+                        type: string;
+                    }[];
+                };
+                payment?: {
+                    amount: string;
+                    due_date?: string;
+                    iban?: string;
+                    method?: string;
+                    terms?: string;
+                };
+                references?: {
+                    [key: string]: unknown;
+                };
+                related_document?: {
+                    date: string;
+                    number: string;
+                    sdi_id?: string;
+                };
+                /** @description Opaque review hash of this derived document, including the buyer, VAT, stamp, series and resolved date. Use expected_review_hash on finalize and send. Independent of the XML artifact hash and the allocated number. */
+                review_hash: string;
+                /** @description The rule pack and the SdI rule set the invoice was derived with (`it-2026.1+sdi-1.8.4`). */
+                rules_version: string;
+                sdi_blocked: boolean;
+                /** @description The numbering series code; absent: the company's default series. */
+                series?: string;
+                social_security: {
+                    amount: string;
+                    base: string;
+                    /** @enum {string} */
+                    encoding: "cassa_block" | "line";
+                    rate: string;
+                    type: string;
+                    vat: {
+                        legal_reference?: string;
+                        nature?: string;
+                        /** @description AliquotaIVA: a decimal string. */
+                        rate: string;
+                    };
+                    withholding: boolean;
+                }[];
+                stamp_duty: {
+                    amount: string;
+                    applies: boolean;
+                    charged_to_customer: boolean;
+                    included_in_total: boolean;
+                    threshold: string;
+                    trigger_base: string;
+                    virtual: boolean;
+                };
+                /**
+                 * @description Effective RegimeFiscale of this document. To select an enabled additional regime use operation_regime.
+                 * @enum {string}
+                 */
+                tax_regime: "RF19" | "RF01" | "RF11" | "RF18";
+                totals: {
+                    /** @description ImportoPagamento: a decimal string. */
+                    amount_payable: string;
+                    /** @description ImportoTotaleDocumento: a decimal string. */
+                    document_total: string;
+                    lines: string;
+                    /** @description The signed effect on revenue: + for an invoice or a debit note, − for a credit note (API-03): a decimal string. */
+                    revenue_effect: string;
+                    social_security: string;
+                    stamp_duty_recharge: string;
+                    taxable: string;
+                    vat: string;
+                    withholding: string;
+                };
+                /** @enum {string} */
+                type: "invoice" | "credit_note" | "debit_note";
+                vat_summary: {
+                    /** @enum {string} */
+                    esigibilita?: "I" | "D" | "S";
+                    legal_reference?: string;
+                    nature?: string;
+                    rate: string;
+                    taxable_amount: string;
+                    vat_amount: string;
+                }[];
+                withholding_taxes: {
+                    amount: string;
+                    base: string;
+                    causale: string;
+                    rate: string;
+                    type: string;
+                }[];
+            };
+        };
+        /**
+         * @example {
+         *       "reference": "RIN-2027-01",
+         *       "source": {
+         *         "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "version": 5,
+         *         "review_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+         *       },
+         *       "cadence": {
+         *         "start_date": "2027-01-31",
+         *         "interval": "monthly",
+         *         "short_month": "last_day",
+         *         "weekend": "keep",
+         *         "cycles": 12
+         *       },
+         *       "release_policy": "review_each"
+         *     }
+         */
+        RecurringInvoicePreviewRequest: {
+            cadence: {
+                cycles: number;
+                /** @enum {string} */
+                interval: "monthly" | "quarterly" | "yearly";
+                /** @enum {string} */
+                short_month: "last_day" | "skip";
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                start_date: string;
+                /** @enum {string} */
+                weekend: "keep" | "next_monday" | "previous_friday";
+            };
+            /** @description Unique schedule reference within this company and mode. Never reused. Do not include personal data. */
+            reference: string;
+            /**
+             * @description Review each run or allow a scoped runner to generate unnumbered drafts. Never numbers or sends.
+             * @enum {string}
+             */
+            release_policy: "review_each" | "draft_only";
+            source: {
+                id: string;
+                review_hash: string;
+                version: number;
+            };
+        };
         /** @description Metadata for a fiscal rule pack bundled with this release. */
         RulePack: {
             country: string;
@@ -17556,7 +19007,7 @@ export type components = {
             object: "invitation";
             /** @enum {string} */
             role: "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
         };
         /**
          * @example {
@@ -17913,7 +19364,7 @@ export type components = {
             access_expires_at?: string | null;
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
         };
         /**
          * @example {
@@ -25830,6 +27281,307 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReceivingRegistration"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listRecurringInvoices: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                due?: "today" | "overdue";
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+                source?: string;
+                status?: "active" | "paused" | "cancelled" | "completed";
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Schedule headers including next cycle and version. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringInvoiceList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createRecurringInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurringInvoiceCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Current state of the existing schedule. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringInvoice"];
+                };
+            };
+            /** @description New schedule. */
+            201: {
+                headers: {
+                    Location: components["headers"]["Location"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringInvoice"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveRecurringInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current schedule, calendar and outcomes. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringInvoice"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changeRecurringInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurringInvoiceChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Schedule after the action, or current state on replay. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringInvoice"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    draftRecurringInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurringInvoiceDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Schedule with the permanent occurrence link in history. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringInvoice"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    previewRecurringInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurringInvoicePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Terms and draft dates. The review hash binds the entire plan. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringInvoicePreview"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

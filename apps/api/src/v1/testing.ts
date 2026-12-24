@@ -680,6 +680,20 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Scarica un DDT di prova emesso in entrambe le lingue. Verifica revisione, merce e filigrana di test. Una versione superata restituisce 412.',
     },
   },
+  {
+    ids: ['previewRecurringInvoice', 'listRecurringInvoices', 'retrieveRecurringInvoice'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Simulate delivery to a saved customer, inspect the calendar and compare short month and weekend policies.',
+      it: 'Simula la consegna a un cliente salvato, controlla il calendario e confronta le regole per mesi brevi e fine settimana.',
+    },
+  },
+  {
+    ids: ['createRecurringInvoice', 'changeRecurringInvoice', 'draftRecurringInvoice'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Confirm a test schedule. Pause and resume, skip a cycle and repeat an eligible draft request to recover the same occurrence.',
+      it: 'Conferma un piano di prova. Sospendi e riprendi, salta un ciclo e ripeti una richiesta valida per recuperare la stessa bozza.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

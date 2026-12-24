@@ -56,6 +56,9 @@ export function GrantLabel({ grant }: { grant: Grant }) {
       if (scope === 'delivery_notes:read' || scope === 'delivery_notes:write' || scope === 'delivery_notes:issue') {
         return <span key={scope} title={scope}>{t(scope === 'delivery_notes:issue' ? 'transportAccess.issue' : scope === 'delivery_notes:read' ? 'transportAccess.read' : 'transportAccess.write')}</span>;
       }
+      if (scope === 'recurring_invoices:read' || scope === 'recurring_invoices:write') {
+        return <span key={scope} title={scope}>{t(scope === 'recurring_invoices:read' ? 'recurringAccess.read' : 'recurringAccess.write')}</span>;
+      }
       if (scope === 'quotes:read' || scope === 'quotes:write' || scope === 'quotes:decide') {
         return <span key={scope} title={scope}>{t(scope === 'quotes:decide' ? 'quoteAccess.decide' : scope === 'quotes:read' ? 'quoteAccess.read' : 'quoteAccess.write')}</span>;
       }

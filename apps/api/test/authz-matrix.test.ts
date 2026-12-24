@@ -43,6 +43,8 @@ const ROWS: Record<Action, Row> = {
   'delivery_notes.read': { roles: ['y', 'y', 'n', 'y', 'y', 'n'], key: 'delivery_notes:read', alsoKey: 'delivery_notes:write', thirdKey: 'delivery_notes:issue' },
   'delivery_notes.write': { roles: ['y', 'y', 'n', 'y', 'n', 'n'], key: 'delivery_notes:write' },
   'delivery_notes.issue': { roles: ['y', 'y', 'n', 'y', 'n', 'n'], key: 'delivery_notes:issue' },
+  'recurring_invoices.read': { roles: ['y', 'y', 'n', 'y', 'y', 'n'], key: 'recurring_invoices:read', alsoKey: 'recurring_invoices:write' },
+  'recurring_invoices.write': { roles: ['y', 'y', 'n', 'y', 'n', 'n'], key: 'recurring_invoices:write' },
   'quotes.read': { roles: ['y', 'y', 'y', 'y', 'y', 'n'], key: 'quotes:read', alsoKey: 'quotes:write', thirdKey: 'quotes:decide' },
   'quotes.write': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'quotes:write' },
   'quotes.decide': { roles: ['y', 'y', 'n', 'y', 'n', 'n'], key: 'quotes:decide' },
@@ -104,7 +106,7 @@ function expected(action: Action, subject: AuthzSubject, context: AuthzContext):
       : (subject.role !== undefined && mark(row.roles[COMPANY_ROLES.indexOf(subject.role)]!, context)) || (subject.account_role !== undefined && mark(row.roles[1]!, context));
     if (!allowed) return 'permission_denied';
   } else {
-    if (['delivery_notes.read', 'delivery_notes.write', 'delivery_notes.issue', 'quotes.read', 'quotes.write', 'quotes.decide', 'statements.read', 'statements.write', 'communications.read', 'communications.write', 'collections.read', 'collections.write', 'exports.read', 'usage.read', 'invoice_imports.write', 'webhooks.read', 'webhooks.manage', 'webhooks.replay'].includes(action) &&
+    if (['recurring_invoices.read', 'recurring_invoices.write', 'delivery_notes.read', 'delivery_notes.write', 'delivery_notes.issue', 'quotes.read', 'quotes.write', 'quotes.decide', 'statements.read', 'statements.write', 'communications.read', 'communications.write', 'collections.read', 'collections.write', 'exports.read', 'usage.read', 'invoice_imports.write', 'webhooks.read', 'webhooks.manage', 'webhooks.replay'].includes(action) &&
       (subject.owner === 'account' || subject.agent || !subject.scopes)) return 'permission_denied';
     if (row.key === 'never' || (row.accountKey && subject.owner !== 'account')) return 'permission_denied';
     if (subject.scopes !== null && !subject.scopes.includes(row.key) && !(row.alsoKey && subject.scopes.includes(row.alsoKey)) && !(row.thirdKey && subject.scopes.includes(row.thirdKey))) return 'permission_denied';

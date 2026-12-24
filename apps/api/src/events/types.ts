@@ -20,6 +20,7 @@ export const EVENT_TYPES = [
   'product.created', 'product.updated', 'product.deleted',
   'receivable.updated', 'payable.updated',
   'communication.prepared', 'communication.observed',
+  'recurring_invoice.created', 'recurring_invoice.paused', 'recurring_invoice.resumed', 'recurring_invoice.skipped', 'recurring_invoice.cancelled',
   'quote.created', 'quote.decided',
   'delivery_note.created', 'delivery_note.revised', 'delivery_note.cancelled', 'delivery_note.issued', 'delivery_note.dispatched',
   'statement.imported', 'statement.adjusted', 'statement_export.created',

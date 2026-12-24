@@ -7,6 +7,8 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 const deliveryRead = 'delivery_notes:read' as const;
 const deliveryWrite = 'delivery_notes:write' as const;
 const deliveryIssue = 'delivery_notes:issue' as const;
+const recurrenceRead = 'recurring_invoices:read' as const;
+const recurrenceWrite = 'recurring_invoices:write' as const;
 const quoteRead = 'quotes:read' as const;
 const quoteWrite = 'quotes:write' as const;
 const quoteDecide = 'quotes:decide' as const;
@@ -117,6 +119,17 @@ export function ScopeEditor({ value, onChange, profileWrite = false, webhookAcce
       </NativeSelect>
     </div>}
     {(!codes || webhookAccess) && !agent && <>
+      <div className="scope-row">
+        <label htmlFor={id + 'recurring'}>{t('recurringAccess.label')}</label>
+        <NativeSelect id={id + 'recurring'} disabled={full && !value.includes(recurrenceRead) && !value.includes(recurrenceWrite)}
+          value={value.includes(recurrenceWrite) ? recurrenceWrite : value.includes(recurrenceRead) ? recurrenceRead : ''}
+          onChange={event => update([recurrenceRead, recurrenceWrite], event.target.value as OperationScope || undefined)}>
+          <NativeSelectOption value="">{t('access.permissions.none')}</NativeSelectOption>
+          <NativeSelectOption value={recurrenceRead}>{t('recurringAccess.read')}{codes && ' · ' + recurrenceRead}</NativeSelectOption>
+          <NativeSelectOption value={recurrenceWrite}>{t('recurringAccess.write')}{codes && ' · ' + recurrenceWrite}</NativeSelectOption>
+        </NativeSelect>
+        <p className="field-hint">{t('recurringAccess.hint')}</p>
+      </div>
       <div className="scope-row">
         <label htmlFor={id + 'quotes'}>{t('quoteAccess.label')}</label>
         <NativeSelect id={id + 'quotes'} disabled={full && !value.includes(quoteRead) && !value.includes(quoteWrite)}

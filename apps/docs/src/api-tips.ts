@@ -426,6 +426,30 @@ const notes: Record<string, [string, string]> = {
     'Indica la versione appena controllata. Se ricevi 412, rileggi il DDT prima di stamparlo. Ogni pagina delle prove e dei DDT annullati o in bozza riporta un avviso.',
     'Send the revision you just reviewed. On 412 read the note again before printing. Every test, cancelled or draft page carries a warning.',
   ],
+  previewRecurringInvoice: [
+    'Parti da una TD01 emessa per un cliente salvato. Controlla tutte le date e la scadenza del pagamento.',
+    'Start from an issued TD01 for a saved customer. Check every draft and payment date.',
+  ],
+  createRecurringInvoice: [
+    'Conferma la stessa proposta e conserva il riferimento univoco. Non viene assegnato un numero.',
+    'Confirm the same proposal and keep the unique reference. No number is assigned.',
+  ],
+  listRecurringInvoices: [
+    'Filtra per data di oggi o arretrati. Segui il cursore anche su pagine vuote.',
+    'Filter for today or overdue dates. Follow the cursor even on empty pages.',
+  ],
+  retrieveRecurringInvoice: [
+    'Controlla next e lo storico. Il collegamento resta anche se elimini la bozza.',
+    'Check next and the history. The link survives deletion of a draft.',
+  ],
+  changeRecurringInvoice: [
+    'Conferma la versione esatta. Per saltare una data indica anche la chiave di quel ciclo.',
+    'Confirm the exact version. Skipping a date also requires the key for that cycle.',
+  ],
+  draftRecurringInvoice: [
+    'Genera solo la bozza prevista oggi a Roma. Dopo una risposta persa ripeti la stessa richiesta.',
+    'Only generate the draft due today in Rome. After a lost reply repeat the same request.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

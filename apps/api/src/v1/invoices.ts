@@ -52,7 +52,7 @@ export const INVOICE_BODY_LIMIT = INVOICE_LIMITS.max_request_bytes + 64 * 1024;
 /** A stored record must fit a DynamoDB item (400 KB) with its keys, stamp and index attributes. */
 const MAX_RECORD_BYTES = 380 * 1024;
 /** The representation's members a client may send back: ignored on a write. */
-const READ_ONLY = ['object', 'id', 'livemode', 'status', 'number', 'version', 'revision', 'created', 'updated', 'finalized_at', 'exported_at', 'defaults_applied', 'warnings', 'derivation_stale', 'artifacts', 'fiscal_issuance', 'sdi', 'origin_quote', 'origin_deliveries', 'origin_invoice', 'origin_import', 'origin_lines', 'review_hash'];
+const READ_ONLY = ['object', 'id', 'livemode', 'status', 'number', 'version', 'revision', 'created', 'updated', 'finalized_at', 'exported_at', 'defaults_applied', 'warnings', 'derivation_stale', 'artifacts', 'fiscal_issuance', 'sdi', 'origin_recurrence', 'origin_quote', 'origin_deliveries', 'origin_invoice', 'origin_import', 'origin_lines', 'review_hash'];
 /** Warnings about the request itself, returned with the write but not kept on the invoice. */
 const REQUEST_ONLY = new Set(['line.derived_stripped', 'line.output_field_ignored', 'date.pinned']);
 /** The warnings an invoice keeps: those of the request itself are answered with the write only. */
@@ -170,7 +170,7 @@ export function present(record: InvoiceRecord, locale: Locale, options: { stale?
   return {
     object: 'invoice' as const, id: record.id, livemode: record.livemode, status: record.status, number: record.numbering?.number ?? null,
     version: record.version, revision: record.revision, created: record.created, updated: record.updated, finalized_at: record.finalized_at ?? null,
-    exported_at: record.exported_at ?? null, ...(record.origin_deliveries ? { origin_deliveries: record.origin_deliveries } : {}), ...(record.origin_quote ? { origin_quote: record.origin_quote } : {}), ...(record.origin_import ? { origin_import: record.origin_import } : {}), ...(record.origin_invoice ? { origin_invoice: record.origin_invoice, ...(record.origin_lines ? { origin_lines: record.origin_lines } : {}) } : {}),
+    exported_at: record.exported_at ?? null, ...(record.origin_recurrence ? { origin_recurrence: record.origin_recurrence } : {}), ...(record.origin_deliveries ? { origin_deliveries: record.origin_deliveries } : {}), ...(record.origin_quote ? { origin_quote: record.origin_quote } : {}), ...(record.origin_import ? { origin_import: record.origin_import } : {}), ...(record.origin_invoice ? { origin_invoice: record.origin_invoice, ...(record.origin_lines ? { origin_lines: record.origin_lines } : {}) } : {}),
     fiscal_issuance: record.fiscal_issuance ?? 'not_issued', sdi: presentSdi(record.sdi, locale),
     ...document, review_hash: reviewHash(documentOf(record), record.livemode), ...(record.numbering ? { series: record.numbering.series_code } : {}),
     defaults_applied: ungroup(record.defaults).flatMap(({ group: { occurrences: _at, ...entry }, occurrence }) => presentDefault({ ...entry, pointer: occurrence.pointer }, locale) ?? []),
@@ -205,7 +205,7 @@ function listItem(record: InvoiceRecord) {
   return {
     object: 'invoice' as const, id: record.id, livemode: record.livemode, status: record.status, number: record.numbering?.number ?? null,
     version: record.version, revision: record.revision, created: record.created, updated: record.updated, finalized_at: record.finalized_at ?? null,
-    exported_at: record.exported_at ?? null, ...(record.origin_deliveries ? { origin_deliveries: record.origin_deliveries } : {}), ...(record.origin_quote ? { origin_quote: record.origin_quote } : {}), ...(record.origin_import ? { origin_import: record.origin_import } : {}), ...(record.origin_invoice ? { origin_invoice: record.origin_invoice, ...(record.origin_lines ? { origin_lines: record.origin_lines } : {}) } : {}),
+    exported_at: record.exported_at ?? null, ...(record.origin_recurrence ? { origin_recurrence: record.origin_recurrence } : {}), ...(record.origin_deliveries ? { origin_deliveries: record.origin_deliveries } : {}), ...(record.origin_quote ? { origin_quote: record.origin_quote } : {}), ...(record.origin_import ? { origin_import: record.origin_import } : {}), ...(record.origin_invoice ? { origin_invoice: record.origin_invoice, ...(record.origin_lines ? { origin_lines: record.origin_lines } : {}) } : {}),
     fiscal_issuance: record.fiscal_issuance ?? 'not_issued',
     sdi: record.sdi ? { phase: record.sdi.phase ?? null, best_attempt: record.sdi.best_attempt, sdi_id: record.sdi.sdi_id ?? null, delivered_at: record.sdi.delivered_at ?? null, available_at: record.sdi.available_at ?? null, operator_alarm: record.sdi.operator_alarm } : null,
     type: document.type, document_type: document.document_type, date: document.date, series: record.numbering?.series_code ?? document.series ?? null,
@@ -345,6 +345,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
         idempotency: lease?.finish({ status: 201, resource_id: record.id, version: record.version }, now().getTime()),
         event: { type, object: eventObject(object) }, audit: { action, target: record.id, details: { status: record.status, revision: record.revision, ...(record.origin_invoice ? { origin_invoice: record.origin_invoice } : {}),
           ...(record.origin_deliveries ? { origin_deliveries: record.origin_deliveries.id } : {}),
+          ...(record.origin_recurrence ? { origin_recurrence: record.origin_recurrence.occurrence_key } : {}),
           ...(record.origin_quote ? { origin_quote: record.origin_quote.id } : {}),
           ...(record.origin_import ? { origin_import: record.origin_import.id, review_sha256: record.origin_import.review_sha256 } : {}) } } });
     } catch (error) {
@@ -380,7 +381,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
   }
 
   function draftRecord(access: CompanyAccess, result: DeriveResult & { invoice: Invoice }, raw: unknown, locale: Locale,
-    origin: Pick<InvoiceRecord, 'origin_invoice' | 'origin_lines' | 'origin_import' | 'origin_quote' | 'origin_deliveries'>) {
+    origin: Pick<InvoiceRecord, 'origin_invoice' | 'origin_lines' | 'origin_import' | 'origin_quote' | 'origin_deliveries' | 'origin_recurrence'>) {
     const stamp = now();
     const record = invoiceRecordSchema.parse({
       object: 'invoice', id: `inv_${ulid(stamp.getTime())}`, livemode: access.mode === 'live', status: 'draft', ...derivedParts(result, raw), ...origin,
@@ -400,7 +401,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
       unit.check(keys.profile(access.scope), when.eq('version', scope.profileVersion), 'profile');
       if (buyer) unit.check(keys.entity(access.scope, 'CUS', buyer.id), when.eq('version', buyer.version), 'buyer');
     };
-    const create = async (origin: Pick<InvoiceRecord, 'origin_quote' | 'origin_deliveries'>, attach: (unit: UnitOfWork, row: InvoiceRecord) => void) => {
+    const create = async (origin: Pick<InvoiceRecord, 'origin_quote' | 'origin_deliveries' | 'origin_recurrence'>, attach: (unit: UnitOfWork, row: InvoiceRecord) => void) => {
       requirePermission(access.subject, 'drafts.write');
       if (!!origin.origin_deliveries !== !!invoice.references?.delivery_notes) throw new ProblemError('delivery_note_conflict');
       const record = draftRecord(access, result, raw, locale, origin);
