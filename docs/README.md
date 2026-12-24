@@ -4,6 +4,7 @@ The user and developer guides live in [apps/docs](../apps/docs/README.md). Run `
 
 - [First RF19 invoice in Italian](../apps/docs/src/content/docs/it/guides/forfettario.md) and [English](../apps/docs/src/content/docs/en/guides/forfettario.md)
 - [Sign-up and first setup](../apps/docs/src/content/docs/en/guides/registrazione-e-configurazione.md) and [invoice states and corrections](../apps/docs/src/content/docs/en/guides/invoice-lifecycle.md)
+- [Responding to integration feedback during the pilot](pilot-feedback.md)
 - [API quickstart](../apps/docs/src/content/docs/en/api/quickstart.mdx), [sessions and roles](../apps/docs/src/content/docs/en/api/requests.md), [business data](../apps/docs/src/content/docs/en/api/records.md), [invoices and XML](../apps/docs/src/content/docs/en/api/invoices.md), [errors](../apps/docs/src/content/docs/en/api/errors.mdx) and [downloadable OpenAPI](../openapi/openapi.v1.yaml)
 - [Run the local example](../apps/docs/public/examples/forfettario.mjs) with `npm run pilot:verify` in a second terminal or use [the Bash script](../apps/docs/src/examples/forfettario.sh)
 - [Self-hosting and your own SdI code](../apps/docs/src/content/docs/en/guides/self-hosting-and-sdi.md) and [technical appendix for authorized TEST operators](sdi-interoperability.md)

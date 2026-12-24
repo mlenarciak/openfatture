@@ -1,0 +1,31 @@
+.trace-page h2 { font-size: 1rem; font-weight: 600; }
+.trace-page :is(.trace-start,.trace-detail,.trace-filters,.trace-line) {
+  display: grid; align-items: start; gap: .9rem 1.25rem;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,19rem),1fr));
+}
+.trace-page :is(.trace-start,.trace-detail,.trace-filters,.trace-line,.trace-call) > * { min-width: 0; }
+.trace-start,.trace-detail { border: 1px solid var(--border); padding: 1rem; border-radius: .55rem; }
+.trace-start a,.trace-detail a { display: inline-flex; gap: .25rem; align-items: center; color: var(--text-accent); text-decoration: underline; }
+.trace-start code,.trace-detail pre { padding: .5rem; border-radius: .25rem; background: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.trace-detail p,.trace-start p { font-size: .84rem; }
+.trace-page .trace-filters { grid-template-columns: minmax(0,3fr) repeat(2,minmax(7rem,1fr)); gap: .8rem; }
+.trace-filters .dev-line { grid-column: 1 / -1; }
+.trace-call { border-top: 1px solid var(--border); }
+.trace-call summary { cursor: pointer; padding: 1rem .25rem; }
+.trace-call summary::marker { color: var(--text-accent); }
+.trace-page .trace-line { display: inline-grid; vertical-align: top; width: calc(100% - 1.75rem); align-items: center;
+  grid-template-columns: auto minmax(0,1fr) auto auto; font-variant-numeric: tabular-nums; }
+.trace-call summary > .dev-line { margin: .4rem 0 0 1.25rem; color: var(--muted-foreground); }
+.trace-call[open] { padding-bottom: 1rem; }
+.trace-call[open] .trace-line code { color: var(--text-accent); font-weight: 600; }
+@media (max-width: 46rem) {
+  .trace-page .trace-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .trace-filters > .text-field:first-child { grid-column: 1 / -1; }
+  .trace-page :is(button,input,select) { min-height: 44px; }
+  .trace-page .trace-line { display: inline-flex; flex-wrap: wrap; gap: .45rem .7rem; }
+  .trace-line code { flex: 1 1 55%; }
+  .trace-line time,.trace-line > span:last-child { font-size: .82rem; }
+  .trace-line time { flex: 1 0 62%; }
+  .trace-start a,.trace-detail a { min-height: 44px; }
+  .trace-detail :is(pre,code,dd,.dev-dates > *) { min-width: 0; max-width: 100%; }
+}

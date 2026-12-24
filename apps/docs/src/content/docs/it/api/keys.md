@@ -58,6 +58,14 @@ Un titolare dell’attività può scegliere anche **Gestione**. Seleziona prima 
 
 Per sostituire un segreto, apri **Dettagli e permessi** e verifica l’ID. Scegli **Ruota segreto** e imposta zero ore di sovrapposizione se sospetti una perdita. Usa **Revoca chiave** per bloccare ogni versione. Se perdi la risposta, aggiorna l’elenco prima di riprovare. Una richiesta ripetuta può restituire `secret_already_issued`. Ruota il segreto della chiave elencata per ripristinare l’accesso.
 
+## Controllare una richiesta
+
+Apri **Sviluppatori → Questa attività → Registro chiamate API** nell’ambiente in cui usi la chiave aziendale. Sul server [registra una chiamata](/docs/it/api/requests/#registra-una-chiamata-api) aggiungendo `OpenFatture-Trace: record`. Inizia con `GET /v1/me` in test.
+
+1. Inserisci il `Request-Id` completo della risposta per cercare quella chiamata. In alternativa filtra per ID pubblico della chiave (`key_…`) o nome dell’operazione OpenAPI e, se serve, per metodo e stato HTTP. Continua anche dopo una pagina senza risultati.
+2. Apri una voce per vedere l’ID della chiave, l’orario, la scadenza e l’eventuale ripetizione idempotente. Seleziona **Chiamate con questa chiave** per cercare errori correlati. Il registro riguarda solo l’attività e l’ambiente selezionati. Le voci scadono dopo sette giorni.
+3. Per scrivere al team del progetto pilota, controlla la nota diagnostica e copiala se utile. Descrivi cosa ti aspettavi con un breve esempio di fantasia. Il collegamento apre l’app di posta senza inserire i dati della richiesta. Non inviare segreti, dati personali, contenuti delle fatture o allegati.
+
 ## Prima chiave via HTTP
 
 Un titolare o amministratore può [creare una chiave aziendale](/docs/it/api/operations/create-api-key/). Indica l’ID dell’attività in `OpenFatture-Company` e usa il token di accesso della sessione per questa prima richiesta. Nel [pilota locale](/docs/it/api/quickstart/) usa `Bearer demo` solo su loopback. Non inserire token in URL, log, codice lato client o memoria persistente del browser.

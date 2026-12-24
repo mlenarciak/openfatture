@@ -58,6 +58,14 @@ You can choose 30, 90 or 365 days, enter a future date in your browser’s local
 
 To replace a secret, open **Details and permissions** to verify the ID, then **Rotate secret**. Set the overlap to zero for a suspected leak. Use **Revoke key** to stop every version. If you lose the response, refresh the list before trying again. A repeated request can return `secret_already_issued`. Rotate the listed key to recover access.
 
+## Investigate a request
+
+Open **Developers → This business → API request log** in the environment where the company key runs. On the server, [trace a request](/docs/en/api/requests/#record-one-api-call) by adding `OpenFatture-Trace: record`. Start with `GET /v1/me` in test mode.
+
+1. Enter the complete response `Request-Id` to look up that call. Alternatively, filter by public key ID (`key_…`) or OpenAPI operation name and optionally HTTP method and status. Continue past empty filtered pages.
+2. Expand a result to inspect the key ID, time, expiry and any idempotent replay. Select **Calls with this key** to look for related failures. The list is limited to the selected business and environment. Entries expire after seven days.
+3. For pilot feedback, review the diagnostic note and copy it if useful. Include the behaviour you expected and a short synthetic example. The email link opens your email app without pre-filling the request details. Never send secrets, personal details, invoice contents or attachments.
+
 ## First key over HTTP
 
 A signed-in owner or admin can [create a company credential](/docs/en/api/operations/create-api-key/). Send `OpenFatture-Company` with the company ID. Use the session access token for this initial request. The [local pilot](/docs/en/api/quickstart/) uses `Bearer demo` on loopback. Keep tokens out of URLs, logs, client-side code and browser storage.

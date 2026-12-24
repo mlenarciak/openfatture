@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ChangeEv
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Check, LoaderCircle } from 'lucide-react';
+import { PILOT_CONTACT } from '@/lib/pilot-contact';
 import { sessionEmail } from '@/auth';
 import { selectCompany } from '@/api';
 import { unwrap, v1, V1ProblemError } from '@/api/v1-client';
@@ -22,7 +23,7 @@ const CompanyWizard = lazy(() => import('./company'));
 export const STEPS = ['start', 'identity', 'invoicing', 'summary', 'company', 'billing', 'review', 'done', 'developer', 'sandboxes'] as const;
 export type Step = (typeof STEPS)[number];
 /** Where waitlist requests go (the product domain's mailbox; roadmap §2.1.2 side doors). */
-export const WAITLIST = 'pilota@openfatture.com';
+export const WAITLIST = PILOT_CONTACT;
 
 function useDraft(me: Me) {
   const subject = me.user?.subject ?? '';
