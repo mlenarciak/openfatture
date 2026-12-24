@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { reviewFeature } from './vat-review.js';
 import { deploymentCustomDomain } from './custom-domain.js';
-import { deploymentFeatures, publicDemoFeature } from './features.js';
+import { deploymentFeatures, publicDemoFeature, recurringDraftsFeature } from './features.js';
 import { deploymentMail, MAIL_CONTEXT_KEYS } from './mail-config.js';
 import { deploymentIdentity, IDENTITY_CONTEXT_KEYS } from './identity-config.js';
 import { assertLegalReady, futureLegalVersions } from './legal.js';
@@ -82,6 +82,7 @@ export function loadDeployProfile(file: string, env: NodeJS.ProcessEnv = process
   const read = (name: string) => resolved[name];
   deploymentFeatures(read('multiTenant'), read('selfHostedCompanyId'));
   publicDemoFeature(read('publicDemo'));
+  recurringDraftsFeature(read('recurringDrafts'));
   reviewFeature(read('reviewUploads'), String(stage));
   const customDomain = deploymentCustomDomain(read('domainName'), read('hostedZoneId'), read('certificateArn'));
   deploymentSdiOperator(read('sdiOperatorTenantId'), read('sdiReadinessFile'));

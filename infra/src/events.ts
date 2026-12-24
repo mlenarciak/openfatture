@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ArnFormat, AssetHashType, CfnOutput, DockerImage, Duration, Fn, RemovalPolicy, type Stack, aws_cloudwatch as cloudwatch, aws_iam as iam, aws_kms as kms, aws_lambda as lambda, aws_lambda_event_sources as sources, aws_lambda_nodejs as nodejs, aws_logs as logs, aws_scheduler as scheduler, aws_scheduler_targets as targets, aws_sns as sns, aws_sqs as sqs } from 'aws-cdk-lib';
+import { scheduleDrafts } from './recurring-drafts.js';
 import type { DataStack } from './data-stack.js';
 import { METRIC_NAMESPACE, notify, RESERVED_CONCURRENCY } from './operations.js';
 import { STREAM_ROUTER_FILTER } from '../../apps/api/src/repo/stream-filter.js';
@@ -49,6 +50,7 @@ export interface EventsCoreProps {
   data: DataStack;
   topic: sns.ITopic;
   api: lambda.Function;
+  recurringDrafts?: boolean;
   /** Unit tests supply inline code; deployments bundle apps/api/src/handlers. */
   code?: lambda.Code;
 }
@@ -68,7 +70,7 @@ export function eventsCore(scope: Stack, props: EventsCoreProps) {
   // 15-minute delay, so a day of retention is plenty; later retries are `next_attempt_at` items (§4.4).
   const deliveries = queue('WebhookDeliveries', { visibilityTimeout: Duration.seconds(60), retentionPeriod: Duration.days(1), deadLetterQueue: { queue: deliveriesDlq, maxReceiveCount: 5 } });
 
-  const fn = (id: string, entry: string, description: string, settings: { reserved: number; timeoutSeconds: number; memorySize: number; environment: Record<string, string>; async?: Pick<lambda.FunctionOptions, 'retryAttempts' | 'maxEventAge'>; bundled?: { code: lambda.Code; handler: string } }) => {
+  const fn = (id: string, entry: string, description: string, settings: { ledgerOnly?: boolean; reserved: number; timeoutSeconds: number; memorySize: number; environment: Record<string, string>; async?: Pick<lambda.FunctionOptions, 'retryAttempts' | 'maxEventAge'>; bundled?: { code: lambda.Code; handler: string } }) => {
     // Generated name (Openfatture-<stage>-App-…): the DataKey admits log groups by that prefix (ADR-0027).
     const logGroup = new logs.LogGroup(scope, `${id}Logs`, { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN });
     const common = {
@@ -83,7 +85,12 @@ export function eventsCore(scope: Stack, props: EventsCoreProps) {
           ...common, entry: path.join(root, entry), handler: 'handler', depsLockFilePath: path.join(root, 'package-lock.json'), projectRoot: root,
           bundling: { minify: true, sourceMap: true, target: 'node24', externalModules: [], format: nodejs.OutputFormat.CJS },
         });
-    data.encryptionKey.grant(created, ...DATA_KEY_ACTIONS);
+    if (settings.ledgerOnly) {
+      created.addToRolePolicy(new iam.PolicyStatement({
+        actions: ['kms:Decrypt'], resources: [data.encryptionKey.keyArn],
+        conditions: { StringEquals: { 'kms:ViaService': `dynamodb.${scope.region}.amazonaws.com` } },
+      }));
+    } else data.encryptionKey.grant(created, ...DATA_KEY_ACTIONS);
     return { fn: created, logGroup };
   };
   // Item writes only in the partitions a role owns (DynamoDB authorizes each item of a transaction this way).
@@ -149,6 +156,15 @@ export function eventsCore(scope: Stack, props: EventsCoreProps) {
     description: 'OpenFatture scheduler, every minute (plan §4.4)', schedule: scheduler.ScheduleExpression.rate(Duration.minutes(SCHEDULER.rateMinutes)),
     target: new targets.LambdaInvoke(schedulerFunction, { input: scheduler.ScheduleTargetInput.fromObject({ scheduled: scheduler.ContextAttribute.scheduledTime }), retryAttempts: 0, maxEventAge: Duration.minutes(1) }),
   });
+
+  if (props.recurringDrafts) {
+    const drafts = fn('RecurringDrafts', 'apps/api/src/handlers/recurring-drafts.ts', 'OpenFatture prepares owner-authorised, unnumbered recurring invoice drafts', {
+      ledgerOnly: true, reserved: RESERVED_CONCURRENCY.recurringDrafts, timeoutSeconds: 90, memorySize: 1024,
+      environment: { RECURRING_DRAFTS_ENABLED: 'true' }, async: { retryAttempts: 0, maxEventAge: Duration.minutes(5) },
+    });
+    props.api.addEnvironment('RECURRING_DRAFTS_ENABLED', 'true');
+    scheduleDrafts(scope, { ...drafts, stage, topic, tableArn: data.table.tableArn });
+  }
 
   // Keep the signing key separate from the table's CMK. The API can wrap a new value but cannot recover one.
   const signingKey = new kms.Key(scope, 'WebhookSigningKey', {

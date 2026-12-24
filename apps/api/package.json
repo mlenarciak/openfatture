@@ -8,7 +8,7 @@
     "start": "tsx src/server.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build": "esbuild src/lambda.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/lambda.cjs && esbuild src/ops/lambda.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/ops.cjs && esbuild src/handlers/stream-router.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/stream-router.cjs && esbuild src/handlers/scheduler.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/scheduler.cjs && tsx src/handlers/provider-worker-bundle.ts dist/provider-worker",
+    "build": "esbuild src/lambda.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/lambda.cjs && esbuild src/ops/lambda.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/ops.cjs && esbuild src/handlers/stream-router.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/stream-router.cjs && esbuild src/handlers/scheduler.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/scheduler.cjs && esbuild src/handlers/recurring-drafts.ts --bundle --platform=node --target=node24 --format=cjs --minify --outfile=dist/recurring-drafts.cjs && tsx src/handlers/provider-worker-bundle.ts dist/provider-worker",
     "provision": "tsx src/provision.ts",
     "membership": "tsx src/membership.ts",
     "lint": "eslint --max-warnings 0 ."

@@ -62,7 +62,7 @@ export const PROTECTED_TYPES: readonly string[] = ['AWS::SES::EmailIdentity'];
  * preflight can compare the deployed value with the new one.
  */
 export const GATED_CONTEXT_METADATA = 'OpenFatture::GatedContext';
-export const OWNER_GATED_CONTEXT_KEYS: readonly string[] = ['signupGate', 'arubaEnabled', 'sdiProduction', 'reviewUploads'];
+export const OWNER_GATED_CONTEXT_KEYS: readonly string[] = ['signupGate', 'arubaEnabled', 'sdiProduction', 'reviewUploads', 'recurringDrafts'];
 
 /** Allowed dependency direction: Data → Identity → App. The ingress in SdiTest is independent. Only production App may consume its production exports. */
 export const STACK_LAYERS: Record<StackRole, number | undefined> = { Data: 0, Identity: 1, App: 2, SdiTest: undefined };

@@ -14,3 +14,11 @@ export function deploymentFeatures(multiTenantContext: unknown, companyContext: 
   }
   return { multiTenant, selfHostedCompanyId };
 }
+
+/** Enabling the service never grants it access to a schedule. Each owner opts in separately. */
+export function recurringDraftsFeature(context: unknown): boolean | undefined {
+  if (context === undefined) return;
+  if (context === false || context === 'false') return false;
+  if (context === true || context === 'true') return true;
+  throw new Error('recurringDrafts must be true or false');
+}

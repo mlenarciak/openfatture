@@ -4,7 +4,7 @@ import { IdentityStack } from './identity-stack.js';
 import { deploymentIdentity } from './identity-config.js';
 import { deploymentMail } from './mail-config.js';
 import { ApplicationStack } from './application-stack.js';
-import { deploymentFeatures, publicDemoFeature } from './features.js';
+import { deploymentFeatures, publicDemoFeature, recurringDraftsFeature } from './features.js';
 import { deploymentCustomDomain } from './custom-domain.js';
 import { deploymentSdiGateway, deploymentSdiOperator } from './sdi-gateway-config.js';
 import { SdiTestGatewayStack } from './sdi-gateway-stack.js';
@@ -42,6 +42,7 @@ export function buildOpenfattureApp(app: App, env: Environment, overrides: Build
   if (!['dev', 'prod'].includes(stage)) throw new Error('stage must be dev or prod');
   assertProfileContext(stage, context, overrides.profileEnv, overrides.profileFile);
   const features = deploymentFeatures(context('multiTenant'), context('selfHostedCompanyId'));
+  const recurringDrafts = recurringDraftsFeature(context('recurringDrafts'));
   const publicDemo = publicDemoFeature(context('publicDemo'));
   const customDomain = deploymentCustomDomain(context('domainName'), context('hostedZoneId'), context('certificateArn'));
   const sdiOperator = deploymentSdiOperator(context('sdiOperatorTenantId'), context('sdiReadinessFile'));
@@ -65,7 +66,7 @@ export function buildOpenfattureApp(app: App, env: Environment, overrides: Build
     description: sdiGateway.production ? 'Openfatture mTLS ingress with isolated SdI TEST and production receivers' : 'Openfatture isolated SdI TEST-only mTLS SOAP inbox',
   }) : undefined;
   const application = new ApplicationStack(app, `Openfatture-${stage}-App`, {
-    env, data, identity: identity?.usersV2 && identity.webClientV2 && pool ? { usersV2: identity.usersV2, webClientV2: identity.webClientV2, domainPrefix: pool.domainPrefix } : undefined, stage, ...features, ...sdiOperator, publicDemo, customDomain, alarmEmail, expiryChecks,
+    env, data, identity: identity?.usersV2 && identity.webClientV2 && pool ? { usersV2: identity.usersV2, webClientV2: identity.webClientV2, domainPrefix: pool.domainPrefix } : undefined, stage, ...features, ...sdiOperator, publicDemo, recurringDrafts, customDomain, alarmEmail, expiryChecks,
     reviewUploads: context('reviewUploads'), legalDirectory: overrides.legalDirectory,
     sdiIngress: sdiTest?.production, verifierCode: overrides.verifierCode,
     apiCode: overrides.apiCode, opsCode: overrides.opsCode, workerCode: overrides.workerCode, eventsCode: overrides.eventsCode, webDirectory: overrides.webDirectory, docsDirectory: overrides.docsDirectory, docsCspAllowlist: overrides.docsCspAllowlist,
