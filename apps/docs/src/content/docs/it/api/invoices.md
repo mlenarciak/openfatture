@@ -265,6 +265,12 @@ Usa un’azienda di **test**, un sezionale dedicato `erp` e una TD01 italiana di
 
 [Cerca i tentativi](/docs/it/api/operations/list-invoice-submission-simulations/) per riferimento privo di dati personali o per sezionale. Segui `next_cursor` anche dopo una pagina vuota. [Leggi un tentativo](/docs/it/api/operations/retrieve-invoice-submission-simulation/) e [scarica il file](/docs/it/api/operations/download-invoice-submission-simulation/). Decodifica `content_base64`, controlla `bytes` e confronta l’impronta SHA-256 con `source_sha256` e `simulated_file_sha256`. I byte sono identici e una sola copia rappresenta sia l’originale sia il file simulato. Le copie di lavoro in modalità test scadono dopo 90 giorni. Conserva un originale separato. Se il file manca, la risposta è `410`.
 
+### Lavora dal browser
+
+In **Fatture → Confronta XML** scegli un file di fantasia e il sezionale del gestionale. Controlla gli invii precedenti ed esegui il confronto. Con il permesso di emissione puoi simulare l’esito di un documento di prova conforme. Inserisci numero esatto e totale dal gestionale, oltre a un riferimento stabile senza dati del cliente. Verifica data e cliente prima di registrare l’esito.
+
+Da **Storico prove del gestionale** recuperi un file precedente senza caricarlo di nuovo. Il browser verifica il tentativo e l’XML prima dello scaricamento. Per correggere l’ultimo scarto scegli **Correggi file di prova** e confronta il nuovo XML. Sezionale e riferimento rimangono fissi. In produzione il confronto non mostra i comandi di simulazione.
+
 ### Esegui l’esempio per Node
 
 [Scarica erp-submission.mjs](/docs/examples/erp-submission.mjs) e usa Node 22 o successivo, senza pacchetti aggiuntivi. Imposta `OF_ORIGIN` con l’origine dell’API, `OF_COMPANY` con l’ID dell’azienda di prova e `OF_API_KEY` tramite il gestore locale dei segreti. Lo script accetta l’origine del servizio e HTTP su `127.0.0.1`. Scrivi i dati verificati separatamente in un file privato `review.json`. Sostituisci l’ID dell’azienda e i valori di esempio con quelli del tuo caso di fantasia.

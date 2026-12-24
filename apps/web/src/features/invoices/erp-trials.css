@@ -1,0 +1,22 @@
+.erp-files { display: grid; gap: 1.15rem; overflow-wrap: anywhere; font-size: .875rem; border-radius: .65rem; }
+.erp-files > *, .erp-files .erp-grid > *, .erp-terms > * { min-width: 0; }
+.erp-files h2, .erp-files h3 { font-weight: 650; font-size: 1rem; }
+.erp-files summary { font-weight: 500; color: var(--text-accent); cursor: pointer; }
+.erp-files code { font-size: .77rem; }
+.erp-picker { display: grid; gap: 6px; cursor: pointer; }
+.erp-picker span { justify-self: start; padding: .3rem .85rem; border: 1px solid var(--border); }
+.erp-picker:focus-within span { outline: 2px solid currentColor; outline-offset: 2px; }
+.erp-picker + div { color: var(--muted-foreground); font-size: .8rem; }
+.erp-grid, .erp-terms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,17rem),1fr));
+  align-items: start;
+  gap: .75rem 1rem;
+}
+.erp-result { border-inline-start: .2rem solid var(--text-accent); padding: .8rem; background: var(--muted); }
+.erp-terms dt { font-size: .79rem; }
+.erp-terms dd { font-weight: 550; font-variant-numeric: tabular-nums; }
+@media (max-width: 42rem) {
+  .erp-files :is(button,select,input:not([type="file"]),.erp-picker span) { min-height: 44px; }
+  .erp-picker span { display: flex; align-items: center; }
+}

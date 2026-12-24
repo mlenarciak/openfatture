@@ -265,6 +265,12 @@ Use a **test** company, a dedicated `erp` series and a synthetic single-body Ita
 
 [Find all attempts](/docs/en/api/operations/list-invoice-submission-simulations/) by opaque reference or series. Follow `next_cursor` through empty pages. [Read one](/docs/en/api/operations/retrieve-invoice-submission-simulation/) and [download the file](/docs/en/api/operations/download-invoice-submission-simulation/). Base64-decode `content_base64`, check `bytes` and compare the SHA-256 with both `source_sha256` and `simulated_file_sha256`. The file remains byte-identical. The two views share one stored copy. Test working copies expire after 90 days. Keep an independent original. Missing evidence returns `410`.
 
+### Work from the browser
+
+In **Invoices → Compare XML**, select a synthetic file and its ERP series. Check prior filing and run the comparison. With issue access you can rehearse a matching marked document. Enter the exact number and total from your ERP, plus a stable reference without customer details. Review the date and buyer before recording an outcome.
+
+Use **ERP test history** to retrieve an earlier file without uploading it again. The browser verifies the attempt and XML before download. To correct the latest rejected attempt, choose **Correct test file** and compare the replacement. The series and reference stay fixed. Production comparisons never display rehearsal controls.
+
 ### Run the Node example
 
 [Download erp-submission.mjs](/docs/examples/erp-submission.mjs) and run it with Node 22 or later. No packages are needed. Set `OF_ORIGIN` to the API origin, `OF_COMPANY` to the test company ID and `OF_API_KEY` through your local secret manager. The script accepts the hosted origin and HTTP on `127.0.0.1`. Put the independently checked terms in a private `review.json` file. Replace the company ID and example values with the synthetic case you created.

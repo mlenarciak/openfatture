@@ -5,7 +5,7 @@ import { LocalizedError } from '@/i18n';
 import { rightsFor, useRights } from '../access/rights';
 import { assertCurrent, useBilling } from './billing';
 
-export function useCommercial(company: string, area: 'quotes' | 'deliveries' | 'recurring' | 'foreign' = 'quotes') {
+export function useCommercial(company: string, area: 'quotes' | 'deliveries' | 'recurring' | 'foreign' | 'compare' = 'quotes') {
   const billing = useBilling(company);
   const { session, live } = billing;
   const rights = useRights();
@@ -17,7 +17,8 @@ export function useCommercial(company: string, area: 'quotes' | 'deliveries' | '
         (session && session.subject !== me.user.subject) || (live && current.sandbox_only !== false)) throw new LocalizedError('direct.changed');
     const who = { subject: me.user.subject, grant: canonical(current) };
     const effective = rightsFor(current);
-    if (!effective[area] || (area === 'foreign' && effective.recordForeign !== rights.recordForeign) ||
+    if (!effective[area] || (area === 'compare' && effective.issue !== rights.issue) ||
+        (area === 'foreign' && effective.recordForeign !== rights.recordForeign) ||
         effective.manageRecurring !== rights.manageRecurring || effective.prepareRecurring !== rights.prepareRecurring ||
         (area === 'recurring' && effective.owner !== rights.owner) || effective.writeDelivery !== rights.writeDelivery || effective.issueDelivery !== rights.issueDelivery ||
         effective.dispatchDelivery !== rights.dispatchDelivery || effective.prepareBilling !== rights.prepareBilling ||
