@@ -1,5 +1,6 @@
 import './commercial.css';
 import './delivery.css';
+import './delivery-billing.css';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -19,6 +20,8 @@ import { euro, formatAmount } from './money';
 import { Pager, usePages } from './pagination';
 import { Failure, PageTitle, Pending } from './routes';
 
+const Billing = lazy(() => import('./delivery-billing'));
+const History = lazy(() => import('./delivery-history'));
 const DeliveryEditor = lazy(() => import('./delivery-editor'));
 const target = (live: boolean) => live ? '/reale/ddt/$id' : '/ddt/$id';
 function State({ value }: { value: Note['status'] }) {
@@ -144,10 +147,17 @@ function Shipment({ row }: { row: Note }) {
 function Detail({ workspace, owner, id }: { workspace: Commercial; owner: Operator; id: string }) {
   const { t } = useI18n();
   const { company, keys, live } = workspace;
+  const [consolidate, setConsolidate] = useState<Note>();
   const [editing, setEditing] = useState<Note>();
   const item = useQuery({ queryKey: [...keys.deliveries(company), 'detail', owner.subject, id], retry: false, gcTime: 0,
     queryFn: ({ signal }) => currentNote(workspace, id, signal),
   });
+  if (consolidate && workspace.rights.prepareBilling) return <Suspense fallback={<Pending />}>
+    <Billing row={consolidate} owner={owner} workspace={workspace} close={() => {
+      setConsolidate(undefined);
+      void item.refetch();
+    }} />
+  </Suspense>;
   if (editing && workspace.rights.prepareDelivery) return <Suspense fallback={<Pending />}>
     <DeliveryEditor workspace={workspace} owner={owner} row={editing} close={() => {
       setEditing(undefined);
@@ -179,6 +189,12 @@ function Detail({ workspace, owner, id }: { workspace: Commercial; owner: Operat
         </div>
         <DeliveryActions {...selected} />
         {row.status === 'dispatched' && <p role="status">{t(canBill(row) ? 'ddt.available' : 'ddt.full')}</p>}
+        {canBill(row) && workspace.rights.prepareBilling && <Button disabled={item.isFetching} onClick={() => setConsolidate(row)}>
+          {t('deferred.start')}
+        </Button>}
+        {row.status === 'dispatched' && workspace.rights.readBilling && <Suspense fallback={<Pending />}>
+          <History {...selected} />
+        </Suspense>}
       </div>
     </div>
   </div>;

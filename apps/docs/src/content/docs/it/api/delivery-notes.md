@@ -109,6 +109,14 @@ Sul servizio ospitato scarica il file dal collegamento valido cinque minuti senz
 - Usa `GET /v1/delivery_notes?available=true&month=2026-12` e segui i cursori anche nelle pagine vuote. La disponibilità inizia con la registrazione della partenza. Confronta per riga `quantity`, `committed` e `remaining`. Una quantità impegnata può essere ancora in bozza.
 - L’[esempio di fattura differita](/docs/it/guides/srl/) mostra numeri e righe nel file XML.
 
+## Prepara una bozza differita dal registro
+
+Apri un DDT con partenza registrata e quantità disponibili. In **Prepara fattura differita**, indica un riferimento di fatturazione univoco. L’elenco propone altre spedizioni dello stesso mese allo stesso cliente salvato. Usa **Aggiungi DDT**, scegli le righe e specifica le quantità da fatturare ora. Ogni DDT incluso richiede almeno una riga selezionata. Controlla le quantità residue prima di proseguire.
+
+Scegli **Anteprima TD24**. Verifica data, corrispondenza tra righe dei DDT e righe della fattura, cliente, IVA e totale. L’anteprima non impegna quantità. Se modifichi la selezione, ripeti il controllo. Conferma la verifica dei documenti e scegli **Crea bozza TD24**. Questa operazione impegna le merci e crea una sola bozza senza numero. Aggiungi le eventuali istruzioni di pagamento e controlla la vendita prima dell’emissione.
+
+Servono `delivery_notes:write`, `invoices:write` e `customers:read`. Con i permessi di lettura sui DDT e sulle fatture, **Fatture collegate** mostra le bozze o fatture che impegnano le quantità e le prenotazioni liberate. Per lo stato fiscale apri la fattura. Se la conferma si interrompe, consulta l’elenco o riprova con la stessa selezione e lo stesso riferimento. Attendi di conoscere il primo esito prima di avviare un’altra richiesta con un nuovo riferimento.
+
 ## Riunisci due consegne in una TD24
 
 1. Registra la partenza del primo esempio. Prepara un secondo DDT con riferimento ordine diverso, stesso cliente, beni, quantità e mese e il prossimo numero DDT. Registra la seconda partenza. Leggi ID, versione e `state_sha256` aggiornati per entrambi. Scegli un nuovo riferimento per il riepilogo.

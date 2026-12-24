@@ -109,6 +109,14 @@ With hosted storage, fetch the five-minute URL without forwarding credentials an
 - Use `GET /v1/delivery_notes?available=true&month=2026-12` and follow the cursor through empty pages. Availability starts at reported dispatch. Compare each line’s `quantity`, `committed` and `remaining`. A committed unit can still be on a draft.
 - The [deferred sale example](/docs/en/guides/srl/) shows how numbers and line assignments appear in XML.
 
+## Prepare a deferred draft from the register
+
+Open a dispatched note with quantities available. In **Prepare deferred invoice**, enter a unique billing reference. The list offers other dispatches to the same saved buyer during the same month. Use **Add DDT**, choose the lines and specify how much to invoice now. Each included DDT needs at least one selected line. Check the remaining units before continuing.
+
+Choose **Preview TD24**. Review the date, mapping from DDT lines to invoice lines, buyer, VAT and gross total. The preview does not reserve anything. Changing the selection requires a new review. Confirm the document check and choose **Create TD24 draft**. This reserves goods and creates one unnumbered draft. Add any payment instructions and review the sale before issuance.
+
+A clerk needs `delivery_notes:write`, `invoices:write` and `customers:read`. With read access to both delivery notes and invoices, **Linked invoices** shows which drafts or invoices have claimed quantities. It also shows released reservations. Follow the invoice for its actual fiscal status. After an interrupted confirmation, inspect this list or retry the same selection and reference. Do not start a second request with a different reference until you know the first result.
+
 ## Combine two deliveries in one TD24
 
 1. Dispatch the first example. Prepare a second with a different order reference, the same customer, goods, quantity and month, and the next DDT number. Report the second dispatch. Read the current ID, version and `state_sha256` of each note. Use a new consolidation reference.
