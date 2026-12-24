@@ -27,3 +27,9 @@
   .foreign-amounts { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .foreign-amounts strong { font-size: 1rem; }
 }
+.foreign-trials > div.trade-tools { justify-content: space-between; align-items: center; }
+.foreign-trials ol { margin: 0; padding: 0; list-style: none; }
+.foreign-trials li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; border-block-start: 1px solid var(--border); padding-block: .85rem; }
+.foreign-trials li > div { display: grid; min-width: 0; gap: .2rem; }
+.foreign-trials li span { font-size: .85rem; color: var(--muted-foreground); }
+.foreign-trials li summary { padding: .2rem 0; }

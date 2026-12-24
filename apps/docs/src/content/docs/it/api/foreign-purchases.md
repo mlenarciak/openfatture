@@ -93,6 +93,8 @@ La prima registrazione restituisce `201` e `Location`. Se perdi la risposta, rip
 
 ## Simula uno scarto in modalità test
 
+Apri un acquisto di prova con una bozza. In **Simula un esito dello SdI** scegli un esito ed esegui la prova. Lo storico mostra per primo l’ultimo tentativo. Consulta l’impronta SHA-256 o scarica l’XML di prova. Il browser verifica il file e lo confronta con l’anteprima iniziale. Possono cambiare soltanto il numero di prova e il progressivo di invio. Chi ha accesso in lettura può scaricare le prove precedenti. Il pannello è assente in produzione e negli acquisti senza bozza.
+
 Usa un acquisto **fittizio** con una bozza collegata, in un’azienda di prova. Per il primo tentativo carica il JSON seguente come `scenario`. La funzione autenticata `bytes` deve restituire i byte originali della risposta in un ArrayBuffer. In produzione queste operazioni restituiscono 404.
 
 ```json

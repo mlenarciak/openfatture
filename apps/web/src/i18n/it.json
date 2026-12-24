@@ -3922,6 +3922,27 @@
       "italian_rate": "Scegli un’aliquota IVA italiana supportata."
     }
   },
+  "foreignTrials": {
+    "title": "Simula un esito dello SdI",
+    "lead": "Scegli un esito per provare la procedura. Ogni prova è indipendente. L’XML di prova resta in questo ambiente e la bozza rimane senza numero. Non inviare questo XML allo SdI.",
+    "pick": "Esito da simulare",
+    "select": "Scegli un esito",
+    "outcome": {
+      "RC": "RC · Consegnata",
+      "MC": "MC · Mancata consegna",
+      "NS": "NS · Scartata"
+    },
+    "run": "Esegui prova {number}",
+    "past": "Prove effettuate",
+    "noTests": "Nessuna prova eseguita.",
+    "cap": "Hai completato tutte le 20 prove. Puoi ancora scaricare i singoli file di prova.",
+    "file": "Scarica XML di prova",
+    "which": "Scarica XML della prova {number}",
+    "failed": "Impossibile verificare il file. Aggiorna lo storico delle prove prima di riprovare.",
+    "attempt": "Prova {number}",
+    "hint": "Se hai perso la risposta, ripeti la stessa prova o aggiorna lo storico.",
+    "done": "Prova {number} registrata. Nessun file inviato."
+  },
   "developers": {
     "title": "Sviluppatori",
     "keys": "Chiavi API",

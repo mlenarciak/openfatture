@@ -14,6 +14,7 @@ import { useCommercial, type Commercial, type Operator } from './commercial-work
 import Entry from './foreign-form';
 import { inspectPair, inspectRegister, inspectSource, type Category, validSource } from './foreign-model';
 import { Evidence, Review, Treatment } from './foreign-summary';
+import { Trials } from './foreign-trials';
 import { TestBadge } from './invoice-page';
 import { euro } from './money';
 import { Pager, usePages } from './pagination';
@@ -90,7 +91,7 @@ function Detail({ workspace, owner, id }: { workspace: Commercial; owner: Operat
   useEffect(() => { root.current?.querySelector<HTMLElement>('h1')?.focus(); }, [item.isSuccess]);
   if (item.isPending) return <Pending />;
   if (item.error) return <Failure error={item.error} retry={() => void item.refetch()} />;
-  const { row } = item.data;
+  const { row, draft } = item.data;
   return <div ref={root} className="invoice-page trade-work">
     <div className="page-heading">
       <div className="flex flex-wrap items-center gap-3">
@@ -105,6 +106,7 @@ function Detail({ workspace, owner, id }: { workspace: Commercial; owner: Operat
     <p className="foreign-note">{t('foreign.note')}</p>
     <Review terms={row} />
     <Evidence terms={row} source={row} />
+    {!live && draft && <Trials workspace={workspace} owner={owner} draft={draft} />}
   </div>;
 }
 

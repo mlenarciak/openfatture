@@ -1,4 +1,5 @@
 import { when, type Item } from '@openfatture/storage';
+import { unnumberExample } from '@openfatture/domain/self-invoice-example';
 import { TEST_MODE_CAUSALE } from '@openfatture/fatturapa/test-mode';
 import { keys, stampOf, UnitOfWorkConflict, type TenantScope } from '../repo/index.js';
 import type { CompanyAccess } from './auth.js';
@@ -103,14 +104,9 @@ export async function simulate(services: Services, ctx: CompanyAccess, id: strin
     const sequence = previous + 1;
     const { xml, file: { number, ...file } } = await prepared.render(sequence);
     if (file.bytes > 320 * 1024) throw new ProblemError('payload_too_large');
-    // Bind the exact original bytes without bringing any XML parser into the API.
-    // The neutral progressive is the last ten alphanumerics of TEST-AF/<n>.
-    const progressive = ('TESTAF' + sequence).slice(-10);
-    const normalized = xml
-      .replace('<ProgressivoInvio>' + progressive + '</ProgressivoInvio>', '<ProgressivoInvio>TESTAF0</ProgressivoInvio>')
-      .replace('<Numero>' + number + '</Numero>', '<Numero>TEST-AF/0</Numero>');
-    if (!xml.includes('<ProgressivoInvio>' + progressive + '</ProgressivoInvio>') ||
-        sha256(normalized) !== draft.example.sha256) throw damaged();
+    // The API and browser bind the exact approved bytes without loading an XML parser.
+    const normalized = unnumberExample(xml, number);
+    if (!normalized || sha256(normalized) !== draft.example.sha256) throw damaged();
     const fields = trialFields.parse({
       object: 'self_invoice_simulation', company: draft.company, livemode: false, self_invoice: id,
       foreign_purchase: draft.foreign_purchase, review_sha256: draft.review_sha256, simulated: true,
