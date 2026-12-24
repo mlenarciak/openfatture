@@ -9,6 +9,7 @@ import { harness, pathF } from '../../../apps/api/test/support/companies.js';
 
 let elapsed = 0;
 const h = harness(new MemoryKV(), {
+  webhookAlerts: process.argv.includes('--webhook-alerts'),
   now: () => new Date(Date.now() + elapsed), worker: handle, artifacts: new MemoryArtifacts(), directSdi: true, recipientCode: 'XY123AB',
   dispatchJob: () => { if (process.argv.includes('--age-queue')) elapsed = 31 * 60_000; },
 });

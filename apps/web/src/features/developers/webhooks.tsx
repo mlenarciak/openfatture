@@ -14,6 +14,7 @@ import { Header, Loading, Problem, Time } from '../access/shared';
 import { ifMatch } from '../invoices/model';
 import { Pager, usePages } from '../invoices/pagination';
 import { Copy } from './examples';
+import { WebhookNotifications } from './webhook-notifications';
 
 type Endpoint = components['schemas']['WebhookEndpoint'];
 type Delivery = components['schemas']['WebhookDelivery'];
@@ -23,7 +24,7 @@ type Change = { action: 'create' } | { action: 'edit' | 'pause' | 'resume' | 'ro
   | { action: 'replay'; item: Endpoint; delivery: Delivery };
 type Start = (change: Change) => void;
 
-export default function Webhooks({ company, live, back }: { company: Membership; live: boolean; back: () => void }) {
+export default function Webhooks({ company, live, back, subject }: { company: Membership; live: boolean; back: () => void; subject?: string }) {
   const { t, locale } = useI18n();
   const mode = live ? 'live' : 'test';
   const client = boundV1(company.id, mode);
@@ -82,6 +83,7 @@ export default function Webhooks({ company, live, back }: { company: Membership;
           </li>)}</ul>
         </section>}
       <aside className="dev-sidebar" aria-label={t('hooks.guide')}>
+        {subject && company.role === 'owner' && <WebhookNotifications key={subject} subject={subject} company={company.id} live={live} />}
         <div className="dev-start">
           <h2>{t('hooks.guide')}</h2>
           <p>{t('hooks.verify')}</p><p>{t('hooks.recover')}</p>

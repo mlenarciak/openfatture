@@ -79,6 +79,8 @@ Registra gli eventi dei due canali con una chiave univoca per impresa, ambiente 
 
 ## Ricevi un’email se un endpoint viene disattivato
 
+Nell’attività e nell’ambiente desiderati, apri **Sviluppatori → Webhook**, scegli la lingua delle email e premi **Attiva avvisi**. Con **Verifica stato** vedi l’ultimo controllo o tentativo. **Disattiva avvisi** vale solo per te. Se il servizio non è disponibile i comandi restano nascosti, salvo che tu abbia già espresso una preferenza.
+
 Il titolare dell’azienda può consultare `GET /v1/webhook_notifications` con la propria sessione, `OpenFatture-Company` e `OpenFatture-Mode`. Ogni titolare sceglie per sé, per ogni azienda e ambiente. Controlla prima `available`. Il servizio è disattivato per impostazione iniziale. Le chiavi API e gli amministratori non possono gestire gli avvisi di un titolare.
 
 Quando il servizio è disponibile, usa `POST /v1/webhook_notifications` con la versione appena letta. La prima preferenza parte da zero.

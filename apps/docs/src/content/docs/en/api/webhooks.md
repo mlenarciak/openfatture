@@ -79,6 +79,8 @@ Use an atomic inbox key of company, mode and event ID for both transport methods
 
 ## Get an email when a receiver stops
 
+Select the business and mode. Open **Developers → Webhooks**, choose the email language and press **Enable alerts**. Use **Check status** for the last check or attempt. **Turn off alerts** applies to you alone. A deployment without this service hides the controls until it is available, unless you already made a choice.
+
 The direct company owner can check `GET /v1/webhook_notifications` using their session, `OpenFatture-Company` and `OpenFatture-Mode`. Each owner decides independently in each company and mode. Read `available` first. The service is off by default. API keys and administrators cannot manage someone else's alerts.
 
 When available, send `POST /v1/webhook_notifications` with the version you just read. The first preference starts at zero.

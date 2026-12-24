@@ -34,7 +34,8 @@ export function Developers({ me, company, live = false }: { me: Me; company: Mem
   const back = () => setView(undefined);
   if (!whole && view) return <Suspense fallback={<Loading />}>
     {view === 'apps' && <Apps key={company.id + live} target={target} live={live} back={back} />}
-    {view === 'hooks' && <Webhooks key={company.id + live} company={company} live={live} back={back} />}
+    {view === 'hooks' && <Webhooks key={company.id + live} company={company} live={live} back={back}
+      subject={rights.owner && me.credential.type === 'session' ? me.user?.subject : undefined} />}
     {view === 'logs' && <RequestLogs key={company.id + live} company={company} live={live} back={back} />}
   </Suspense>;
   return <Registry key={target.id} target={target} open={setView}>
