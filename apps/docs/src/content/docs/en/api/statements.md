@@ -9,6 +9,8 @@ A statement entry says what appeared on a bank account. A [payment](/docs/en/api
 
 To keep matching evidence with a monthly close, [save both files and verify their digests](/docs/en/api/statement-exports/).
 
+If an upstream application reads bank data, [rehearse a consent expiry offline](/docs/en/api/testing/#rehearse-expired-bank-consent) before importing statements. Use only the supplied synthetic files.
+
 ## Grant access deliberately
 
 The statement journal spans both sides of the business. Use all four company permissions together.
