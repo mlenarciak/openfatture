@@ -3,6 +3,9 @@ import type { components } from '@/api/v1-schema';
 import { LocalizedError, type Locale } from '@/i18n';
 import { checksum, canonical } from '@/lib/checksum';
 import { canBill, reviewed, units, validHash, validNote, validNumber, validReference, type Note } from './delivery-model';
+import type { Invoice } from './model';
+import { managedDelivery, validBilling } from './delivery-links';
+export { validBilling } from './delivery-links';
 import { fromValue, type Amount } from './money';
 
 export type Plan = components['schemas']['DeliveryBillingPreviewRequest'];
@@ -13,7 +16,7 @@ export type Picked = { note: Note; lines: { include: boolean; amount: Amount }[]
 type Scope = { company: string; live: boolean };
 type Facts = Omit<Preview, 'object' | 'review_sha256' | 'document'>;
 export const invalid = () => new LocalizedError('deferred.invalid');
-export const validBilling = (value: string) => /^dbi_[0-9A-HJKMNP-TV-Z]{26}$/.test(value);
+
 export const compatible = (a: Note, b: Note) => canBill(a) && canBill(b) && a.company === b.company && a.livemode === b.livemode &&
   a.details.customer === b.details.customer && a.details.date.slice(0, 7) === b.details.date.slice(0, 7) &&
   a.buyer.vat_number === b.buyer.vat_number && a.buyer.tax_code === b.buyer.tax_code &&
@@ -133,4 +136,17 @@ export async function inspectHistory(value: History, scope: Scope, source: Note,
       value.has_more !== !!value.next_cursor || (cursor && value.next_cursor === cursor)) throw invalid();
   await Promise.all(value.data.map(row => inspectReservation(row, scope, source)));
   return value;
+}
+
+/** A warehouse link is actionable only for the reservation that backs this exact invoice. */
+export async function inspectLink(row: Reservation, ctx: Scope, document: Invoice) {
+  await inspectReservation(row, ctx);
+  const origin = document.origin_deliveries;
+  if (!origin || !managedDelivery(document) || row.invoice !== document.id || !document.id || row.id !== origin.id ||
+      row.review_sha256 !== origin.review_sha256 || row.draft_review_hash !== origin.draft_review_hash ||
+      row.document_total !== document.totals.document_total || row.date !== document.date || document.livemode !== ctx.live ||
+      row.customer !== document.customer || (document.status === 'voided' ? row.release?.reason !== 'invoice_voided' : row.status !== 'committed') ||
+      canonical(document.references?.delivery_notes) !== canonical(references(row.notes)) ||
+      row.notes.some(note => note.lines.some(item => document.lines[item.invoice_line - 1]?.quantity !== item.quantity))) throw invalid();
+  return row;
 }

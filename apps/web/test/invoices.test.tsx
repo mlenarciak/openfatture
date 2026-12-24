@@ -5,7 +5,7 @@ import { useItalian } from './italian';
 import { setConfig } from '../src/config';
 import { AmountField, formatAmount, parsePrice, parseQuantity, readAsThousands, settled, typed } from '../src/features/invoices/money';
 import { bodyOf, canCopy, copyOf, directKeys, keys, downloadable, draftOf, emptyDraft, incomplete, statusKey, statusLabel, type EditorDraft, type Invoice, type Profile } from '../src/features/invoices/model';
-import { canConfirm, sameDecision, sameDocument } from '../src/features/invoices/direct-action';
+import { canConfirm, limitedDraft, sameDecision, sameDocument } from '../src/features/invoices/direct-action';
 import { pollEvery } from '../src/features/invoices/routes';
 import { prefillOf, requestOf } from '../src/features/invoices/customers';
 import { curlOf } from '../src/features/invoices/api-snippet';
@@ -67,8 +67,7 @@ describe('money input (PR-40: `1.500,00` and `1500.00`)', () => {
 });
 
 /** A synthetic forfettario's draft as the API returns it (the engine's derivation, with the lifecycle members). */
-function storedDraft(input: Record<string, unknown>): Invoice {
-  const profile = createPresetProfile('forfettario_professional');
+function storedDraft(input: Record<string, unknown>, profile = createPresetProfile('forfettario_professional')): Invoice {
   const result = derive(input as never, { profile, rules: IT_RULE_PACKS, today: '2026-12-08' });
   return { object: 'invoice', id: 'inv_01JF9B6Z3V8Q4W2N7R5T0YXKCF', livemode: false, status: 'draft', number: null, version: 3, revision: 1, created: '2026-12-08T09:00:00.000Z', updated: '2026-12-08T09:00:00.000Z', finalized_at: null, exported_at: null, fiscal_issuance: 'not_issued', sdi: null, derivation_stale: false, artifacts: { canonical: null }, ...result.invoice, defaults_applied: [], warnings: [] } as unknown as Invoice;
 }
@@ -292,6 +291,29 @@ describe('personal live confirmations', () => {
     for (const status of ['rejected', 'submitted', 'submitting', 'not_delivered', 'delivered', 'voided', 'transmission_failed'] as const) {
       expect(canConfirm({ ...numbered, status }, 'send')).toBe(false);
     }
+  });
+  it('checks the complete native DDT partition and stable reservation before either production action', () => {
+    const fiscal = { livemode: true, profile: createPresetProfile('srl') } as Profile;
+    const origin = { id: 'dbi_' + '1'.repeat(26), review_sha256: '5'.repeat(64), draft_review_hash: '6'.repeat(64) };
+    const date = '2026-12-24';
+    const note = { number: 'OF-DDT-2026-000001', date, lines: [1] };
+    const goods = storedDraft({ customer: draft.customer_details, date, document_type: 'TD24', references: { delivery_notes: [note] },
+      lines: [{ description: 'Merce', unit_price: '100.00', quantity: '1.00', vat: { rate: '22.00' } }] }, createPresetProfile('srl'));
+    const sale: Invoice = { ...goods, livemode: true, customer: 'cus_' + '2'.repeat(26),
+      review_hash: 'a'.repeat(64), origin_deliveries: origin };
+    expect(limitedDraft(sale)).toBe(true);
+    expect(canConfirm(sale, 'number', fiscal)).toBe(true);
+    expect(canConfirm(sale, 'number')).toBe(false);
+    expect(canConfirm({ ...sale, number: '20', artifacts: { canonical }, status: 'finalized' }, 'send', fiscal)).toBe(true);
+    for (const change of [{ origin_deliveries: undefined }, { origin_deliveries: { ...origin, review_sha256: '' } },
+      { references: {} }, { date: '2026-12-25' }, { customer: draft.customer }, { lines: [] },
+      ...[{ lines: [2] }, { lines: [1, 1] }, { number: 'external' }, { date: '2026-11-24' }].map(patch =>
+        ({ references: { delivery_notes: [{ ...note, ...patch }] } }))]) {
+      expect(limitedDraft({ ...sale, ...change })).toBe(false);
+      expect(canConfirm({ ...sale, ...change }, 'number', fiscal)).toBe(false);
+    }
+    expect(sameDecision(sale, { ...sale, origin_deliveries: { ...origin, id: 'dbi_' + '2'.repeat(26) } }, 'number', fiscal)).toBe(false);
+    expect(sameDocument(sale, { ...sale, references: { delivery_notes: [{ ...note, number: 'OF-DDT-2026-000002' }] } })).toBe(false);
   });
   it('requires an explicit live company, supported document, enabled regime and unique source for an adjustment', () => {
     const ordinary = createPresetProfile('srl');

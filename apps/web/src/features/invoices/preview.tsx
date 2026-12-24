@@ -4,6 +4,7 @@
  * stamp duty, the wording the regime requires, and the advisories. The editor shows it live (`POST /v1/invoices/preview`),
  * the invoice page as stored. "Controlla il file" renders and validates the FatturaPA file (`POST /v1/invoices/validate`).
  */
+import { deliveryRefs } from './delivery-links';
 import type { Quote } from './quote-model';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -50,6 +51,10 @@ export function DocumentView({ document, quote }: { document: Document; quote?: 
       {document.related_document && <><dt>{t('srl.doc.original')}</dt><dd>{document.related_document.number} · {date(document.related_document.date, 'numeric')}</dd></>}
       <dt>{t('invoices.document.customer')}</dt><dd>{partyName(document.customer_details)}</dd>
       <dt>{t(quote ? 'quote.date' : 'invoices.document.date')}</dt><dd>{!quote && document.date_source === 'today' ? t('invoices.document.dateToday', { date: date(document.date, 'long') }) : date(document.date, 'long')}</dd>
+      {document.document_type === 'TD24' && deliveryRefs(document.references?.delivery_notes).map((ddt, index) =>
+        <Fragment key={index}><dt>{t('assignments.reference')}</dt>
+          <dd className="delivery-reference">{ddt.number} · {date(ddt.date, 'numeric')} · {t('assignments.lines', { list: ddt.lines.join(', ') })}</dd>
+        </Fragment>)}
     </dl>
     <h3>{t('invoices.document.lines')}</h3>
     <ul className="document-lines">
