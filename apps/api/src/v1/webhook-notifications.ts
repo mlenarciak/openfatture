@@ -83,12 +83,12 @@ export function notificationRoutes(app: FastifyInstance, storage: Storage, now: 
     const next = notification.parse({ ...initial, seen: [], ...previous,
       object: 'webhook_notification', company: scope.company, livemode: ctx.mode === 'live',
       subject: member.subject, joined: member.created, grant: member.version ?? null, enabled, locale, version: version + 1,
-      updated: at, revision: randomUUID(), next_check_at: enabled ? (previous?.next_check_at ?? at) : null,
+      updated: at, alert_revision: randomUUID(), next_check_at: enabled ? (previous?.next_check_at ?? at) : null,
       verification_pending: enabled && !!previous?.verification_pending });
     const unit = repo.unitOfWork(scope, ctx.actor, ctx.company.sandbox_only ? { sandbox: true } : {});
     fenceOwner(unit, scope, member, ctx.company);
     unit.put({ ...key, tenant: stampOf(scope), ...next, ...(next.next_check_at ? alertIndex(key, next.next_check_at) : {}) },
-      { when: row ? when.eq('revision', row.revision) : when.itemAbsent, label: 'preference' });
+      { when: row ? when.eq('alert_revision', row.alert_revision) : when.itemAbsent, label: 'preference' });
     try {
       await unit.commit({ event: { type: 'webhook_notification.updated', object: { id: scope.company } },
         audit: { action: 'webhook_notification.update', target: scope.company, details: { enabled, locale, version: next.version } } });

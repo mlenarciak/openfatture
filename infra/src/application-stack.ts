@@ -52,6 +52,7 @@ interface ApplicationStackProps extends StackProps {
   /** Anonymous, per-tab browser sandbox. Never enables anonymous API access. */
   publicDemo?: boolean;
   recurringDrafts?: boolean;
+  webhookAlerts?: boolean;
   reviewUploads?: unknown;
   legalDirectory?: string;
   selfHostedCompanyId?: string;
@@ -347,7 +348,11 @@ export class ApplicationStack extends Stack {
     const checks = apiV1.certificate ? { ...expiryChecks, certificates: [...expiryChecks.certificates, { arn: apiV1.certificate.certificateArn, label: `api.${customDomain!.domainName} (API Gateway, ${this.region})` }] } : expiryChecks;
     const ops = opsMonitor(this, { stage, data, topic: alarms, subscriptionExpected: Boolean(props.alarmEmail), checks, budgetUsd: props.monthlyBudgetUsd ?? DEFAULT_MONTHLY_BUDGET_USD, code: props.opsCode });
     // The stream router, the scheduler and their queues and alarms (PR-21, ADR-0028).
-    const events = eventsCore(this, { stage, data, api: apiFunction, topic: alarms, recurringDrafts: props.recurringDrafts, code: props.eventsCode });
+    if (props.webhookAlerts && !(multiTenant && props.identity && customDomain)) throw new Error('webhookAlerts requires hosted multi-tenant identity and a verified sender');
+    const events = eventsCore(this, { stage, data, api: apiFunction, topic: alarms, recurringDrafts: props.recurringDrafts,
+      ...(props.webhookAlerts && props.identity && customDomain ? { alerts: {
+        pool: props.identity.usersV2, domain: customDomain.domainName, configurationSet: configurationSetName(stage),
+      } } : {}), code: props.eventsCode });
     if (props.sdiIngress) {
       if (stage !== 'prod' || !props.identity || props.multiTenant === false) throw new Error('Production SdI requires hosted multi-tenant identity');
       productionSdiWorkers(this, { api: apiFunction, worker: events.providerWorker, data, topic: alarms,
@@ -356,9 +361,12 @@ export class ApplicationStack extends Stack {
     const reviewUploadOrigin = configureReviewInbox(this, apiFunction, reviewFeature(props.reviewUploads, stage, props.legalDirectory),
       customDomain && props.identity && multiTenant ? webUrl : undefined);
     if (reviewUploadOrigin) connectSources.push(reviewUploadOrigin);
-    if (props.recurringDrafts !== undefined) {
+    if (props.recurringDrafts !== undefined || props.webhookAlerts !== undefined) {
       const meta = this.templateOptions.metadata ?? {};
-      this.templateOptions.metadata = { ...meta, [GATED_CONTEXT_METADATA]: { ...meta[GATED_CONTEXT_METADATA], recurringDrafts: props.recurringDrafts } };
+      this.templateOptions.metadata = { ...meta, [GATED_CONTEXT_METADATA]: { ...meta[GATED_CONTEXT_METADATA],
+        ...(props.recurringDrafts !== undefined ? { recurringDrafts: props.recurringDrafts } : {}),
+        ...(props.webhookAlerts !== undefined ? { webhookAlerts: props.webhookAlerts } : {}),
+      } };
     }
     const config = { ...(reviewUploadOrigin ? { reviewUploadOrigin } : {}), features: { multiTenant, publicDemo: props.publicDemo ?? false }, apiBaseUrl: api.apiEndpoint, apiV1BaseUrl: apiV1.baseUrl, auth: { mode: 'cognito', domain: signIn.loginUrl, clientId: signIn.client.userPoolClientId, redirectUri: `${webUrl}/auth/callback`, logoutUri: `${webUrl}/`, ...(signUpEndpoint ? { signUpEndpoint: `${signUpEndpoint}/` } : {}) } };
     // Both deployments share one handler Lambda (a singleton), so they share its log group.

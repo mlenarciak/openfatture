@@ -4,7 +4,7 @@ import { IdentityStack } from './identity-stack.js';
 import { deploymentIdentity } from './identity-config.js';
 import { deploymentMail } from './mail-config.js';
 import { ApplicationStack } from './application-stack.js';
-import { deploymentFeatures, publicDemoFeature, recurringDraftsFeature } from './features.js';
+import { deploymentFeatures, publicDemoFeature, recurringDraftsFeature, webhookAlertsFeature } from './features.js';
 import { deploymentCustomDomain } from './custom-domain.js';
 import { deploymentSdiGateway, deploymentSdiOperator } from './sdi-gateway-config.js';
 import { SdiTestGatewayStack } from './sdi-gateway-stack.js';
@@ -57,6 +57,10 @@ export function buildOpenfattureApp(app: App, env: Environment, overrides: Build
   // Identity reads Data (the Ledger, the DataKey); App reads Identity (UsersV2 and its client). Data never reads either.
   // A mail domain requires the custom domain, so the pool's web origin always exists.
   const pool = deploymentIdentity(context, stage, Boolean(mail));
+  const webhookAlerts = webhookAlertsFeature(context('webhookAlerts'));
+  if (webhookAlerts && !(features.multiTenant && pool?.pool && mail && customDomain?.domainName === mail.domain)) {
+    throw new Error('webhookAlerts requires hosted multi-tenant identity and the custom domain as the verified sender');
+  }
   const identity = mail && pool && webOrigin ? new IdentityStack(app, `Openfatture-${stage}-Identity`, {
     env, stage, mail, data, webOrigin, identity: pool, triggerCode: overrides.triggerCode, legalDirectory: overrides.legalDirectory,
     terminationProtection: stage === 'prod', description: 'Openfatture identity: SES sending identity, DKIM, MAIL FROM, SPF and DMARC; user pool UsersV2, its triggers, app client and managed login',
@@ -66,7 +70,7 @@ export function buildOpenfattureApp(app: App, env: Environment, overrides: Build
     description: sdiGateway.production ? 'Openfatture mTLS ingress with isolated SdI TEST and production receivers' : 'Openfatture isolated SdI TEST-only mTLS SOAP inbox',
   }) : undefined;
   const application = new ApplicationStack(app, `Openfatture-${stage}-App`, {
-    env, data, identity: identity?.usersV2 && identity.webClientV2 && pool ? { usersV2: identity.usersV2, webClientV2: identity.webClientV2, domainPrefix: pool.domainPrefix } : undefined, stage, ...features, ...sdiOperator, publicDemo, recurringDrafts, customDomain, alarmEmail, expiryChecks,
+    env, data, identity: identity?.usersV2 && identity.webClientV2 && pool ? { usersV2: identity.usersV2, webClientV2: identity.webClientV2, domainPrefix: pool.domainPrefix } : undefined, stage, ...features, ...sdiOperator, publicDemo, recurringDrafts, webhookAlerts, customDomain, alarmEmail, expiryChecks,
     reviewUploads: context('reviewUploads'), legalDirectory: overrides.legalDirectory,
     sdiIngress: sdiTest?.production, verifierCode: overrides.verifierCode,
     apiCode: overrides.apiCode, opsCode: overrides.opsCode, workerCode: overrides.workerCode, eventsCode: overrides.eventsCode, webDirectory: overrides.webDirectory, docsDirectory: overrides.docsDirectory, docsCspAllowlist: overrides.docsCspAllowlist,

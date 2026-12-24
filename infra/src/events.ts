@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ArnFormat, AssetHashType, CfnOutput, DockerImage, Duration, Fn, RemovalPolicy, type Stack, aws_cloudwatch as cloudwatch, aws_iam as iam, aws_kms as kms, aws_lambda as lambda, aws_lambda_event_sources as sources, aws_lambda_nodejs as nodejs, aws_logs as logs, aws_scheduler as scheduler, aws_scheduler_targets as targets, aws_sns as sns, aws_sqs as sqs } from 'aws-cdk-lib';
 import { scheduleDrafts } from './recurring-drafts.js';
+import { scheduleAlerts, type NotificationChannel } from './webhook-alerts.js';
 import type { DataStack } from './data-stack.js';
 import { METRIC_NAMESPACE, notify, RESERVED_CONCURRENCY } from './operations.js';
 import { STREAM_ROUTER_FILTER } from '../../apps/api/src/repo/stream-filter.js';
@@ -51,6 +52,7 @@ export interface EventsCoreProps {
   topic: sns.ITopic;
   api: lambda.Function;
   recurringDrafts?: boolean;
+  alerts?: NotificationChannel;
   /** Unit tests supply inline code; deployments bundle apps/api/src/handlers. */
   code?: lambda.Code;
 }
@@ -164,6 +166,18 @@ export function eventsCore(scope: Stack, props: EventsCoreProps) {
     });
     props.api.addEnvironment('RECURRING_DRAFTS_ENABLED', 'true');
     scheduleDrafts(scope, { ...drafts, stage, topic, tableArn: data.table.tableArn });
+  }
+
+  if (props.alerts) {
+    const { pool, domain, configurationSet } = props.alerts;
+    const worker = fn('WebhookAlerts', 'apps/api/src/handlers/webhook-alerts.ts', 'OpenFatture personal webhook disable alerts', {
+      ledgerOnly: true, reserved: RESERVED_CONCURRENCY.webhookAlerts, timeoutSeconds: 90, memorySize: 512,
+      environment: { WEBHOOK_ALERTS_ENABLED: 'true', COGNITO_V2_USER_POOL_ID: pool.userPoolId,
+        TEAM_MAIL_FROM: 'no-reply@' + domain, TEAM_MAIL_CONFIGURATION_SET: configurationSet },
+      async: { retryAttempts: 0, maxEventAge: Duration.minutes(5) },
+    });
+    props.api.addEnvironment('WEBHOOK_ALERTS_ENABLED', 'true');
+    scheduleAlerts(scope, { ...worker, stage, topic, tableArn: data.table.tableArn, channel: props.alerts });
   }
 
   // Keep the signing key separate from the table's CMK. The API can wrap a new value but cannot recover one.
