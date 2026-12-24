@@ -41,3 +41,48 @@ test('the preflight passes the synthesized stacks unchanged and blocks a Ledger 
   const report = runPreflight({ stacks: replaced, domainName: 'openfatture.com' });
   assert.ok(report.findings.some(finding => finding.rule === 'protected-resource' && finding.logicalId === 'LedgerB7379752' && finding.severity === 'blocked'));
 });
+
+test('retained webhook and SdI inbox resources cannot be removed, replaced or lose retention', () => {
+  for (const id of ['WebhookSigningKey', 'WebhookDeliveries', 'WebhookDeliveriesDeadLetters', 'InboxKey', 'Inbox', 'IngressLogs']) {
+    const entry = PROTECTED_RESOURCES.find(resource => resource.id === id);
+    assert.ok(entry?.deployedLogicalId, id);
+    const logicalId = entry.deployedLogicalId;
+    const name = 'Openfatture-prod-' + entry.stack;
+    const before = templates[name] as CfnTemplate;
+    const check = (mutate: (resources: NonNullable<CfnTemplate['Resources']>) => void, rule: string) => {
+      const after = structuredClone(before);
+      mutate(after.Resources!);
+      const report = runPreflight({ stacks: [{ name, before, after }], domainName: 'openfatture.com' });
+      assert.ok(report.findings.some(f => f.severity === 'blocked' && f.rule === rule && f.logicalId === logicalId), id + ' ' + rule);
+    };
+    check(resources => { delete resources[logicalId]; }, 'protected-resource');
+    check(resources => { resources[logicalId].UpdateReplacePolicy = 'Delete'; }, 'protected-retain');
+    check(resources => { resources[logicalId].DeletionPolicy = 'Delete'; }, 'protected-retain');
+    check(resources => {
+      const changed = entry.type === 'AWS::KMS::Key' ? { KeyUsage: 'SIGN_VERIFY' }
+        : entry.type === 'AWS::SQS::Queue' ? { QueueName: 'fixture-queue' } : { BucketName: 'fixture-bucket' };
+      Object.assign(resources[logicalId].Properties!, changed);
+    }, 'protected-resource');
+  }
+});
+
+test('each new grant on the signing key requires owner review even for an App-only update', () => {
+  const name = 'Openfatture-prod-App';
+  const after = templates[name] as CfnTemplate;
+  const before = structuredClone(after);
+  const key = PROTECTED_RESOURCES.find(entry => entry.id === 'WebhookSigningKey')!.deployedLogicalId!;
+  const grants = new Set<string>();
+  for (const [id, resource] of Object.entries(before.Resources!)) {
+    if (resource.Type !== 'AWS::IAM::Policy') continue;
+    const policy = resource.Properties!.PolicyDocument;
+    policy.Statement = policy.Statement.filter((statement: { Resource: unknown }) => {
+      if (!JSON.stringify(statement.Resource)?.includes(key)) return true;
+      grants.add(id);
+      return false;
+    });
+  }
+  assert.equal(grants.size, 2);
+  const report = runPreflight({ stacks: [{ name, before, after }], domainName: 'openfatture.com' });
+  assert.deepEqual(new Set(report.findings.filter(f => f.rule === 'protected-data-grant' && f.severity === 'owner'
+    && f.message.includes('WebhookSigningKey')).map(f => f.logicalId)), grants);
+});

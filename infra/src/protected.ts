@@ -43,10 +43,17 @@ export const PROTECTED_RESOURCES: readonly ProtectedResource[] = [
   { id: 'Workspace', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'Workspace2F8C78CC' },
   { id: 'FiscalArchive', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'FiscalArchiveF2BE8571', grantsNeedOwner: true },
   { id: 'Backups', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'Backups9A29A52D' },
+  { id: 'InboxKey', stack: 'SdiTest', type: 'AWS::KMS::Key', deployedLogicalId: 'InboxKeyE40D268A', grantsNeedOwner: true },
+  { id: 'Inbox', stack: 'SdiTest', type: 'AWS::S3::Bucket', deployedLogicalId: 'InboxA8E05DC3', grantsNeedOwner: true },
+  { id: 'IngressLogs', stack: 'SdiTest', type: 'AWS::S3::Bucket', deployedLogicalId: 'IngressLogs9E661445', grantsNeedOwner: true },
   { id: 'ProductionInbox', stack: 'SdiTest', type: 'AWS::S3::Bucket', deployedLogicalId: 'ProductionInbox65060886', grantsNeedOwner: true },
   { id: 'ProductionInboxKey', stack: 'SdiTest', type: 'AWS::KMS::Key', deployedLogicalId: 'ProductionInboxKeyF3371838', grantsNeedOwner: true },
   { id: 'ProductionDeadLetters', stack: 'SdiTest', type: 'AWS::SQS::Queue', deployedLogicalId: 'ProductionDeadLetters39134743' },
   { id: 'ProductionReceipts', stack: 'SdiTest', type: 'AWS::SQS::Queue', deployedLogicalId: 'ProductionReceipts63B41EDF' },
+  // Retention alone would still allow future releases to strand encrypted endpoints and queued deliveries.
+  { id: 'WebhookSigningKey', stack: 'App', type: 'AWS::KMS::Key', deployedLogicalId: 'WebhookSigningKeyA6F91456', grantsNeedOwner: true },
+  { id: 'WebhookDeliveries', stack: 'App', type: 'AWS::SQS::Queue', deployedLogicalId: 'WebhookDeliveries34BFFC0D' },
+  { id: 'WebhookDeliveriesDeadLetters', stack: 'App', type: 'AWS::SQS::Queue', deployedLogicalId: 'WebhookDeliveriesDeadLettersA6F18856' },
   { id: 'SdiClient', stack: 'App', type: 'AWS::SecretsManager::Secret', deployedLogicalId: 'SdiClientD84B79A8', grantsNeedOwner: true, physicalName: 'openfatture/{stage}/sdicoop-client' },
   // The HMAC key of the IP hashes in acceptance records (PR-24): a new key would leave every stored hash unverifiable,
   // and whoever reads it can reverse an IPv4 hash, so a grant on it needs the owner.

@@ -2,7 +2,7 @@
 
 Start here to evaluate the move from Aruba. [The S.r.l. release](https://github.com/mlenarciak/openfatture/pull/84) at `ed74daa` is the comparison point. This candidate keeps its 73 public API operations and adds 131, bringing the versioned API to 204 operations on 156 paths. Check the [contract](../openapi/openapi.v1.yaml), [changes](../apps/docs/src/content/docs/en/api/changelog.mdx) and [test effects](../apps/docs/src/content/docs/en/api/testing.mdx) before upgrading a client.
 
-The 91 linked PRs are successive review slices of one branch. Review a change against its immediate parent. Use the combined comparison against `main` to decide whether to release. The last slice includes all of its predecessors. The combined branch also restricts the callback worker’s access to the shared key, narrows the sign-up package and isolates receiver image dependencies. The separate [identity provider draft](https://github.com/mlenarciak/openfatture/pull/78) is outside this candidate.
+The 91 linked PRs are successive review slices of one branch. Review a change against its immediate parent. Use the combined comparison against `main` to decide whether to release. The last slice includes all of its predecessors. The combined branch also restricts the callback worker’s access to the shared key, narrows the sign-up package and isolates receiver image dependencies and guards the callback queues, signing key and retained SdI inbox resources against replacement. The separate [identity provider draft](https://github.com/mlenarciak/openfatture/pull/78) is outside this candidate.
 
 ## Start with three rehearsals
 
