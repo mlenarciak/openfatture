@@ -18,7 +18,7 @@
  */
 import type { BilingualText, CivilDate } from '@openfatture/domain';
 import { FILE_NAME_SOURCE_URL } from './filename.js';
-import { referenceSource } from './references.js';
+import { referenceSource } from './reference-manifest.js';
 
 export type RuleLayer = 'L0' | 'L1' | 'L2';
 export type RuleCoverage = 'full' | 'checksum_only' | 'own_registry' | 'approximate';
