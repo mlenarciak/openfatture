@@ -51,7 +51,7 @@ const result = z.object({
   object: z.literal('invoice_submission_preview'), company: z.string(), livemode: z.boolean(), profile_version: z.int().positive(),
   matches: z.boolean().describe('No difference or unsupported case found in this comparison. Never an authorization to transmit.'),
   dispatch_allowed: z.literal(false), number_reserved: z.literal(false), transformation: z.literal('none'),
-  numbering_authority: z.literal('openfatture'), filing_status: z.enum(['not_submitted', 'submitted', 'unverified']),
+  numbering_authority: z.enum(['openfatture', 'erp']), filing_status: z.enum(['not_submitted', 'submitted', 'unverified']),
   source_sha256: digest, bytes: z.int().positive(), review_sha256: digest,
   reviewed_on: civilDateSchema, schemas: z.array(z.string()), valid: z.boolean(), issue_codes: z.array(z.string()),
   findings: z.array(problem), format: z.string().nullable(), transmitter: z.string().nullable(), tax_regime: z.string().nullable(),
@@ -162,16 +162,17 @@ export function previewSubmissionRoutes(app: FastifyInstance, storage: Storage, 
         }
       }
     }
+    const numbering_authority = register?.numbering_authority ?? 'openfatture';
     const review_sha256 = sha256(JSON.stringify([
       'submission-review-v1', scope.account, scope.company, scope.mode, profile.version, source_sha256, filing_status,
       register?.id, register?.version, counter?.next_number, counter?.last_date, counter?.not_before,
-      reviewed_on, selection.schemas, 'none', 'openfatture',
+      reviewed_on, selection.schemas, 'none', numbering_authority,
     ]));
     if (expected?.review_sha256 && expected.review_sha256 !== review_sha256) findings.add('review_changed');
     reply.header('Cache-Control', 'private, no-store');
     return result.parse({
       object: 'invoice_submission_preview', company: scope.company, livemode: scope.mode === 'live', profile_version: profile.version,
-      matches: findings.size === 0, dispatch_allowed: false, number_reserved: false, transformation: 'none', numbering_authority: 'openfatture',
+      matches: findings.size === 0, dispatch_allowed: false, number_reserved: false, transformation: 'none', numbering_authority,
       filing_status, source_sha256, bytes, review_sha256, reviewed_on, schemas: selection.schemas, valid, issue_codes, findings: [...findings],
       format: file?.format ?? null, transmitter: file?.transmitter ?? null, supplier: file?.supplier ?? null, buyer: file?.buyer ?? null,
       tax_regime: file?.tax_regime ?? null, recipient_code: file?.recipient_code ?? null, body_count: file?.body_count ?? 0,

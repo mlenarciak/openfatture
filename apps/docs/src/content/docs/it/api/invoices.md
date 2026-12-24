@@ -90,7 +90,13 @@ Scegli l’anno in corso in Italia o quello successivo. Mantieni il codice come 
 
 Con [GET /v1/numbering_series](/docs/it/api/operations/list-numbering-series/) usa `invoices:read` o `invoices:write` e, se serve, il parametro `year`. I contatori di test e produzione sono indipendenti. Il valore `next_number` è indicativo. Se perdi la risposta o ricevi `409 numbering_series_exists`, verifica il sezionale esistente prima di proseguire. Codice, formato e condizioni di apertura non si possono sovrascrivere.
 
-Se il gestionale ha già assegnato il numero, invia `expected_number`, `expected_date` e `expected_total` alla finalizzazione e all’invio. Per esempio, `{"expected_number":"213/01","expected_date":"2026-12-04","expected_total":"122.00"}` richiede che tutti e tre i valori coincidano. Una differenza produce `422` prima di assegnare un nuovo numero o accodare un invio. Prima di riprovare, verifica quale sistema sta numerando i documenti.
+### Scegli chi assegna il numero
+
+Ogni sezionale ha un solo responsabile della numerazione (`numbering_authority`), anche negli anni successivi. I sezionali esistenti e tutti quelli in produzione usano `openfatture`. Usa un sezionale ordinario quando OpenFatture assegna il numero. Se il gestionale propone il numero successivo, invia `expected_number`, `expected_date` e `expected_total` alla finalizzazione e all’invio. Per esempio, `{"expected_number":"213/01","expected_date":"2026-12-04","expected_total":"122.00"}` richiede che tutti e tre i valori coincidano. Una differenza produce `422` prima di assegnare un nuovo numero o accodare un invio. Prima di riprovare, verifica quale sistema sta numerando i documenti.
+
+Se il gestionale assegna già i numeri, usa un sezionale separato. In modalità test il titolare può aprirlo da **Profilo → Sezionali di prova**. Scegli **Il mio gestionale** e conferma il codice. Con la sessione del titolare invia a `POST /v1/numbering_series` l’anno corrente a Roma e un codice libero, per esempio `{"code":"ERP","year":2026,"next_invoice_number":1,"numbering_authority":"erp","confirm_external_writer":true}`. Un amministratore o una chiave non può scegliere questa opzione. La scelta resta fissa per il sezionale.
+
+Per questi sezionali `next_number` indica il numero atteso nel file esterno. Non puoi usarli per le normali bozze, per finalizzare una fattura o per trasferire la numerazione a OpenFatture. Il [confronto XML](#confronta-un-file-numerato-dal-gestionale) mostra chi numera, include la scelta nell’impronta di verifica e lascia libero il numero. Per i file effettivi del gestionale continua con il fornitore attuale fino alla riconciliazione e all’approvazione del passaggio.
 
 ## Simula e osserva
 

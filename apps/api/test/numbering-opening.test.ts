@@ -266,3 +266,13 @@ it('opening and allocation of a previously unused counter cannot both win', asyn
   if (reservation.statusCode === 201) expect(await t.series('FV')).toMatchObject({ next_number: null, opening_state: 'pending' });
   else expect((await t.get('/v1/invoices/' + id)).json().number).toBe('1');
 });
+
+it('cannot convert a sandbox ERP series into an OpenFatture opening', async () => {
+  const t = await setup();
+  const result = await t.post('/v1/numbering_series', {
+    code: '01', year: 2026, next_invoice_number: 1, numbering_authority: 'erp', confirm_external_writer: true,
+  });
+  expect(result.statusCode, result.body).toBe(201);
+  expect((await t.propose()).statusCode).toBe(409);
+  expect(await t.series()).toMatchObject({ numbering_authority: 'erp', next_number: '1/01' });
+});

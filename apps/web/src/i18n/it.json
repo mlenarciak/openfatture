@@ -3943,6 +3943,14 @@
     "hint": "Se hai perso la risposta, ripeti la stessa prova o aggiorna lo storico.",
     "done": "Prova {number} registrata. Nessun file inviato."
   },
+  "erp": {
+    "label": "Chi assegna i numeri delle fatture?",
+    "internal": "OpenFatture",
+    "external": "Il mio gestionale",
+    "writer": "Numerazione del gestionale",
+    "hint": "Scegli un nuovo sezionale per i file del gestionale. Non potrai cambiare chi assegna i numeri né usarlo per le normali bozze in OpenFatture.",
+    "confirm": "Riservo il sezionale {code} al mio gestionale in modalità test, anche negli anni successivi."
+  },
   "developers": {
     "title": "Sviluppatori",
     "keys": "Chiavi API",
@@ -4097,7 +4105,7 @@
     },
     "series": {
       "title": "Sezionali di prova",
-      "info": "Controlla l’ultimo numero e la data di emissione nel registro precedente. La finalizzazione assegna il numero effettivo.",
+      "info": "Controlla l’ultimo numero e la data di emissione nel registro precedente. Nei sezionali OpenFatture il numero si assegna alla finalizzazione.",
       "add": "Aggiungi sezionale",
       "year": "Anno",
       "code": "Codice sezionale",

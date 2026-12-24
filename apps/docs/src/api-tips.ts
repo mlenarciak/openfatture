@@ -691,12 +691,12 @@ const notes: Record<string, [string, string]> = {
     'VIES may be unavailable. Always allow manual input. The local pilot disables the external service.',
   ],
   listNumberingSeries: [
-    'Indica year per leggere un esercizio. Il numero mostrato è indicativo. Solo la finalizzazione lo assegna.',
-    'Use year to inspect a calendar year. Only finalization assigns the suggested next number.',
+    'Indica year per leggere un esercizio. Controlla numbering_authority prima di usare il numero indicativo.',
+    'Use year to inspect a calendar year. Check numbering_authority before using the suggested next number.',
   ],
   createNumberingSeries: [
-    'Verifica il prossimo progressivo e la data di passaggio prima di aprire il sezionale. Mantieni gli zeri iniziali nel codice.',
-    'Reconcile the next sequence and handover date before opening a register. Keep leading zeros in the code.',
+    'Verifica il prossimo progressivo e la data di passaggio prima di aprire il sezionale. Mantieni gli zeri iniziali nel codice. Solo il titolare può riservare un sezionale di prova al gestionale.',
+    'Reconcile the next sequence and handover date before opening a register. Keep leading zeros in the code. Only an owner can reserve a sandbox series for an ERP.',
   ],
   createCreditNote: [
     'Usa l’ID della fattura emessa e un riferimento nuovo. Per uno storno parziale indica righe di importo positivo.',

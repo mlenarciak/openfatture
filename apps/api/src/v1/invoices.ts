@@ -278,6 +278,9 @@ function invoiceOperations(options: Pick<LifecycleOptions, 'storage' | 'now'> & 
     if (code !== undefined) {
       const row = await seriesOf(scope, code);
       if (!row) items.push({ pointer: '/series', code: 'series_not_found', detail: SERIES_UNKNOWN[locale] });
+      if (row?.numbering_authority === 'erp') items.push({ pointer: '/series', code: 'numbering.external_writer',
+        detail: locale === 'it' ? 'Il gestionale assegna i numeri di questo sezionale. Scegli un sezionale OpenFatture.'
+          : 'Your ERP assigns numbers in this register. Choose an OpenFatture register.' });
       if (row?.not_before && invoice.date < row.not_before) items.push({
         pointer: '/date', code: 'numbering.before_opening',
         detail: locale === 'it' ? `Questo sezionale è aperto dal ${row.not_before}.` : `This series is open from ${row.not_before}.`,

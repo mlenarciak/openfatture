@@ -31,16 +31,19 @@ export function requireExpectedDocument(
   if (errors.length) throw new ProblemError('validation_failed', { errors });
 }
 
+const authority = z.enum(['openfatture', 'erp']).describe('The single number writer, fixed for the life of this series. ERP registers are sandbox-only.');
 const yearSchema = z.int().min(2000).max(2999);
 export const MAX_REGISTER_SEQUENCE = 999_999_999;
 const defaultFormat = '{seq}/{code}';
 // A fixed separator and the immutable, unique code keep registered numbers disjoint from each other
 // and from the existing unsuffixed FV sequence. Nine digits + slash + ten characters fit Numero.
 const example = {
-  object: 'numbering_series', id: 'ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF', livemode: false, code: '01', is_default: false,
+  object: 'numbering_series', numbering_authority: 'openfatture', id: 'ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF', livemode: false, code: '01', is_default: false,
   format: defaultFormat, year: 2026, last_date: '2026-12-03', not_before: '2026-12-04', next_invoice_number: 213, next_number: '213/01',
 };
 const register = z.strictObject({
+  numbering_authority: authority.optional().describe('Defaults to openfatture. Only an owner session can open a dedicated ERP register in test mode.'),
+  confirm_external_writer: z.literal(true).optional().describe('Required only for erp. Confirm this register is reserved for numbers supplied by the ERP.'),
   code: z.string().regex(/^[A-Z0-9][A-Z0-9_-]{0,9}$/).describe('Unique, case-sensitive series code. Preserve leading zeros. FV belongs to the default series.'),
   format: z.string().regex(/^\{seq(?::[1-9])?\}\/\{code\}$/).optional().describe('Defaults to {seq}/{code}, for example 17/01. Use {seq:4}/{code} for 0017/01.'),
   year: yearSchema.describe('First calendar year, current year in Rome or next year. Each later year starts at 1.'),
@@ -49,10 +52,11 @@ const register = z.strictObject({
   not_before: civilDateSchema.optional().describe('First permitted document date in the opening year. Defaults to last_date or 1 January.'),
 }).meta({ id: 'CreateNumberingSeriesRequest', examples: [{ code: '01', year: 2026, next_invoice_number: 213, last_date: '2026-12-03', not_before: '2026-12-04' }] });
 const view = z.object({
+  numbering_authority: authority,
   object: z.literal('numbering_series'), id: z.string().regex(SERIES_ID), livemode: z.boolean(), code: z.string(),
   opening_state: z.enum(['pending', 'approved']).optional(), opening_id: z.string().optional(),
   is_default: z.boolean(), format: z.string(), year: yearSchema, last_date: civilDateSchema.nullable(), not_before: civilDateSchema.nullable(),
-  next_invoice_number: z.int().positive().nullable(), next_number: z.string().nullable().describe('A preview only. Finalization assigns the actual number transactionally. Null if unavailable.'),
+  next_invoice_number: z.int().positive().nullable(), next_number: z.string().nullable().describe('A preview only. Ordinary invoice finalization assigns OpenFatture numbers. An ERP series shows the next number expected from the external system. Null if unavailable.'),
 }).meta({ id: 'NumberingSeries', examples: [example] });
 const pageSchema = z.object({
   object: z.literal('list'), data: z.array(view), has_more: z.boolean(), next_cursor: z.string().nullable(),
@@ -80,7 +84,7 @@ export function presentSeries(scope: TenantScope, series: Series, year: number, 
   const open = (counter !== undefined || year >= firstYear) && (!series.not_before || year >= Number(series.not_before.slice(0, 4)));
   const available = open && !counter?.opening_pending && (!(series.not_before || counter?.opening_id) || next <= MAX_REGISTER_SEQUENCE);
   return {
-    object: 'numbering_series' as const, id: series.id, code: series.code, is_default: series.default ?? false,
+    object: 'numbering_series' as const, numbering_authority: series.numbering_authority ?? 'openfatture' as const, id: series.id, code: series.code, is_default: series.default ?? false,
     format: series.format ?? '{seq}', livemode: scope.mode === 'live', year,
     not_before: counter?.opening_not_before ?? series.not_before ?? null, last_date: counter?.last_date ?? null,
     ...(counter?.opening_pending ? { opening_state: 'pending' as const, opening_id: counter.opening_pending } :
@@ -124,7 +128,7 @@ export function numberingRoutes(app: FastifyInstance, { storage, now }: { storag
   api.post('/numbering_series', {
     schema: {
       operationId: 'createNumberingSeries', summary: 'Open a numbering series', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Apri un sezionale' } },
-      description: 'Open an immutable annual register in this mode. Provide the reconciled next number, never a count of rows. Creating the same code again returns 409 and cannot reset a counter. Use the code in the series field of a draft. Owners, administrators or company:write keys.',
+      description: 'Open an immutable annual register in this mode. Provide the reconciled next number, never a count of rows. Creating the same code again returns 409 and cannot reset a counter. Use an OpenFatture code in the series field of a draft. Owners, administrators or company:write keys. In test mode only, an owner session can instead declare an erp series with confirm_external_writer. Its code is excluded from in-app numbering in every year.',
       security, 'x-openfatture-scopes': ['company:write'], headers, body: register,
       response: { 201: json('The newly opened register.', view), ...problemResponses },
     },
@@ -139,6 +143,14 @@ export function numberingRoutes(app: FastifyInstance, { storage, now }: { storag
     const invalid = (pointer: string, en: string, it: string) => {
       throw new ProblemError('validation_failed', { errors: [{ pointer, code: 'numbering.invalid_opening', detail: request.locale === 'it' ? it : en }] });
     };
+    const numbering_authority = request.body.numbering_authority ?? 'openfatture';
+    const external = numbering_authority === 'erp';
+    if (external && (scope.mode !== 'test' || access.actor.type !== 'user' ||
+        access.subject.kind !== 'person' || access.subject.role !== 'owner')) throw new ProblemError('permission_denied');
+    if (external !== !!request.body.confirm_external_writer) {
+      invalid('/confirm_external_writer', 'Confirm the external writer only for a dedicated ERP register.',
+        'Conferma la numerazione esterna solo per un sezionale dedicato al gestionale.');
+    }
     if (year !== currentYear && year !== currentYear + 1) invalid('/year', 'Choose the current year or next year.', 'Scegli l’anno in corso o quello successivo.');
     if (last_date && (!last_date.startsWith(year + '-') || last_date > today || next === 1)) {
       invalid('/last_date', 'Check the last assigned date and next number.', 'Controlla la data dell’ultimo numero assegnato e il prossimo numero.');
@@ -150,9 +162,13 @@ export function numberingRoutes(app: FastifyInstance, { storage, now }: { storag
     if (code === 'FV' || await findSeries(storage, scope, code)) throw new ProblemError('numbering_series_exists');
     const id = `ser_${ulid(stamp.getTime())}`;
     const tenant = stampOf(scope);
-    const row = { object: 'numbering_series' as const, id, code, default: false, format, not_before, start: 1, livemode: scope.mode === 'live', created: stamp.toISOString(), updated: stamp.toISOString(), version: 1 };
+    const row = { object: 'numbering_series' as const, id, code, numbering_authority, default: false, format, not_before, start: 1, livemode: scope.mode === 'live', created: stamp.toISOString(), updated: stamp.toISOString(), version: 1 };
     const counter = { object: 'series_counter', series: id, year, next, ...(last_date ? { last_date } : {}) };
     const unit = repository.unitOfWork(scope, access.actor, access.company.sandbox_only ? { sandbox: true } : {});
+    if (external && access.actor.type === 'user') {
+      unit.check(keys.companyMember(scope, access.actor.subject),
+        when.and(when.eq('subject', access.actor.subject), when.eq('role', 'owner')), 'operator');
+    }
     unit.include(claimGuard(seriesCodeKey(scope, code), id, scope), 'code');
     unit.put({ ...keys.entity(scope, 'SER', id), tenant, ...row }, { when: when.itemAbsent, label: 'series' });
     unit.put({ ...counterKey(scope, id, year), tenant, ...counter }, { when: when.itemAbsent, label: 'counter' });
@@ -160,7 +176,7 @@ export function numberingRoutes(app: FastifyInstance, { storage, now }: { storag
     try {
       await unit.commit({
         event: { type: 'numbering_series.created', object: data },
-        audit: { action: 'numbering_series.create', target: id, details: { code, year, next, not_before, format } },
+        audit: { action: 'numbering_series.create', target: id, details: { code, year, next, not_before, format, numbering_authority } },
       });
     } catch (error) {
       if (!(error instanceof UnitOfWorkConflict)) throw error;

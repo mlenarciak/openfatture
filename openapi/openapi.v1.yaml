@@ -9240,6 +9240,12 @@ components:
     NumberingSeries:
       type: object
       properties:
+        numbering_authority:
+          type: string
+          enum:
+            - openfatture
+            - erp
+          description: The single number writer, fixed for the life of this series. ERP registers are sandbox-only.
         object:
           type: string
           const: numbering_series
@@ -9288,11 +9294,12 @@ components:
               maximum: 9007199254740991
             - type: "null"
         next_number:
-          description: A preview only. Finalization assigns the actual number transactionally. Null if unavailable.
+          description: A preview only. Ordinary invoice finalization assigns OpenFatture numbers. An ERP series shows the next number expected from the external system. Null if unavailable.
           type:
             - string
             - "null"
       required:
+        - numbering_authority
         - object
         - id
         - livemode
@@ -9306,6 +9313,7 @@ components:
         - next_number
       examples:
         - object: numbering_series
+          numbering_authority: openfatture
           id: ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF
           livemode: false
           code: "01"
@@ -9341,6 +9349,7 @@ components:
         - object: list
           data:
             - object: numbering_series
+              numbering_authority: openfatture
               id: ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF
               livemode: false
               code: "01"
@@ -9381,7 +9390,9 @@ components:
           const: none
         numbering_authority:
           type: string
-          const: openfatture
+          enum:
+            - openfatture
+            - erp
         filing_status:
           type: string
           enum:
@@ -29983,6 +29994,16 @@ components:
     CreateNumberingSeriesRequest:
       type: object
       properties:
+        numbering_authority:
+          description: Defaults to openfatture. Only an owner session can open a dedicated ERP register in test mode.
+          type: string
+          enum:
+            - openfatture
+            - erp
+        confirm_external_writer:
+          description: Required only for erp. Confirm this register is reserved for numbers supplied by the ERP.
+          type: boolean
+          const: true
         code:
           type: string
           pattern: ^[A-Z0-9][A-Z0-9_-]{0,9}$
@@ -41654,7 +41675,7 @@ paths:
       summary: Open a numbering series
       tags:
         - Invoices
-      description: Open an immutable annual register in this mode. Provide the reconciled next number, never a count of rows. Creating the same code again returns 409 and cannot reset a counter. Use the code in the series field of a draft. Owners, administrators or company:write keys.
+      description: Open an immutable annual register in this mode. Provide the reconciled next number, never a count of rows. Creating the same code again returns 409 and cannot reset a counter. Use an OpenFatture code in the series field of a draft. Owners, administrators or company:write keys. In test mode only, an owner session can instead declare an erp series with confirm_external_writer. Its code is excluded from in-app numbering in every year.
       requestBody:
         required: true
         content:

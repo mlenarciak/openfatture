@@ -29,6 +29,7 @@ function Comparison({ report }: { report: Preview }) {
     <dl className="grid gap-1">
       <dt>{t('files.supplier')}</dt><dd>{report.supplier?.name} {report.supplier?.vat_number}</dd>
       <dt>{t('files.customer')}</dt><dd>{report.buyer?.name} {report.buyer?.vat_number}</dd>
+      {report.series && <><dt>{t('erp.label')}</dt><dd>{t(report.numbering_authority === 'erp' ? 'erp.external' : 'erp.internal')}</dd></>}
       <dt>{t('files.next')}</dt><dd>{report.series ?? '—'} · {report.next_number ?? '—'}</dd>
       <dt>{t('files.documents')}</dt>{report.documents.map(doc => <dd key={doc.index}>
         {doc.number ?? '—'} · {doc.date ?? '—'} · {doc.document_total ?? '—'} {doc.currency}
