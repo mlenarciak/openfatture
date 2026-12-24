@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { ConditionFailedError, TransactionConflictError, when, type Key, type KeyValueStore, type StartKey, type WriteOp } from '@openfatture/storage';
+import { ConditionFailedError, TransactionConflictError, when, type Changes, type Condition, type Key, type KeyValueStore, type StartKey, type WriteOp } from '@openfatture/storage';
 import { COMPANY_ID, invitationAddress, keys, Repository, tenantScope, WORK_SHARDS } from './index.js';
 import { ownerCondition } from './owner.js';
 import { alertIndex, currentOwner, preference } from './webhook-notifications.js';
@@ -32,11 +32,14 @@ export function alertRunner({ kv, clock = Date.now, verified, send }: AlertPorts
     const scope = tenantScope({ account: company.account, company: id, mode });
     const row = preference(scope, key, await repo.read(scope, key));
     if (!row?.enabled || !row.next_check_at || row.next_check_at > iso(clock())) return 'stale' as const;
-    const guard = when.and(when.eq('revision', row.revision), when.eq('enabled', true), when.eq('subject', row.subject));
+    // Any preference edit, including opt-out, replaces this random revision. Keep the worker's write
+    // grant off subject, enabled and all fiscal attributes. Even singleton changes use TransactWriteItems.
+    const guard = when.eq('alert_revision', row.alert_revision);
+    const update = (changes: Changes, condition: Condition = guard) => kv.transact([{ update: key, changes, when: condition }]);
     const owner = await repo.companyMember(scope, row.subject);
     if (!currentOwner(row, owner)) {
       // Retire this job. A subsequent grant must give its own explicit consent.
-      await kv.update(key, { set: { revision: randomUUID(), next_check_at: null }, remove: ['gsi2pk', 'gsi2sk'] }, guard);
+      await update({ set: { alert_revision: randomUUID(), next_check_at: null }, remove: ['gsi2pk', 'gsi2sk'] });
       return 'retired' as const;
     }
     const page = await kv.query({ ...timelineQuery(scope, 'webhook_endpoints'), consistent: true, limit: 17 });
@@ -48,17 +51,17 @@ export function alertRunner({ kv, clock = Date.now, verified, send }: AlertPorts
     });
     const seen = disabled.map(fingerprint);
     const fresh = disabled.filter(hook => !row.seen.includes(fingerprint(hook)));
-    const next = (ms: number) => ({ revision: randomUUID(), last_checked_at: iso(clock()), next_check_at: iso(ms), ...alertIndex(key, iso(ms)) });
+    const next = (ms: number) => ({ alert_revision: randomUUID(), last_checked_at: iso(clock()), next_check_at: iso(ms), ...alertIndex(key, iso(ms)) });
     const tick = () => (Math.floor(clock() / period) + 1) * period;
     if (!fresh.length) {
-      await kv.update(key, { set: { ...next(tick()), seen, verification_pending: false } }, guard);
+      await update({ set: { ...next(tick()), seen, verification_pending: false } });
       return 'quiet' as const;
     }
     let unavailable = false;
     const address = invitationAddress.safeParse(await verified(owner.subject).catch(() => { unavailable = true; }));
     if (!address.success) {
       // Keep the incidents unconsumed. A later check must re-read grant, destination and mailbox.
-      await kv.update(key, { set: { ...next(tick()), verification_pending: true } }, guard);
+      await update({ set: { ...next(tick()), verification_pending: true } });
       return unavailable ? 'failed' as const : 'pending' as const;
     }
 
@@ -79,7 +82,7 @@ export function alertRunner({ kv, clock = Date.now, verified, send }: AlertPorts
     const accepted = await send(address.data, row.locale).catch(() => false);
     if (!accepted) return 'unconfirmed' as const;
     try {
-      await kv.update(key, { set: { last_result: 'accepted', revision: randomUUID() } }, when.eq('revision', attempt.revision));
+      await update({ set: { last_result: 'accepted', alert_revision: randomUUID() } }, when.eq('alert_revision', attempt.alert_revision));
     } catch (error) {
       // Do not restore an opt-out or overwrite a later preference.
       if (!raced(error)) throw error;

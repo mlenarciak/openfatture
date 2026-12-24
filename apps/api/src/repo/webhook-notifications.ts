@@ -16,7 +16,7 @@ export const notification = z.strictObject({
   object: z.literal('webhook_notification'), company: z.string().regex(COMPANY_ID), livemode: z.boolean(),
   ...options, ...history, version: z.int().positive(),
   subject: z.string().regex(/^[0-9A-Za-z_-]{1,128}$/), joined: z.iso.datetime(), grant: z.int().positive().nullable(),
-  updated: z.iso.datetime(), revision: z.uuid(), next_check_at: z.iso.datetime().nullable(),
+  updated: z.iso.datetime(), alert_revision: z.uuid(), next_check_at: z.iso.datetime().nullable(),
   seen: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(16),
 });
 export type Preference = z.output<typeof notification>;

@@ -10,7 +10,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
  * Reserved concurrency per OpenFatture function (plan §4.9, SEC-05); the sum stays ≤ 150 of the account's 400. The two
  * Cognito triggers of UsersV2 share the plan's "triggers 5".
  */
-export const RESERVED_CONCURRENCY = { api: 60, fatturapaWorker: 20, ops: 2, preSignUp: 3, customMessage: 2, streamRouter: 5, scheduler: 2, recurringDrafts: 1, providerWorker: 5, webhookDelivery: 10, sdiSender: 3, sdiReceipts: 4, sdiSignature: 4 } as const;
+export const RESERVED_CONCURRENCY = { api: 60, fatturapaWorker: 20, ops: 2, preSignUp: 3, customMessage: 2, streamRouter: 5, scheduler: 2, recurringDrafts: 1, providerWorker: 5, webhookDelivery: 10, webhookAlerts: 1, sdiSender: 3, sdiReceipts: 4, sdiSignature: 4 } as const;
 export const RESERVED_CONCURRENCY_CEILING = 150;
 /** Monthly cost budget for resources tagged Application=openfatture (plan §4.9, §4.10: ≈ $50 today plus ≈ $20–24 planned). */
 export const DEFAULT_MONTHLY_BUDGET_USD = 100;
