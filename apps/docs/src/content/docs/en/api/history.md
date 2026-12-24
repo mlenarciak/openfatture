@@ -70,6 +70,33 @@ node history.mjs verify ./handover-01 "$PINNED_ROOT"
 
 Verify the chain from 64 zeros through `previous_sha256`. For each record omit `record_sha256` and hash UTF-8 compact JSON with recursively sorted keys and unchanged array order. Compare the final digest with the independent root. Report totals are unnetted source amounts in cents for EUR, split by direction, month, document type and currency. Check missing fields, unresolved records, duplicates and gaps against external controls. This only proves the imported set. If a working copy expired, repeat its exact original bundle and export again to a new directory.
 
+## Reconcile a closed month offline
+
+Use the same client on a restored archive. Run it without credentials. Keep the two control files independent of the downloaded journal. Generating them from the journal would conceal omissions.
+
+1. Prepare `provider.ndjson` from the old provider’s originals, notices and transmission log. Use the import format above, including the original SHA-256, with one complete **latest** bundle per source, direction and reference. Keep every attempt and supporting file in its original order, including rejections. Carry over the exact `expected` rows and any `revises` pointer from the import log. Remove duplicate retries of the same bundle.
+2. Take `register.ndjson` from the signed-off books. Start with one header for a single company, mode, provider and nonempty period within one calendar year. Use the inclusive document months. Count each referenced file, including the original and repeated copies, before deduplication. Use independent totals for records, files, attempts and bodies.
+3. Add a row per in-period body. Keep its original 1-based position even if another body falls outside the period. Include the whole provider bundle once if any body qualifies. `supplier_id` and `buyer_id` use `VAT:IT:01234567897` with the actual country and number, or `CF:` followed by the tax code if there is no VAT ID. Enter exact two-decimal strings in the document currency. Adapt these synthetic values to your controls.
+
+```text
+{"object":"history_register.v1","company":"cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB","livemode":false,"company_vat_number":"01234567897","source":"aruba","from_month":"2026-12","through_month":"2026-12","records":1,"bodies":1,"attempts":1,"files":2}
+{"direction":"outbound","reference":"sale:1","body_index":1,"date":"2026-12-01","number":"FV-12/2026","supplier_id":"VAT:IT:01234567897","buyer_id":"VAT:IT:73635221994","document_type":"TD01","currency":"EUR","document_total":"1878.80","taxable":"1540.00","tax":"338.80"}
+```
+
+```sh
+node history.mjs reconcile ./handover-01 "$PINNED_ROOT" provider.ndjson register.ndjson
+```
+
+The command verifies the **entire** chain and all stored bytes first. It compares current evidence and register entries one by one. Totals are grouped by direction, month, type and currency in minor units. A credit stays separate from a sale. `matched` counts matching bundles, file sets, attempt lists and bodies. Review `status` even when all counts match.
+
+| Exit | Decision |
+| --- | --- |
+| `0` | `matched` with no findings. Keep the report, original controls and independently held root together for the accountant. |
+| `2` | `needs_review`. Investigate each line or journal sequence. The first 50 issues are listed. `omitted` counts the rest. Missing dates, an earlier rejection, multiple bodies and credits can require review even with identical bytes. |
+| `1` | Invalid input, broken archive, wrong checkpoint or read failure. Restore or correct the source and rerun. |
+
+Protect the report as accounting data. `provider_sha256` and `register_sha256` cover each input as UTF-8 lines with one LF after each line. Keep the source files separately to reproduce them. The comparison cannot verify acceptance by SdI, authorize dispatch or a credit, or establish statutory preservation. Keep provider access until the business and accountant resolve open items.
+
 ## Review a credit against an earlier sale
 
 Keep the complete register, every original, the receipts and your independent reconciliation privately. Check the right to make the correction and its timing with your accountant. See the [Agenzia guide for TD04](https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf#page=8) for the reference to the original document.

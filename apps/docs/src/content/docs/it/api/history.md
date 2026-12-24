@@ -70,6 +70,33 @@ node history.mjs verify ./handover-01 "$PINNED_ROOT"
 
 Verifica la catena partendo da 64 zeri tramite `previous_sha256`. Per ogni voce ometti `record_sha256` e calcola SHA-256 del JSON compatto UTF-8 con chiavi ordinate ricorsivamente e array nell’ordine originale. Confronta l’ultima impronta con quella indipendente. Il rapporto somma gli importi originali senza compensazioni, in centesimi per gli euro, per direzione, mese, tipo di documento e valuta. Controlla campi mancanti, eccezioni, duplicati e lacune con i dati esterni. La verifica riguarda solo i dati importati. Se una copia di lavoro è scaduta, ripeti il caricamento identico e poi l’esportazione in una nuova cartella.
 
+## Riconciliare un mese chiuso senza connessione
+
+Usa lo stesso client su una copia ripristinata dell’archivio, senza credenziali. Prepara i due file di controllo da fonti indipendenti. Se li ricavi dal giornale scaricato, rischi di nascondere eventuali omissioni.
+
+1. Prepara `provider.ndjson` con gli originali, le notifiche e il registro degli invii del gestore precedente. Usa il formato di importazione sopra descritto, compresa l’impronta SHA-256 dell’originale. Inserisci una sola volta **l’ultima versione completa** per fonte, direzione e riferimento. Conserva l’ordine dei tentativi e dei file, inclusi gli scarti. Riporta le righe `expected` e l’eventuale puntatore `revises` dal registro dell’importazione. Elimina le ripetizioni identiche del caricamento.
+2. Ricava `register.ndjson` dai registri verificati con il commercialista. Inizia con un’intestazione per una sola attività, modalità, fonte e un periodo non vuoto dello stesso anno solare. Gli estremi del periodo fanno riferimento alla data del documento e sono inclusi. Conta i file prima di eliminare i duplicati, inclusi gli originali e i riferimenti ripetuti. Usa conteggi indipendenti per voci, file, tentativi e corpi.
+3. Aggiungi una riga per ciascun corpo del periodo. Conserva la posizione originale a partire da 1 anche se un altro corpo cade fuori dal periodo. Includi una sola volta il gruppo completo di file se almeno un corpo rientra nel periodo. Per `supplier_id` e `buyer_id` usa il formato `VAT:IT:01234567897` con paese e partita IVA effettivi. In assenza di partita IVA usa `CF:` seguito dal codice fiscale. Indica gli importi in valuta del documento come stringhe con due decimali. Adatta questi dati di esempio ai tuoi controlli.
+
+```text
+{"object":"history_register.v1","company":"cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB","livemode":false,"company_vat_number":"01234567897","source":"aruba","from_month":"2026-12","through_month":"2026-12","records":1,"bodies":1,"attempts":1,"files":2}
+{"direction":"outbound","reference":"sale:1","body_index":1,"date":"2026-12-01","number":"FV-12/2026","supplier_id":"VAT:IT:01234567897","buyer_id":"VAT:IT:73635221994","document_type":"TD01","currency":"EUR","document_total":"1878.80","taxable":"1540.00","tax":"338.80"}
+```
+
+```sh
+node history.mjs reconcile ./handover-01 "$PINNED_ROOT" provider.ndjson register.ndjson
+```
+
+Il comando verifica prima **l’intera catena** e tutti i file salvati. Confronta poi le prove correnti e le registrazioni una per una. I totali sono espressi in unità minime per direzione, mese, tipo e valuta. Le note di credito restano separate dalle vendite. `matched` conta le voci, i file, i tentativi e i corpi che coincidono. Controlla `status` anche se tutti i conteggi tornano.
+
+| Codice di uscita | Come procedere |
+| --- | --- |
+| `0` | `matched` senza rilievi. Conserva il rapporto, le fonti originali e l’impronta indipendente per il commercialista. |
+| `2` | `needs_review`. Controlla la riga indicata o il numero di sequenza nel giornale. Il rapporto mostra i primi 50 rilievi e indica in `omitted` quanti ne restano. Date mancanti, scarti precedenti, più corpi e note di credito possono richiedere un controllo anche a parità di file. |
+| `1` | Dati non validi, archivio danneggiato, impronta errata o errore di lettura. Ripristina la fonte o correggila e ripeti il controllo. |
+
+Proteggi il rapporto come dato contabile. `provider_sha256` e `register_sha256` coprono le rispettive righe UTF-8 con un carattere LF dopo ogni riga. Conserva i file originali separatamente per riprodurre le impronte. Il confronto non certifica l’esito dello SdI né la conservazione a norma e non autorizza invii o storni. Mantieni l’accesso al vecchio gestore fino alla risoluzione delle anomalie con il commercialista.
+
 ## Verificare uno storno su una vendita precedente
 
 Conserva in privato il registro completo, gli originali, le ricevute e il riscontro indipendente. Verifica con il commercialista il presupposto e i termini della rettifica. Per gli estremi del documento collegato consulta la [guida dell’Agenzia sul TD04](https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf#page=8).

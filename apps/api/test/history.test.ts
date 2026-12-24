@@ -123,15 +123,19 @@ for (const dynamo of endpoint ? [false, true] : [false]) describe(dynamo ? 'hist
   });
 });
 
-it('imports one synthetic year twice and reproduces every file and checked revision from the frozen pages', async () => {
-  const h = await setup();
-  const year = Array.from({ length: 12 }, (_, i) => {
+function annualSales() {
+  return Array.from({ length: 12 }, (_, i) => {
     const date = '2026-' + String(i + 1).padStart(2, '0') + '-01';
     const contents = xml.replace('2026-12-01', date).replace('FV-12/2026', 'FV-' + (i + 1) + '/2026');
     return { ...original, sdi_id: String(18000 + i), reference: 'row:' + i, sha256: hash(contents), content_base64: base64(contents),
       expected: [{ ...original.expected[0], date, number: 'FV-' + (i + 1) + '/2026' }],
       attempts: [{ ...original.attempts[0], sdi_id: String(18000 + i), file_sha256: hash(contents) }] };
   });
+}
+
+it('imports one synthetic year twice and reproduces every file and checked revision from the frozen pages', async () => {
+  const h = await setup();
+  const year = annualSales();
   const expected = [];
   for (const payload of year) expected.push(await h.load(payload));
   for (const [i, payload] of year.entries()) expect(await h.load(payload, 200)).toEqual(expected[i]);
@@ -276,6 +280,201 @@ it('runs the downloadable client with a real local key, exports private bytes, c
     expect(h.dispatchJob).not.toHaveBeenCalled();
   } finally { await rm(dir, { recursive: true, force: true }); }
 }, 15000);
+
+const registerSale = {
+  direction: 'outbound', reference: 'sale:1', body_index: 1, date: '2026-12-01', number: 'FV-12/2026',
+  supplier_id: 'VAT:IT:' + vat, buyer_id: 'VAT:IT:73635221994', document_type: 'TD01', currency: 'EUR',
+  document_total: '1878.80', taxable: '1540.00', tax: '338.80',
+};
+function purchaseBundle(reference: string, seller: string, sdi_id: string) {
+  const bundle = purchase(reference, seller);
+  const bytes = Buffer.from(bundle.content_base64, 'base64').toString();
+  return {
+    payload: { ...bundle, sha256: hash(bytes), sdi_id, expected: [{ ...original.expected[0], supplier_vat: seller }] },
+    control: { ...registerSale, reference, direction: 'inbound', supplier_id: 'VAT:IT:' + seller, buyer_id: 'VAT:IT:' + vat },
+  };
+}
+
+async function restoredHistory(h: Awaited<ReturnType<typeof setup>>) {
+  const origin = await h.app.listen({ host: '127.0.0.1', port: 0 });
+  const dir = await mkdtemp(join(tmpdir(), 'openfatture-check-'));
+  const archive = join(dir, 'archive');
+  const source = join(dir, 'source.ndjson');
+  const register = join(dir, 'register.ndjson');
+  const path = fileURLToPath(new URL('../../docs/public/examples/history.mjs', import.meta.url));
+  const key = h.key({ account: h.c.account, company: h.c.id }, 'test', ['exports:read']);
+  const run = promisify(execFile);
+  const cleanup = () => rm(dir, { recursive: true, force: true });
+  const { stdout } = await run(process.execPath, [path, 'export', archive], { env: {
+    OF_ORIGIN: origin, OF_MODE: 'test', OF_API_KEY: key, OF_COMPANY: h.c.id,
+  } }).catch(async error => { await cleanup(); throw error; });
+  const root = JSON.parse(stdout.split('\n')[0]!).pinned_root as string;
+  const header = { object: 'history_register.v1', company: h.c.id, company_vat_number: vat, livemode: false, source: 'aruba',
+    from_month: '2026-12', through_month: '2026-12', records: 1, bodies: 1, attempts: 1, files: 2 };
+  const ndjson = (rows: object[]) => rows.map(row => JSON.stringify(row)).join('\n') + '\n';
+  async function check(provider: object[], book: object[], control: object, exit = 0, pin = root) {
+    await writeFile(source, ndjson(provider));
+    await writeFile(register, ndjson([{ ...header, ...control }, ...book]));
+    const command = [path, 'reconcile', archive, pin, source, register];
+    const res = await run(process.execPath, command, { env: {} })
+      .then(data => ({ ...data, code: 0 }), (err: { code: number; stdout: string; stderr: string }) => err);
+    expect(res.code, res.stdout + res.stderr).toBe(exit);
+    for (const secret of [key, vat, '73635221994', 'FV-12/2026', 'sale:1', 'attempt:1', '<example/>', 'supplier.xml']) {
+      expect(res.stdout + res.stderr).not.toContain(secret);
+    }
+    if (exit === 1) {
+      expect(res.stdout).toBe('');
+      expect(res.stderr.length).toBeGreaterThan(0);
+      return;
+    }
+    expect(res.stderr).toBe('');
+    const report = JSON.parse(res.stdout);
+    expect(report.provider_sha256).toBe(hash(ndjson(provider)));
+    expect(report.register_sha256).toBe(hash(ndjson([{ ...header, ...control }, ...book])));
+    expect(report).toMatchObject({ root_sha256: root, status: exit === 0 ? 'matched' : 'needs_review',
+      dispatch_allowed: false, credit_allowed: false, outcome_verified: false, preservation_verified: false });
+    return report;
+  }
+  return { archive, check, cleanup };
+}
+
+it('reconciles an independently controlled closed month after two imports and detects missing or substituted items offline', async () => {
+  const h = await setup();
+  const before = (await h.get('/v1/numbering_series')).json();
+  const incomplete = { ...original, evidence: [] };
+  const sale = { ...original, revises: (await h.load(incomplete)).id };
+  const a = purchaseBundle('supplier:1', '12345678903', '18211');
+  const b = purchaseBundle('supplier:2', '20150261996', '18212');
+  const source = [sale, a.payload, b.payload];
+  const book = [b.control, a.control, registerSale];
+  const control = { records: 3, bodies: 3, attempts: 1, files: 6 };
+  const november = xml.replace('2026-12-01', '2026-11-03').replace('FV-12/2026', 'FV-11/2026');
+  const earlier = { ...original, reference: 'november', sdi_id: '18213', attempts: [], evidence: [], expected: [],
+    content_base64: base64(november), sha256: hash(november) };
+  for (const status of [201, 200]) {
+    if (status === 200) expect((await h.load(incomplete, status)).id).toBe(sale.revises);
+    for (const row of source) expect((await h.load(row, status)).findings).toEqual([]);
+    expect((await h.load(earlier, status)).findings).toContain('missing_attempts');
+  }
+  expect((await h.get('/v1/numbering_series')).json()).toEqual(before);
+  const { archive, check, cleanup } = await restoredHistory(h);
+  try {
+    const report = await check(source, book, control);
+    expect(report).toMatchObject({ observed: control, matched: control, differences: 0, issues: [], omitted: 0, verified_entries: 5 });
+    const sales = { group: ['outbound', '2026-12', 'TD01', 'EUR'], bodies: 1, document_total: '187880', taxable: '154000', tax: '33880' };
+    const purchases = { group: ['inbound', '2026-12', 'TD01', 'EUR'], bodies: 2, document_total: '375760', taxable: '308000', tax: '67760' };
+    expect(report.journal_totals).toEqual(report.register_totals);
+    for (const list of [report.journal_totals, report.register_totals]) {
+      expect(list).toHaveLength(2);
+      expect(list).toEqual(expect.arrayContaining([expect.objectContaining(sales), expect.objectContaining(purchases)]));
+    }
+    // A one-cent difference and a supplier swap cannot cancel through control totals.
+    const swapped = [{ ...b.control, supplier_id: a.control.supplier_id, tax: '338.79' },
+      { ...a.control, supplier_id: b.control.supplier_id, tax: '338.81' }, registerSale];
+    const mismatch = await check(source, swapped, control, 2);
+    expect(mismatch.differences).toBe(2);
+    expect(mismatch.issues[0]).toMatchObject({ code: 'register_difference', fields: ['tax', 'supplier_id'] });
+    const changed = { ...sale, attempts: [{ ...sale.attempts[0], status: 'not_delivered' }],
+      evidence: [{ ...sale.evidence[0], content_base64: base64('<changed/>') }] };
+    const errors = await check([changed, a.payload, a.payload], [b.control, b.control, registerSale], { ...control, attempts: 2 }, 2);
+    for (const code of ['duplicate_register_body', 'missing_register_body', 'attempt_difference', 'file_difference',
+      'control_count', 'duplicate_provider_record', 'missing_provider_record']) expect(errors.issues).toContainEqual(expect.objectContaining({ code }));
+    expect(errors.matched.attempts).toBe(0);
+    const wrong = await check([original, ...source.slice(1)], book, control, 2);
+    expect(wrong.issues).toEqual([{ code: 'provider_difference', sequence: 2, provider_line: 1 }]);
+    const overflow = await check(source, [...book, ...Array(52).fill(a.control)], control, 2);
+    expect(overflow.issues).toHaveLength(50);
+    expect(overflow.omitted).toBe(2);
+    await check(source, book, { ...control, livemode: true }, 1);
+    await check(source, book, { ...control, company_vat_number: '12345678903' }, 1);
+    await check(source, book, { ...control, records: 0 }, 1);
+    await check(source, book, { ...control, through_month: '2026-13' }, 1);
+    await check(source, [{ ...registerSale, date: '2026-11-31' }], control, 1);
+    await check(source, book, control, 1, 'f'.repeat(64));
+    await check([{ ...sale, sha256: 'f'.repeat(64) }], book, control, 1);
+    // An unselected month still has to pass the complete archive check.
+    await writeFile(join(archive, 'files', earlier.sha256 + '.bin'), 'changed');
+    await check(source, book, control, 1);
+    expect(h.dispatchJob).not.toHaveBeenCalled();
+  } finally { await cleanup(); }
+}, 15000);
+
+it('restores a year with a rejected predecessor, a linked credit, equal supplier numbers and a split purchase twice', async () => {
+  const h = await setup();
+  const sales = annualSales();
+  const attempt = { reference: 'first', status: 'rejected', sdi_id: '18225', file_sha256: hash(xml + ' ') };
+  const last = sales.at(-1)!;
+  const retry = { ...last, attempts: [attempt, ...last.attempts],
+    evidence: [{ kind: 'attempt_original', file_name: 'prior.xml', content_base64: base64(xml + ' '), attempt: 'first' },
+      { kind: 'notice', file_name: 'NS.xml', content_base64: base64('<notice/>'), attempt: 'first' }, ...last.evidence] };
+  const creditXml = xml.replace('TD01', 'TD04').replace('FV-12/2026', 'NC-1/2026').replace('</DatiGeneraliDocumento>',
+    '</DatiGeneraliDocumento><DatiFattureCollegate><IdDocumento>FV-1/2026</IdDocumento><Data>2026-01-01</Data></DatiFattureCollegate>');
+  const credit = { ...original, reference: 'credit:1', sdi_id: '18226', sha256: hash(creditXml), content_base64: base64(creditXml),
+    expected: [{ ...original.expected[0], number: 'NC-1/2026', document_type: 'TD04' }],
+    attempts: [{ ...original.attempts[0], sdi_id: '18226', file_sha256: hash(creditXml) }] };
+  const a = purchaseBundle('supplier:1', '12345678903', '18211');
+  const b = purchaseBundle('supplier:2', '20150261996', '18212');
+  const first = Buffer.from(a.payload.content_base64, 'base64').toString();
+  const body = first.match(/<FatturaElettronicaBody>[\s\S]+?<\/FatturaElettronicaBody>/)![0]!;
+  const extra = body.replace('FV-12/2026', 'FV-13/2026').replace('2026-12-01', '2026-11-30');
+  const contents = first.replace(body, extra + body);
+  const split = { ...a.payload, content_base64: base64(contents), sha256: hash(contents), expected: [
+    { ...a.payload.expected[0], number: 'FV-13/2026', date: '2026-11-30' }, { ...a.payload.expected[0], body_index: 2 },
+  ] };
+  const sources = [...sales.slice(0, -1), retry, credit, split, b.payload];
+  const initial = (await h.get('/v1/numbering_series')).json();
+  for (const status of [201, 200]) for (const [i, row] of sources.entries()) {
+    const record = await h.load(row, status);
+    expect(record.sequence).toBe(i + 1);
+    if (row === credit) expect(record.documents[0]!.referenced_invoices).toEqual([{ number: 'FV-1/2026', date: '2026-01-01' }]);
+  }
+  expect((await h.get('/v1/numbering_series')).json()).toEqual(initial);
+  expect(h.dispatchJob).not.toHaveBeenCalled();
+  const book = sales.map(({ reference }, i) => ({ ...registerSale, reference,
+    date: '2026-' + String(i + 1).padStart(2, '0') + '-01', number: 'FV-' + (i + 1) + '/2026' }));
+  const correction = { ...registerSale, reference: 'credit:1', number: 'NC-1/2026', document_type: 'TD04' };
+  const second = { ...a.control, body_index: 2 };
+  const november = { ...a.control, number: 'FV-13/2026', date: '2026-11-30' };
+  const control = { records: 15, bodies: 16, attempts: 14, files: 32 };
+  const { check, cleanup } = await restoredHistory(h);
+  try {
+    const year = await check(sources, [...book, correction, november, second, b.control], { ...control, from_month: '2026-01' }, 2);
+    expect(year).toMatchObject({ verified_entries: 15, observed: control, matched: control, differences: 3 });
+    expect(year.issues).toEqual([
+      { code: 'review_rejected_attempt', sequence: 12 }, { code: 'review_credit_requires_reconciliation', sequence: 13 },
+      { code: 'review_multiple_bodies', sequence: 14 },
+    ]);
+    const december = { records: 4, bodies: 4, attempts: 3, files: 10 };
+    const close = await check([retry, credit, split, b.payload], [book.at(-1)!, correction, second, b.control], december, 2);
+    expect(close).toMatchObject({ verified_entries: 15, observed: december, matched: december, differences: 3 });
+    expect(close.journal_totals).toEqual(close.register_totals);
+    expect(close.journal_totals).toHaveLength(3);
+    expect(close.journal_totals[2]).toMatchObject({ group: ['outbound', '2026-12', 'TD04', 'EUR'], document_total: '187880' });
+    // Dropping the pre-rejection bytes and attempt is visible even though the last original still matches.
+    const short = await check([last, credit, split, b.payload], [book.at(-1)!, correction, second, b.control], december, 2);
+    expect(short.matched).toEqual({ records: 3, bodies: 4, attempts: 1, files: 6 });
+    expect(short.issues).toContainEqual({ code: 'attempt_difference', provider_line: 1, sequence: 12 });
+    expect(short.issues).toContainEqual({ code: 'file_difference', provider_line: 1, sequence: 12 });
+  } finally { await cleanup(); }
+}, 15000);
+
+it('keeps undated evidence in review and counts unpaired controls with no inferred filing outcome', async () => {
+  const h = await setup();
+  await h.load();
+  const bytes = 'unclassified';
+  const uncertain = { source: 'aruba', reference: 'unreadable', direction: 'inbound', company_vat_number: vat,
+    file_name: 'file.xml', content_base64: base64(bytes), sha256: hash(bytes), allow_unreadable: true };
+  await h.load(uncertain);
+  const { check, cleanup } = await restoredHistory(h);
+  try {
+    const report = await check([original, { ...original, reference: 'other' }], [registerSale, { ...registerSale, reference: 'other' }], {}, 2);
+    expect(report.issues).toEqual(expect.arrayContaining([
+      { code: 'unknown_period', sequence: 2 }, { code: 'missing_provider_record', sequence: 2 },
+      { code: 'extra_register_body', register_line: 3 }, { code: 'extra_provider_record', provider_line: 2 },
+    ]));
+    expect(report.matched).toEqual({ records: 1, bodies: 1, attempts: 1, files: 2 });
+  } finally { await cleanup(); }
+});
 
 it('writes binary evidence once under the mode and company, checks collisions and keeps it outside PDF sources', async () => {
   const bytes = Buffer.from([0x30, 0x82, 0, 0xff, 0x80]);
