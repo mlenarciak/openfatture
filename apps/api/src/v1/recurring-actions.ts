@@ -1,10 +1,11 @@
-import { todayInRome } from '@openfatture/domain';
+import { todayInRome, type CivilDate } from '@openfatture/domain';
 import { when } from '@openfatture/storage';
 import { keys, stampOf, UnitOfWorkConflict, type Storage, type UnitOfWork } from '../repo/index.js';
 import type { CompanyAccess } from './auth.js';
 import { author, digestOf } from './commercial.js';
 import type { Locale } from './errors/catalog.js';
 import { ProblemError } from './errors/problem.js';
+import type { DraftAccess } from './invoices.js';
 import { fenceOriginal } from './invoice-notes.js';
 import { changed, prepareCycle, type Readers } from './recurring-plan.js';
 import { advance, type Change, type Draft, type Stored } from './recurring-schema.js';
@@ -46,6 +47,9 @@ export async function step(storage: Storage, readers: Readers, access: CompanyAc
   try {
     if ('action' in input) {
       const action = input.action;
+      if (row.automation?.status === 'enabled' && action !== 'pause' && action !== 'cancel') throw changed();
+      // A person who pauses or resolves a hold does not renew the owner's background grant.
+      delete current.automation;
       if ((action === 'skip' ? input.occurrence_key !== next.occurrence_key : input.occurrence_key !== undefined) ||
           (action === 'pause' && row.status !== 'active') ||
           (action === 'resume' && (row.status !== 'paused' || date < today))) throw changed();
@@ -60,28 +64,40 @@ export async function step(storage: Storage, readers: Readers, access: CompanyAc
         audit: { action: event, target: id, details: { version: updated.version, cycle: next.cycle } } });
       return updated;
     }
-    if (row.status !== 'active' || next.occurrence_key !== input.occurrence_key || input.expected_total !== row.document_total ||
+    if (row.automation?.status === 'enabled' || row.status !== 'active' || next.occurrence_key !== input.occurrence_key || input.expected_total !== row.document_total ||
         today !== date || (input.execution === 'reviewed' ? !input.draft_checked : input.draft_checked !== undefined)) throw changed();
     if (input.execution === 'runner' && (row.release_policy !== 'draft_only' || access.actor.type !== 'api_key')) {
       throw new ProblemError('permission_denied');
     }
-    const { record, sale, draft_review_hash } = await prepareCycle(readers, access, row, today, locale);
-    const origin_recurrence = { id, source: record.id, cycle: next.cycle, occurrence_key: next.occurrence_key,
-      draft_review_hash, review_sha256: row.review_sha256 };
-    const link = (invoice: string) => ({
-      ...advance({ ...current, history: [...row.history, { ...occurrence, outcome: 'drafted', invoice, draft_review_hash }] }),
-      request_sha256: row.request_sha256,
-    });
-    const draft = await sale.create({ origin_recurrence }, (unit, created) => {
-      if (todayInRome(new Date(created.created)) !== today) throw changed();
-      fenceOriginal(unit, scope, record);
-      unit.put({ ...keys.recurrenceDate(scope, record.id, date), tenant: stampOf(scope), id, invoice: created.id },
-        { when: when.itemAbsent, label: 'date' });
-      finish(unit, link(created.id));
-    });
-    return link(draft.id);
+    return await materialize(readers, access, row, today, stamp, locale, finish);
   } catch (error) {
     if (!(error instanceof UnitOfWorkConflict)) throw error;
     return replay();
   }
+}
+
+/** Both on-demand and hosted drafts reserve the same date, slot and invoice in one transaction. */
+export async function materialize(readers: Readers, access: DraftAccess, row: Stored, today: CivilDate,
+  stamp: Stored['updated'], locale: Locale, finish: (unit: UnitOfWork, updated: Stored) => void) {
+  const { scope } = access;
+  const { next, id } = row;
+  if (!next || next.draft_on !== today || row.status !== 'active') throw changed();
+  const date = today;
+  const current = { ...row, version: row.version + 1, updated: stamp };
+  const occurrence = { cycle: next.cycle, date, occurrence_key: next.occurrence_key, ...stamp };
+  const { record, sale, draft_review_hash } = await prepareCycle(readers, access, row, today, locale);
+  const origin_recurrence = { id, source: record.id, cycle: next.cycle, occurrence_key: next.occurrence_key,
+    draft_review_hash, review_sha256: row.review_sha256 };
+  const link = (invoice: string) => ({
+    ...advance({ ...current, history: [...row.history, { ...occurrence, outcome: 'drafted', invoice, draft_review_hash }] }),
+    request_sha256: row.request_sha256,
+  });
+  const draft = await sale.create({ origin_recurrence }, (unit, created) => {
+    if (todayInRome(new Date(created.created)) !== today) throw changed();
+    fenceOriginal(unit, scope, record);
+    unit.put({ ...keys.recurrenceDate(scope, record.id, date), tenant: stampOf(scope), id, invoice: created.id },
+      { when: when.itemAbsent, label: 'date' });
+    finish(unit, link(created.id));
+  });
+  return link(draft.id);
 }

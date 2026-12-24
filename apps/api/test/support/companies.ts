@@ -43,7 +43,7 @@ type KeyPrincipal = Extract<Principal, { type: 'api_key' }>;
 /** A `/v1` app on MemoryKV (or `store`), with sessions `Bearer user:<sub>` and API keys registered by `key()`. */
 /** A VIES client that never reaches the network: every lookup is `unavailable` unless a test passes its own. */
 export const offlineVies = () => viesClient({ fetch: async () => { throw new Error('no network in tests'); } });
-export function harness<K extends KeyValueStore = MemoryKV>(store?: K, options: { webhooks?: import('../../src/v1/events.js').HookOptions; reviewFiles?: import('../../src/review-files.js').ReviewFiles; fiscalArchive?: FiscalArchive; directSdi?: boolean; recipientCode?: string; sendInvitation?: InvitationMailer; session?: SessionOptions; vies?: ViesClient; worker?: FatturapaWorker; artifacts?: ArtifactStore; now?: Date | (() => Date); dispatchJob?: (key: Key) => void } = {}) {
+export function harness<K extends KeyValueStore = MemoryKV>(store?: K, options: { recurringDrafts?: boolean; webhooks?: import('../../src/v1/events.js').HookOptions; reviewFiles?: import('../../src/review-files.js').ReviewFiles; fiscalArchive?: FiscalArchive; directSdi?: boolean; recipientCode?: string; sendInvitation?: InvitationMailer; session?: SessionOptions; vies?: ViesClient; worker?: FatturapaWorker; artifacts?: ArtifactStore; now?: Date | (() => Date); dispatchJob?: (key: Key) => void } = {}) {
   const clock = typeof options.now === 'function' ? options.now : () => (options.now as Date | undefined) ?? NOW;
   const kv = store ?? new MemoryKV({ clock: () => clock().getTime() });
   const repository = new Repository(kv, { clock: () => clock().getTime() });
@@ -54,7 +54,7 @@ export function harness<K extends KeyValueStore = MemoryKV>(store?: K, options: 
     ...(options.webhooks ? { webhooks: options.webhooks } : {}),
     ...(options.reviewFiles ? { reviewFiles: options.reviewFiles } : {}),
     ...(options.fiscalArchive ? { fiscalArchive: options.fiscalArchive } : {}), store: new MemoryStore(),
-    ...(options.directSdi ? { env: { AUTH_MODE: 'cognito', SDI_DIRECT_ENABLED: 'true', SDI_STAGE: 'prod', ...(options.recipientCode ? { SDI_RECIPIENT_CODE: options.recipientCode } : {}) }, authenticate: async () => { throw new Error('Legacy auth disabled in direct SdI tests'); } } : { env: { AUTH_MODE: 'demo' } }),
+    ...(options.directSdi ? { env: { RECURRING_DRAFTS_ENABLED: String(options.recurringDrafts === true), AUTH_MODE: 'cognito', SDI_DIRECT_ENABLED: 'true', SDI_STAGE: 'prod', ...(options.recipientCode ? { SDI_RECIPIENT_CODE: options.recipientCode } : {}) }, authenticate: async () => { throw new Error('Legacy auth disabled in direct SdI tests'); } } : { env: { RECURRING_DRAFTS_ENABLED: String(options.recurringDrafts === true), AUTH_MODE: 'demo' } }),
     now: clock, ...(options.dispatchJob ? { dispatchJob: options.dispatchJob } : {}),
     storage: { repository, cursors: async () => new CursorCodec(Buffer.alloc(32, 9)) },
     vies: options.vies ?? offlineVies(),

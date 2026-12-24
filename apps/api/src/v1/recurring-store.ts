@@ -1,5 +1,6 @@
 import { when, type Item } from '@openfatture/storage';
 import { keys, stampOf, UnitOfWorkConflict, type Storage, type TenantScope, type UnitOfWork } from '../repo/index.js';
+import { scheduleIndex } from '../repo/recurring-queue.js';
 import type { CompanyAccess } from './auth.js';
 import { author, digestOf } from './commercial.js';
 import { ulid } from './context.js';
@@ -26,8 +27,19 @@ export function checked(scope: TenantScope, raw: Item) {
     return day?.cycle !== item.cycle || day.draft_on !== item.date || keyForCycle(row.id, item.cycle) !== item.occurrence_key ||
       !!item.invoice !== draft || !!item.draft_review_hash !== draft;
   }) || (row.status === 'completed') !== (row.history.length === slots.length)) throw damaged();
+  if (row.automation) {
+    if (row.release_policy !== 'draft_only' || !row.next || (row.automation.status === 'enabled'
+      ? row.status !== 'active' || row.automation.reason !== null
+      : row.status !== 'paused' || !row.automation.reason)) throw damaged();
+  }
+  const queue = index(scope, row);
+  if (raw.gsi2pk !== queue.gsi2pk || raw.gsi2sk !== queue.gsi2sk) throw damaged();
   return row;
 }
+const index = (scope: TenantScope, row: Stored): { gsi2pk?: string; gsi2sk?: string } =>
+  row.automation?.status === 'enabled' && row.status === 'active' && row.next?.draft_on
+    ? scheduleIndex(scope, row.id, row.next.draft_on) : {};
+
 export async function readSchedule(storage: Storage, scope: TenantScope, id: string) {
   const raw = await storage.repository.entity(scope, 'RCR', id);
   if (!raw) throw new ProblemError('resource_not_found');
@@ -36,7 +48,7 @@ export async function readSchedule(storage: Storage, scope: TenantScope, id: str
 
 export function save(unit: UnitOfWork, scope: TenantScope, row: Stored) {
   const record = stored.parse(row);
-  const item = { ...keys.entity(scope, 'RCR', record.id), tenant: stampOf(scope), ...record, record_sha256: digestOf(record) };
+  const item = { ...keys.entity(scope, 'RCR', record.id), tenant: stampOf(scope), ...record, ...index(scope, record), record_sha256: digestOf(record) };
   // Leave room for 120 outcomes including a full-length actor, timestamps and hashes.
   if (Buffer.byteLength(JSON.stringify(item)) > (row.version === 1 ? 230 : 340) * 1024) throw new ProblemError('payload_too_large');
   unit.put(item as Item, { when: row.version === 1 ? when.itemAbsent : when.eq('version', record.version - 1), label: 'recurrence' });

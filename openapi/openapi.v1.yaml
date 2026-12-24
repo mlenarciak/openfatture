@@ -16884,6 +16884,57 @@ components:
               due_date: "2028-01-24"
               adjustment: none
           review_sha256: 54ea3789ce787a809bcb16f022d95e6373fbce1ec2d2071c65373ce6f07afb5d
+    RecurringInvoiceAutomation:
+      type: object
+      properties:
+        object:
+          type: string
+          const: recurring_invoice_automation
+        id:
+          type: string
+          pattern: ^rcr_[0-9A-HJKMNP-TV-Z]{26}$
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        state_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        available:
+          type: boolean
+        reason:
+          anyOf:
+            - type: string
+              enum:
+                - not_configured
+                - requires_draft_only
+                - not_active
+                - overdue
+                - activation_required
+            - type: "null"
+      required:
+        - object
+        - id
+        - company
+        - livemode
+        - version
+        - state_sha256
+        - available
+        - reason
+      examples:
+        - object: recurring_invoice_automation
+          version: 1
+          state_sha256: 0158f5b02bf7f1e18c9da75990aeb09aec4f21d4a647b7e68f685b3ef48132c8
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          id: rcr_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          available: false
+          reason: requires_draft_only
     RecurringInvoice:
       type: object
       properties:
@@ -16917,19 +16968,32 @@ components:
           type: object
           properties:
             actor:
-              type: object
-              properties:
-                type:
-                  type: string
-                  enum:
-                    - user
-                    - api_key
-                id:
-                  type: string
-                  pattern: ^[A-Za-z0-9_-]{1,128}$
-              required:
-                - type
-                - id
+              anyOf:
+                - type: object
+                  properties:
+                    type:
+                      type: string
+                      enum:
+                        - user
+                        - api_key
+                    id:
+                      type: string
+                      pattern: ^[A-Za-z0-9_-]{1,128}$
+                  required:
+                    - type
+                    - id
+                - type: object
+                  properties:
+                    type:
+                      type: string
+                      const: system
+                    id:
+                      type: string
+                      const: recurring-drafts
+                      pattern: ^recurring-drafts$
+                  required:
+                    - type
+                    - id
             at:
               type: string
               format: date-time
@@ -16941,19 +17005,32 @@ components:
           type: object
           properties:
             actor:
-              type: object
-              properties:
-                type:
-                  type: string
-                  enum:
-                    - user
-                    - api_key
-                id:
-                  type: string
-                  pattern: ^[A-Za-z0-9_-]{1,128}$
-              required:
-                - type
-                - id
+              anyOf:
+                - type: object
+                  properties:
+                    type:
+                      type: string
+                      enum:
+                        - user
+                        - api_key
+                    id:
+                      type: string
+                      pattern: ^[A-Za-z0-9_-]{1,128}$
+                  required:
+                    - type
+                    - id
+                - type: object
+                  properties:
+                    type:
+                      type: string
+                      const: system
+                    id:
+                      type: string
+                      const: recurring-drafts
+                      pattern: ^recurring-drafts$
+                  required:
+                    - type
+                    - id
             at:
               type: string
               format: date-time
@@ -17031,6 +17108,45 @@ components:
           examples:
             - "1500.00"
           pattern: ^-?\d{1,11}\.\d{2}$
+        automation:
+          type: object
+          properties:
+            status:
+              type: string
+              enum:
+                - enabled
+                - held
+            owner:
+              type: string
+              pattern: ^[A-Za-z0-9_-]{1,128}$
+            granted_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            company_version:
+              type: integer
+              exclusiveMinimum: 0
+              maximum: 9007199254740991
+            authority_sha256:
+              type: string
+              pattern: ^[0-9a-f]{64}$
+            reason:
+              anyOf:
+                - type: string
+                  enum:
+                    - missed_date
+                    - owner_changed
+                    - company_changed
+                    - terms_changed
+                - type: "null"
+          required:
+            - status
+            - owner
+            - granted_at
+            - company_version
+            - authority_sha256
+            - reason
+          description: Explicit owner grant for the hosted draft worker. A hold pauses the plan. Absent when disabled.
         next:
           anyOf:
             - type: object
@@ -17581,19 +17697,32 @@ components:
                     pattern: ^[0-9a-f]{64}$
                   - type: "null"
               actor:
-                type: object
-                properties:
-                  type:
-                    type: string
-                    enum:
-                      - user
-                      - api_key
-                  id:
-                    type: string
-                    pattern: ^[A-Za-z0-9_-]{1,128}$
-                required:
-                  - type
-                  - id
+                anyOf:
+                  - type: object
+                    properties:
+                      type:
+                        type: string
+                        enum:
+                          - user
+                          - api_key
+                      id:
+                        type: string
+                        pattern: ^[A-Za-z0-9_-]{1,128}$
+                    required:
+                      - type
+                      - id
+                  - type: object
+                    properties:
+                      type:
+                        type: string
+                        const: system
+                      id:
+                        type: string
+                        const: recurring-drafts
+                        pattern: ^recurring-drafts$
+                    required:
+                      - type
+                      - id
               at:
                 type: string
                 format: date-time
@@ -17913,19 +18042,32 @@ components:
                 type: object
                 properties:
                   actor:
-                    type: object
-                    properties:
-                      type:
-                        type: string
-                        enum:
-                          - user
-                          - api_key
-                      id:
-                        type: string
-                        pattern: ^[A-Za-z0-9_-]{1,128}$
-                    required:
-                      - type
-                      - id
+                    anyOf:
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            enum:
+                              - user
+                              - api_key
+                          id:
+                            type: string
+                            pattern: ^[A-Za-z0-9_-]{1,128}$
+                        required:
+                          - type
+                          - id
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: system
+                          id:
+                            type: string
+                            const: recurring-drafts
+                            pattern: ^recurring-drafts$
+                        required:
+                          - type
+                          - id
                   at:
                     type: string
                     format: date-time
@@ -17937,19 +18079,32 @@ components:
                 type: object
                 properties:
                   actor:
-                    type: object
-                    properties:
-                      type:
-                        type: string
-                        enum:
-                          - user
-                          - api_key
-                      id:
-                        type: string
-                        pattern: ^[A-Za-z0-9_-]{1,128}$
-                    required:
-                      - type
-                      - id
+                    anyOf:
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            enum:
+                              - user
+                              - api_key
+                          id:
+                            type: string
+                            pattern: ^[A-Za-z0-9_-]{1,128}$
+                        required:
+                          - type
+                          - id
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: system
+                          id:
+                            type: string
+                            const: recurring-drafts
+                            pattern: ^recurring-drafts$
+                        required:
+                          - type
+                          - id
                   at:
                     type: string
                     format: date-time
@@ -18027,6 +18182,45 @@ components:
                 examples:
                   - "1500.00"
                 pattern: ^-?\d{1,11}\.\d{2}$
+              automation:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                      - enabled
+                      - held
+                  owner:
+                    type: string
+                    pattern: ^[A-Za-z0-9_-]{1,128}$
+                  granted_at:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  company_version:
+                    type: integer
+                    exclusiveMinimum: 0
+                    maximum: 9007199254740991
+                  authority_sha256:
+                    type: string
+                    pattern: ^[0-9a-f]{64}$
+                  reason:
+                    anyOf:
+                      - type: string
+                        enum:
+                          - missed_date
+                          - owner_changed
+                          - company_changed
+                          - terms_changed
+                      - type: "null"
+                required:
+                  - status
+                  - owner
+                  - granted_at
+                  - company_version
+                  - authority_sha256
+                  - reason
+                description: Explicit owner grant for the hosted draft worker. A hold pauses the plan. Absent when disabled.
               next:
                 anyOf:
                   - type: object
@@ -31442,6 +31636,37 @@ components:
           expected_total: "1042.00"
           execution: reviewed
           draft_checked: true
+    RecurringInvoiceAutomationRequest:
+      type: object
+      properties:
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        state_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        enabled:
+          type: boolean
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        confirmed:
+          type: boolean
+          const: true
+      required:
+        - version
+        - state_sha256
+        - enabled
+        - review_sha256
+        - confirmed
+      additionalProperties: false
+      examples:
+        - version: 1
+          state_sha256: 0158f5b02bf7f1e18c9da75990aeb09aec4f21d4a647b7e68f685b3ef48132c8
+          review_sha256: 54ea3789ce787a809bcb16f022d95e6373fbce1ec2d2071c65373ce6f07afb5d
+          enabled: true
+          confirmed: true
     QuoteCreateRequest:
       type: object
       properties:
@@ -43809,6 +44034,149 @@ paths:
         exercise:
           en: Confirm the test DDT number, then report a synthetic departure. Keep one issued note unused and cancel it.
           it: Conferma il numero DDT di prova e registra una partenza simulata. Annulla un DDT emesso e mai usato.
+  /v1/recurring_invoices/{id}/automation:
+    get:
+      operationId: retrieveRecurringInvoiceAutomation
+      summary: Check hosted draft availability
+      tags:
+        - Invoices
+      description: Check the deployment, policy, dates and production activation. A grant also rechecks the template and current parties. Direct company owner session only. API keys cannot grant background access.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^rcr_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - name: OpenFatture-Company
+          in: header
+          required: true
+          description: The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`.
+          schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        - name: OpenFatture-Mode
+          in: header
+          required: true
+          description: "`test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`)."
+          schema:
+            type: string
+            enum:
+              - test
+              - live
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-i18n:
+        it:
+          summary: Verifica la disponibilità delle bozze automatiche
+      x-openfatture-scopes: []
+      responses:
+        "200":
+          description: Readiness bound to a specific schedule state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecurringInvoiceAutomation"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: As the company owner check availability in the chosen mode. Without a configured worker the plan stays manual.
+          it: Come titolare verifica la disponibilità nella modalità scelta. In assenza del servizio il piano resta manuale.
+    post:
+      operationId: setRecurringInvoiceAutomation
+      summary: Grant or revoke hosted drafts
+      tags:
+        - Invoices
+      description: Opt into unnumbered drafts on the scheduled Rome dates for reviewed draft_only terms. Disabling leaves the schedule available for explicit requests. No numbering, dispatch or payment. Direct company owner session only. API keys cannot grant background access.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecurringInvoiceAutomationRequest"
+      parameters:
+        - schema:
+            type: string
+            pattern: ^rcr_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - name: OpenFatture-Company
+          in: header
+          required: true
+          description: The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`.
+          schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        - name: OpenFatture-Mode
+          in: header
+          required: true
+          description: "`test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`)."
+          schema:
+            type: string
+            enum:
+              - test
+              - live
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-i18n:
+        it:
+          summary: Autorizza o disattiva le bozze automatiche
+      x-openfatture-scopes: []
+      responses:
+        "200":
+          description: Schedule with the current owner grant, or no grant when disabled.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecurringInvoice"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: isolated
+        exercise:
+          en: Authorize drafts on a test schedule then turn them off. Confirm no invoice is numbered or sent.
+          it: Autorizza le bozze su un piano di prova e poi disattivale. Verifica che nessuna fattura sia numerata o inviata.
   /v1/recurring_invoices/preview:
     post:
       operationId: previewRecurringInvoice

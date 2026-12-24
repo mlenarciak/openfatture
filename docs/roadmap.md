@@ -1103,7 +1103,7 @@ All sources (Aruba push, Aruba poll, sandbox, manual import, PEC) produce `Provi
   - `product.{created, updated, deleted}` (amended in PR-28: the catalogue's writes, like every business write, commit with an event);
   - `purchase.{created, classified}` (classification version and body reference for internal cost review),
   - `delivery_note.{created, revised, cancelled, issued, dispatched}` (internal inventory events, no addresses or prices),
-  - `recurring_invoice.{created, paused, resumed, skipped, cancelled}` (internal, no customer details, each generated draft emits `invoice.created`)
+  - `recurring_invoice.{created, paused, resumed, skipped, cancelled, automation, held}` (internal, no customer details, each generated draft emits `invoice.created`)
   - `quote.{created, decided}` (internal, no customer details or evidence, conversion emits `invoice.created`),
   - `statement.{imported, adjusted}`, `statement_export.created` (internal, no statement references or balances),
   - `collection.{created, deleted, held, released}`, `payment.{created, deleted, reversed}`,

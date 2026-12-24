@@ -450,6 +450,14 @@ const notes: Record<string, [string, string]> = {
     'Genera solo la bozza prevista oggi a Roma. Dopo una risposta persa ripeti la stessa richiesta.',
     'Only generate the draft due today in Rome. After a lost reply repeat the same request.',
   ],
+  retrieveRecurringInvoiceAutomation: [
+    'Solo il titolare dell’attività può verificare il servizio. Controlla la modalità e la versione del piano.',
+    'Only the company owner can check the service. Confirm the mode and schedule version.',
+  ],
+  setRecurringInvoiceAutomation: [
+    'Autorizza solo il piano esaminato. La sospensione rimuove la delega e gli invii restano separati.',
+    'Grant only the reviewed plan. Pausing removes the grant. Sending remains separate.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

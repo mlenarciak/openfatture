@@ -229,10 +229,12 @@ const NOTE_ACTIONS = { en: 'Credit and debit notes are issued from the invoice t
 const DATE_HELD = { en: 'The file of this live invoice was downloaded, so its number counts as issued with the date {date}: a corrected file is sent again under the same number and date. Set the date back to {date}.', it: 'Il file di questa fattura live è stato scaricato, quindi il suo numero conta come emesso con la data {date}: un file corretto si invia di nuovo con lo stesso numero e la stessa data. Riporta la data a {date}.' };
 const SERIES_UNKNOWN = { en: 'This company has no numbering series with this code. Leave `series` out to use the default series.', it: 'L’azienda non ha una serie di numerazione con questo codice. Ometti `series` per usare la serie predefinita.' };
 
-export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
-  const { storage, now, worker } = options;
+/** Ledger-only draft operations. A hosted schedule has a system actor and a checked company
+ * owner grant, no browser session, credential, XML renderer or storage for fiscal artifacts. */
+export type DraftAccess = Pick<CompanyAccess, 'actor' | 'company' | 'scope' | 'subject' | 'mode'>;
+function invoiceOperations(options: Pick<LifecycleOptions, 'storage' | 'now'> & Partial<Pick<LifecycleOptions, 'artifacts'>>) {
+  const { storage, now } = options;
   const repository = storage.repository;
-  const api = app.withTypeProvider<ZodTypeProvider>();
 
   const authorized = async (request: FastifyRequest, action: Action) => {
     const access = await companyAccess(request, repository);
@@ -245,7 +247,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     return entityOf(invoiceRecordSchema, item);
   };
   /** The profile of the mode, today in Europe/Rome and the transport (test: the sandbox; live: the company's adapter). */
-  const scopeOf = async (access: CompanyAccess): Promise<DeriveScope> => {
+  const scopeOf = async (access: DraftAccess): Promise<DeriveScope> => {
     const profile = await repository.profile(access.scope);
     if (!profile) throw new Error('The company has no fiscal profile in this mode');
     return { profile: profile.profile, profileVersion: profile.version, today: todayInRome(now()), adapter: access.mode === 'test' ? 'sandbox' : access.company.live_adapter ?? 'manual' };
@@ -253,7 +255,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
   /** Inline recipients are part of the invoice. Resolving a supplied address-book ID also reads a
    * separate customer record. Reading or issuing an existing invoice remains an invoice operation.
    */
-  const checkCustomerReference = (access: CompanyAccess, input: unknown) => {
+  const checkCustomerReference = (access: DraftAccess, input: unknown) => {
     if (isObject(input) && typeof input.customer === 'string') requirePermission(access.subject, 'customers.read');
   };
   /** The saved customer an input names (`cus_…`): undefined when it names none, or none of this scope (`customer.unresolved`). */
@@ -284,7 +286,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     return items;
   };
   /** Derives a write, refusing what blocks it; the result is a document the scope can finalize later. */
-  const deriveWrite = async (access: CompanyAccess, raw: unknown, locale: Locale, adjustment?: { original: InvoiceRecord; type: AdjustmentType }, historical = false, delivery = false) => {
+  const deriveWrite = async (access: DraftAccess, raw: unknown, locale: Locale, adjustment?: { original: InvoiceRecord; type: AdjustmentType }, historical = false, delivery = false) => {
     const [scope, buyer] = await Promise.all([scopeOf(access), customerRecordOf(access.scope, raw)]);
     const result = deriveInput(raw, scope, buyer?.party);
     if (!result.invoice || result.errors.length > 0) throw invalid(result.errors, locale, raw, result.invoice);
@@ -317,7 +319,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
   };
 
   /** Commits a create, an update or a delete of a draft, with its guard, index moves and event (§4.4). */
-  async function commit(access: CompanyAccess, locale: Locale, before: InvoiceRecord | undefined, after: InvoiceRecord | undefined, original?: InvoiceRecord, lease?: RequestLease, profileVersion?: number, attach?: (unit: UnitOfWork) => void) {
+  async function commit(access: DraftAccess, locale: Locale, before: InvoiceRecord | undefined, after: InvoiceRecord | undefined, original?: InvoiceRecord, lease?: RequestLease, profileVersion?: number, attach?: (unit: UnitOfWork) => void) {
     const scope = access.scope;
     const record = (after ?? before)!;
     const unit = repository.unitOfWork(scope, access.actor, access.company.sandbox_only ? { sandbox: true } : {});
@@ -328,7 +330,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     if (record.origin_import) {
       if (!after) await transition(repository, unit, scope, before, undefined);
       else {
-        if (!profileVersion) throw historyChanged();
+        if (!profileVersion || !options.artifacts) throw historyChanged();
         await guardHistorical(repository, options.artifacts, scope, unit, before, after, profileVersion, before ? 'patch' : 'create');
       }
     }
@@ -380,7 +382,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     return present(record, locale, { stale });
   }
 
-  function draftRecord(access: CompanyAccess, result: DeriveResult & { invoice: Invoice }, raw: unknown, locale: Locale,
+  function draftRecord(access: DraftAccess, result: DeriveResult & { invoice: Invoice }, raw: unknown, locale: Locale,
     origin: Pick<InvoiceRecord, 'origin_invoice' | 'origin_lines' | 'origin_import' | 'origin_quote' | 'origin_deliveries' | 'origin_recurrence'>) {
     const stamp = now();
     const record = invoiceRecordSchema.parse({
@@ -393,7 +395,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
 
   /** Commercial documents can create ordinary unnumbered drafts only. Bind their source in the very
    * same transaction as the invoice, customer and reference indexes, normal audit and outbox event. */
-  async function prepareSale(access: CompanyAccess, raw: unknown, locale: Locale, delivery = false) {
+  async function prepareSale(access: DraftAccess, raw: unknown, locale: Locale, delivery = false) {
     checkCustomerReference(access, raw);
     const { result, scope, buyer } = await deriveWrite(access, raw, locale, undefined, false, delivery);
     const invoice = result.invoice;
@@ -431,6 +433,22 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     const decision = requirePermission(access.subject, 'invoices.notes', { approval_required: false });
     if (decision.approval) throw new ProblemError('approval_required');
   }
+
+  return { authorized, read, scopeOf, checkCustomerReference, customerRecordOf, customerOf, seriesOf, refusals, deriveWrite,
+    derivedParts, fits, commit, tagged, staleness, rawBody, replayDraft, prepareSale, createDraft, allowNotes };
+}
+
+export function recurringReaders(storage: Storage, now: () => Date) {
+  const { read, prepareSale } = invoiceOperations({ storage, now });
+  return { read, prepareSale };
+}
+
+export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
+  const { storage, now, worker } = options;
+  const repository = storage.repository;
+  const api = app.withTypeProvider<ZodTypeProvider>();
+  const { authorized, read, scopeOf, checkCustomerReference, customerRecordOf, customerOf, seriesOf, refusals, deriveWrite,
+    derivedParts, fits, commit, tagged, staleness, rawBody, replayDraft, prepareSale, createDraft, allowNotes } = invoiceOperations(options);
 
   api.post('/invoice_imports/:id/credit_note', {
     bodyLimit: INVOICE_BODY_LIMIT,

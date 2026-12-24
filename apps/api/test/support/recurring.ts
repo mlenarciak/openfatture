@@ -16,12 +16,12 @@ export const draft = (row: RecordData, runner = false) => ({
 });
 export const source = ({ id, version, review_hash }: { id: string; version: number; review_hash: string }) => ({ id, version, review_hash });
 export const cadence = { start_date: '2026-12-08', interval: 'monthly', short_month: 'last_day', weekend: 'keep', cycles: 12 };
-export async function scheduleTeam(kv?: KeyValueStore) {
-  const t = await books(kv);
+export async function scheduleTeam(kv?: KeyValueStore, hosted = false, series?: string) {
+  const t = await books(kv, undefined, hosted);
   const added = await t.post('/v1/customers', EXAMPLE_INPUT.customer);
   expect(added.statusCode, added.body).toBe(201);
   const customer: string = added.json().id;
-  const invoice = await t.issue({ ...saleInput, customer, client_reference_id: 'One-shot', notes: ['Dicembre'], metadata: { ref: 'private' } });
+  const invoice = await t.issue({ ...saleInput, customer, ...(series && { series }), client_reference_id: 'One-shot', notes: ['Dicembre'], metadata: { ref: 'private' } });
   expect(invoice.status).toBe('delivered');
   const input = { reference: 'RIN-01', source: source(invoice), cadence, release_policy: 'review_each' };
   const proposal = async (overrides: object = {}) => {

@@ -5,7 +5,7 @@ sidebar:
   order: 4.14
 ---
 
-Il piano appartiene a un’attività e a una modalità. Registra le condizioni della vendita e un calendario con un numero definito di cicli. Ogni bozza richiede una richiesta tua o di un’integrazione autorizzata. La sola creazione del piano non avvia un processo automatico. **Il piano non assegna numeri, non invia e non effettua addebiti.** Controlla ogni nuova bozza nel [normale percorso di fatturazione](/docs/it/api/invoices/).
+Il piano appartiene a un’attività e a una modalità. Registra le condizioni della vendita e un calendario con un numero definito di cicli. Puoi richiedere le bozze una alla volta, tramite un’integrazione o con l’automazione di Openfatture. La sola creazione del piano non avvia un processo automatico. **Il piano non assegna numeri, non invia e non effettua addebiti.** Controlla ogni nuova bozza nel [normale percorso di fatturazione](/docs/it/api/invoices/).
 
 ## Scegli permessi e conferme
 
@@ -45,6 +45,15 @@ Controlla `template`, un calcolo con data odierna per la verifica, e `calendar` 
 - `keep` mantiene la data. `next_monday` o `previous_friday` spostano sabato e domenica al lunedì successivo o al venerdì precedente, anche a cavallo del mese o dell’anno. Il calendario non considera le festività. Le date delle bozze sono promemoria operativi. Prima di assegnare il numero controlla la data dell’operazione e i termini applicabili.
 
 Dopo il controllo invia gli **stessi campi** a `POST /v1/recurring_invoices` aggiungendo `review_sha256` dell’anteprima e `terms_checked: true`. Un nuovo piano restituisce 201. La stessa richiesta con lo stesso autore, riferimento e contenuto restituisce 200 con lo stato aggiornato. Per ogni fattura di origine può esistere un solo piano attivo o sospeso.
+
+## Autorizza le bozze automatiche
+
+Se il servizio è configurato, un titolare dell’attività può autorizzare Openfatture a preparare bozze senza numero. Accedi con il tuo profilo di titolare e seleziona attività e modalità. Le chiavi API non possono autorizzare il servizio. In produzione il collegamento diretto allo SdI deve essere già attivo.
+
+1. Apri un piano `draft_only` attivo e controlla modello e date. Leggi `GET /v1/recurring_invoices/{id}/automation`. Confronta attività, modalità, versione e `state_sha256` con il piano. Verifica `available` e `reason`. Se il servizio non è disponibile puoi ancora richiedere le singole bozze per i piani idonei.
+2. Invia con POST allo stesso indirizzo i valori correnti `version`, `state_sha256` e `review_sha256` insieme a `enabled: true` e `confirmed: true`. Controlla che il piano restituito riporti `enabled` in `automation.status`. Finché il servizio è attivo prepara le bozze alle date previste. Disattivalo prima di richiedere una bozza a mano o saltare una data.
+3. Segui `history` nel piano. Anche in caso di ritardi o nuovi tentativi conta il giorno corrente a Roma. Una data superata o una modifica ai permessi del titolare, all’attività, alle parti o alle condizioni fiscali può sospendere il piano con stato `held` in `automation.status`. Controlla `automation.reason` e la prossima data. Gestisci separatamente le vendite arretrate e salta le date già trascorse prima di riprendere.
+4. Per revocare l’autorizzazione, ripeti il POST del punto 2 con i dati aggiornati e `enabled: false`. Anche la sospensione e l’interruzione revocano l’autorizzazione. Alla ripresa serve una nuova conferma per le bozze automatiche. La revoca lascia le bozze già create. Se la risposta si interrompe rileggi il piano per verificare cosa è già avvenuto.
 
 ## Genera una bozza
 

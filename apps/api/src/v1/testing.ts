@@ -694,6 +694,20 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Conferma un piano di prova. Sospendi e riprendi, salta un ciclo e ripeti una richiesta valida per recuperare la stessa bozza.',
     },
   },
+  {
+    ids: ['retrieveRecurringInvoiceAutomation'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'As the company owner check availability in the chosen mode. Without a configured worker the plan stays manual.',
+      it: 'Come titolare verifica la disponibilità nella modalità scelta. In assenza del servizio il piano resta manuale.',
+    },
+  },
+  {
+    ids: ['setRecurringInvoiceAutomation'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Authorize drafts on a test schedule then turn them off. Confirm no invoice is numbered or sent.',
+      it: 'Autorizza le bozze su un piano di prova e poi disattivale. Verifica che nessuna fattura sia numerata o inviata.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

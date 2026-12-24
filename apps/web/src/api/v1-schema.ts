@@ -2465,6 +2465,30 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/recurring_invoices/{id}/automation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check hosted draft availability
+         * @description Check the deployment, policy, dates and production activation. A grant also rechecks the template and current parties. Direct company owner session only. API keys cannot grant background access.
+         */
+        get: operations["retrieveRecurringInvoiceAutomation"];
+        put?: never;
+        /**
+         * Grant or revoke hosted drafts
+         * @description Opt into unnumbered drafts on the scheduled Rome dates for reviewed draft_only terms. Disabling leaves the schedule available for explicit requests. No numbering, dispatch or payment. Direct company owner session only. API keys cannot grant background access.
+         */
+        post: operations["setRecurringInvoiceAutomation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/recurring_invoices/{id}/drafts": {
         parameters: {
             query?: never;
@@ -16324,6 +16348,17 @@ export type components = {
          *     }
          */
         RecurringInvoice: {
+            /** @description Explicit owner grant for the hosted draft worker. A hold pauses the plan. Absent when disabled. */
+            automation?: {
+                authority_sha256: string;
+                company_version: number;
+                /** Format: date-time */
+                granted_at: string;
+                owner: string;
+                reason: ("missed_date" | "owner_changed" | "company_changed" | "terms_changed") | null;
+                /** @enum {string} */
+                status: "enabled" | "held";
+            };
             cadence: {
                 cycles: number;
                 /** @enum {string} */
@@ -16354,6 +16389,11 @@ export type components = {
                     id: string;
                     /** @enum {string} */
                     type: "user" | "api_key";
+                } | {
+                    /** @constant */
+                    id: "recurring-drafts";
+                    /** @constant */
+                    type: "system";
                 };
                 /** Format: date-time */
                 at: string;
@@ -16370,6 +16410,11 @@ export type components = {
                     id: string;
                     /** @enum {string} */
                     type: "user" | "api_key";
+                } | {
+                    /** @constant */
+                    id: "recurring-drafts";
+                    /** @constant */
+                    type: "system";
                 };
                 /** Format: date-time */
                 at: string;
@@ -16585,10 +16630,55 @@ export type components = {
                     id: string;
                     /** @enum {string} */
                     type: "user" | "api_key";
+                } | {
+                    /** @constant */
+                    id: "recurring-drafts";
+                    /** @constant */
+                    type: "system";
                 };
                 /** Format: date-time */
                 at: string;
             };
+            version: number;
+        };
+        /**
+         * @example {
+         *       "object": "recurring_invoice_automation",
+         *       "version": 1,
+         *       "state_sha256": "0158f5b02bf7f1e18c9da75990aeb09aec4f21d4a647b7e68f685b3ef48132c8",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "id": "rcr_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "available": false,
+         *       "reason": "requires_draft_only"
+         *     }
+         */
+        RecurringInvoiceAutomation: {
+            available: boolean;
+            company: string;
+            id: string;
+            livemode: boolean;
+            /** @constant */
+            object: "recurring_invoice_automation";
+            reason: ("not_configured" | "requires_draft_only" | "not_active" | "overdue" | "activation_required") | null;
+            state_sha256: string;
+            version: number;
+        };
+        /**
+         * @example {
+         *       "version": 1,
+         *       "state_sha256": "0158f5b02bf7f1e18c9da75990aeb09aec4f21d4a647b7e68f685b3ef48132c8",
+         *       "review_sha256": "54ea3789ce787a809bcb16f022d95e6373fbce1ec2d2071c65373ce6f07afb5d",
+         *       "enabled": true,
+         *       "confirmed": true
+         *     }
+         */
+        RecurringInvoiceAutomationRequest: {
+            /** @constant */
+            confirmed: true;
+            enabled: boolean;
+            review_sha256: string;
+            state_sha256: string;
             version: number;
         };
         /**
@@ -16749,6 +16839,17 @@ export type components = {
          */
         RecurringInvoiceList: {
             data: {
+                /** @description Explicit owner grant for the hosted draft worker. A hold pauses the plan. Absent when disabled. */
+                automation?: {
+                    authority_sha256: string;
+                    company_version: number;
+                    /** Format: date-time */
+                    granted_at: string;
+                    owner: string;
+                    reason: ("missed_date" | "owner_changed" | "company_changed" | "terms_changed") | null;
+                    /** @enum {string} */
+                    status: "enabled" | "held";
+                };
                 cadence: {
                     cycles: number;
                     /** @enum {string} */
@@ -16770,6 +16871,11 @@ export type components = {
                         id: string;
                         /** @enum {string} */
                         type: "user" | "api_key";
+                    } | {
+                        /** @constant */
+                        id: "recurring-drafts";
+                        /** @constant */
+                        type: "system";
                     };
                     /** Format: date-time */
                     at: string;
@@ -16817,6 +16923,11 @@ export type components = {
                         id: string;
                         /** @enum {string} */
                         type: "user" | "api_key";
+                    } | {
+                        /** @constant */
+                        id: "recurring-drafts";
+                        /** @constant */
+                        type: "system";
                     };
                     /** Format: date-time */
                     at: string;
@@ -27478,6 +27589,100 @@ export interface operations {
         };
         responses: {
             /** @description Schedule after the action, or current state on replay. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringInvoice"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveRecurringInvoiceAutomation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company": string;
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode": "test" | "live";
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Readiness bound to a specific schedule state. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringInvoiceAutomation"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    setRecurringInvoiceAutomation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company": string;
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode": "test" | "live";
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurringInvoiceAutomationRequest"];
+            };
+        };
+        responses: {
+            /** @description Schedule with the current owner grant, or no grant when disabled. */
             200: {
                 headers: {
                     "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
