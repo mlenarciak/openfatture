@@ -6,6 +6,8 @@ import { MemoryArtifacts } from '../src/artifacts.js';
 import { ProviderWorker } from '../src/handlers/provider-worker.js';
 import { memoryWorkerArtifacts } from '../src/provider-artifacts.js';
 import { JobStore } from '../src/repo/index.js';
+import { foreignTeam, confirm, preview as purchasePreview, sources as purchasesPath, drafts as selfPath } from './support/foreign-purchases.js';
+import { sha256 } from '../src/v1/invoice-files.js';
 import { scheduleTeam, path as recurringPath } from './support/recurring.js';
 import { deliveries, path as deliveryPath, url as noteUrl } from './support/delivery-notes.js';
 import { harness, NOW } from './support/companies.js';
@@ -247,5 +249,20 @@ it.each(['it', 'en'])('%s docs — draft the first recurring slot without a fisc
   const item = draft.json().history[0];
   expect((await t.get(t.doc(item.invoice))).json()).toMatchObject({ number: null, status: 'draft',
     origin_recurrence: { id, cycle: 1 }, date: '2026-12-08', payment: { due_date: '2026-12-11' } });
+  expect(t.queue).toHaveLength(0);
+});
+
+it.each(['it', 'en'])('%s docs — check a service and record a draft without a sale', async locale => {
+  const t = await foreignTeam();
+  const [input] = examples(read(locale, 'foreign-purchases.md'));
+  expect(input.purchase.original.sha256).toBe(sha256('Demo S-487\n'));
+  const reviewed = await t.post(purchasePreview, input);
+  expect(reviewed.statusCode, reviewed.body).toBe(200);
+  const { purchase, review_sha256 } = reviewed.json();
+  const saved = await t.post(purchasesPath, confirm(purchase, review_sha256));
+  expect(saved.statusCode, saved.body).toBe(201);
+  const record = (await t.get(selfPath + '/' + saved.json().self_invoice)).json();
+  expect(record).toMatchObject({ document_type: 'TD17', supplier_amount: '49.00', tax: '10.78',
+    revenue_effect: '0.00', number: null });
   expect(t.queue).toHaveLength(0);
 });

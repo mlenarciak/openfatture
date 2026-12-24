@@ -203,6 +203,10 @@ export const invoiceReferenceKey = (scope: TenantScope, reference: string) => ke
 export function receivedInvoiceListQuery(scope: TenantScope): ListRequest['query'] {
   return { index: 'gsi1', pk: listPartition(scope, 'RIN'), order: 'desc' };
 }
+export function selfInvoiceQuery(scope: TenantScope, range: { from?: string; to?: string } = {}): ListRequest['query'] {
+  return { ...invoiceListQuery(scope, range), pk: listPartition(scope, 'SINV') };
+}
+
 export function invoiceListQuery(scope: TenantScope, range: { from?: string; to?: string } = {}): ListRequest['query'] {
   const sk = range.from !== undefined || range.to !== undefined ? { between: [range.from ?? '0000-00-00', `${range.to ?? '9999-99-99'}#~`] as const } : undefined;
   return { index: 'gsi1', pk: listPartition(scope, 'INV'), order: 'desc', ...(sk ? { sk } : {}) };

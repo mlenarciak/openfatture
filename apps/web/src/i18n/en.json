@@ -3800,6 +3800,12 @@
       "activation_required": "Check the production activation and the issuer profile."
     }
   },
+  "foreignAccess": {
+    "label": "Foreign purchases",
+    "read": "Read foreign purchases and self-invoices",
+    "write": "Record purchases and prepare self-invoices",
+    "hint": "Also grant company read access for the Italian buyer. No live dispatch."
+  },
   "developers": {
     "title": "Developers",
     "keys": "API keys",

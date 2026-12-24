@@ -249,6 +249,14 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Check the delivery note', it: 'Verifica il DDT' },
     detail: { en: 'Reload the note. Check the original reference, status, date, parties, next number and quantities before retrying.', it: 'Ricarica il DDT. Ricontrolla riferimento, stato, data, soggetti, prossimo numero e quantità prima di riprovare.' },
   },
+  foreign_purchase_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Review the foreign purchase', it: 'Verifica l’acquisto estero' },
+    detail: {
+      en: 'Check the file, supplier reference and buyer profile. Look for an existing purchase before requesting a fresh preview.',
+      it: 'Controlla il file, il riferimento del fornitore e il profilo di chi acquista. Cerca un acquisto già registrato prima di ripetere la verifica.',
+    },
+  },
   recurrence_conflict: {
     status: 409, retryable: false,
     title: { en: 'Review the recurring invoice', it: 'Verifica la fattura ricorrente' },

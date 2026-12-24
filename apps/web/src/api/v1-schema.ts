@@ -821,6 +821,70 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/foreign_purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List foreign purchases
+         * @description Includes transactions outside reporting. Filter by the chosen purchase case. Follow the cursor even through empty filtered pages. No fiscal number, payment, posting, transmission or sales revenue.
+         */
+        get: operations["listForeignPurchases"];
+        put?: never;
+        /**
+         * Record a foreign purchase
+         * @description Confirm a current review and check other reporting channels. Save an immutable source and, when applicable, one unnumbered self-invoice draft. A supplier number or original file cannot be reused. Identical retries by the same actor recover the result. No fiscal number, payment, posting, transmission or sales revenue.
+         */
+        post: operations["createForeignPurchase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/foreign_purchases/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve a foreign purchase
+         * @description Review the original fingerprint, buyer, classification, checks and draft link. The evidence file remains with the buyer. No fiscal number, payment, posting, transmission or sales revenue.
+         */
+        get: operations["retrieveForeignPurchase"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/foreign_purchases/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review a foreign purchase
+         * @description One EUR transaction on an original retained by the buyer. Check classification, amounts, dates and the marked XML example for applicable TD17, TD18 or TD19 cases. No record is saved. Live review requires an active direct company. No fiscal number, payment, posting, transmission or sales revenue.
+         */
+        post: operations["previewForeignPurchase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/invoice_imports": {
         parameters: {
             query?: never;
@@ -2529,6 +2593,46 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/self_invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List self-invoices
+         * @description Filter by document date and type. The date index can lag. Follow the cursor even through empty filtered pages. For a newly created draft, follow the ID on the purchase. No fiscal number, payment, posting, transmission or sales revenue.
+         */
+        get: operations["listSelfInvoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/self_invoices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve a self-invoice
+         * @description Read the supplier, Italian buyer, original reference, tax summaries and proposed date from the reviewed source. No fiscal number, payment, posting, transmission or sales revenue.
+         */
+        get: operations["retrieveSelfInvoice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/session": {
         parameters: {
             query?: never;
@@ -3093,7 +3197,7 @@ export type components = {
                         previous_role?: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
                         /** @enum {string} */
                         role?: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-                        scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+                        scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "self_invoices:read" | "self_invoices:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
                     };
                 };
                 id: string;
@@ -3156,7 +3260,7 @@ export type components = {
                 /** @enum {string} */
                 mode: "test" | "live";
                 revoked_at: string | null;
-                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "self_invoices:read" | "self_invoices:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
                 /** @enum {string} */
                 status: "active" | "expired" | "revoked";
                 version: number;
@@ -3181,7 +3285,7 @@ export type components = {
                 id: string;
                 /** @enum {string} */
                 role: "admin" | "member" | "approver" | "accountant" | "viewer";
-                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
+                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "self_invoices:read" | "self_invoices:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
             }[];
             keys: {
                 agent: boolean;
@@ -3198,7 +3302,7 @@ export type components = {
                 };
                 expires_at: string | null;
                 grantable_modes: ("test" | "live")[];
-                grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+                grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "self_invoices:read" | "self_invoices:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
                 id: string;
                 installation: string | null;
                 /** @enum {string} */
@@ -3209,7 +3313,7 @@ export type components = {
                 parent_key: string | null;
                 previous_expires_at: string | null;
                 revoked_at: string | null;
-                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "self_invoices:read" | "self_invoices:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
                 /**
                  * @description Recorded grant state. A disabled key has lost its parent or installation authority. Possession of credentials is unknown.
                  * @enum {string}
@@ -3225,7 +3329,7 @@ export type components = {
                 company_role: ("owner" | "admin" | "member" | "approver" | "accountant" | "viewer") | null;
                 /** @enum {string} */
                 company_status: "none" | "active" | "expired";
-                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
+                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "self_invoices:read" | "self_invoices:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
                 subject: string;
                 version: number | null;
             }[];
@@ -3305,7 +3409,7 @@ export type components = {
             };
             expires_at: string | null;
             grantable_modes: ("test" | "live")[];
-            grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+            grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "self_invoices:read" | "self_invoices:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
             id: string;
             installation?: string;
             /** @enum {string} */
@@ -3321,7 +3425,7 @@ export type components = {
             previous_expires_at: string | null;
             revoked_at: string | null;
             rolled_at: string | null;
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "self_invoices:read" | "self_invoices:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
             /**
              * @description A disabled child has no active granting management key or app installation.
              * @enum {string}
@@ -3367,7 +3471,7 @@ export type components = {
             /** @description Only for management keys allowed to create or rotate keys. Default test only. */
             grantable_modes?: ("test" | "live")[];
             /** @description Management only. Maximum rights this credential may give to people or operational keys. */
-            grantable_scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+            grantable_scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "self_invoices:read" | "self_invoices:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
             /** @description Only company owners. Bind this operational key to the installed app, mode, scopes and maximum expiry. */
             installation?: string;
             /**
@@ -3383,7 +3487,7 @@ export type components = {
             /** @description A short label for the integration, without secrets. */
             name: string;
             /** @description Explicit rights only. A management key takes only members and keys permissions. */
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "self_invoices:read" | "self_invoices:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
         };
         /**
          * @example {
@@ -3525,7 +3629,7 @@ export type components = {
             reference: string;
             revoked_at: string | null;
             revoked_by: string | null;
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "self_invoices:read" | "self_invoices:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
             /** @enum {string} */
             status: "active" | "expired" | "revoked";
             version: 1 | 2;
@@ -3566,7 +3670,7 @@ export type components = {
             /** @description Opaque unique reference in this company and mode. Never reuse it, even after revocation. */
             reference: string;
             /** @description Maximum operational rights for this installation. Each key gets a subset. */
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "self_invoices:read" | "self_invoices:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
         };
         /**
          * @description A short-lived download link of an invoice file (`GET /v1/invoices/{id}/xml?redirect=false`).
@@ -4437,7 +4541,7 @@ export type components = {
             object: "company_member";
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "self_invoices:read" | "self_invoices:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
             subject: string;
             version: number;
         };
@@ -8612,6 +8716,916 @@ export type components = {
         };
         /**
          * @example {
+         *       "object": "foreign_purchase",
+         *       "id": "fpu_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "profile_version": 1,
+         *       "buyer": {
+         *         "identity": {
+         *           "vat_number": "20150261996",
+         *           "tax_code": "20150261996",
+         *           "country": "IT",
+         *           "name": {
+         *             "denomination": "Sandbox Esempio SRL"
+         *           }
+         *         },
+         *         "seat": {
+         *           "street": "Via di Prova",
+         *           "street_number": "1",
+         *           "postal_code": "00100",
+         *           "city": "Roma",
+         *           "province": "RM",
+         *           "country": "IT"
+         *         },
+         *         "tax_regime": "RF01"
+         *       },
+         *       "reviewed_on": "2026-12-03",
+         *       "purchase": {
+         *         "origin": "foreign_supplier_invoice",
+         *         "currency": "EUR",
+         *         "kind": "services",
+         *         "supplier": {
+         *           "name": "Fornitore Esempio",
+         *           "tax_regime": "RF18",
+         *           "tax_id": "1234567AA",
+         *           "address": {
+         *             "street": "Example Road",
+         *             "street_number": "3",
+         *             "city": "Dublin",
+         *             "country": "IE"
+         *           }
+         *         },
+         *         "original": {
+         *           "number": "S-487",
+         *           "date": "2026-11-30",
+         *           "received_on": "2026-12-03",
+         *           "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+         *         },
+         *         "operation_on": "2026-11-29",
+         *         "lines": [
+         *           {
+         *             "description": "Software",
+         *             "amount": "49.00",
+         *             "vat_rate": "22.00"
+         *           }
+         *         ]
+         *       },
+         *       "assessment": {
+         *         "supplier_area": "eu",
+         *         "result": "review_document",
+         *         "document_type": "TD17",
+         *         "document_date": "2026-12-03",
+         *         "date_basis": "received_on",
+         *         "reporting_target": "2027-01-15",
+         *         "supplier_amount": "49.00",
+         *         "tax": "10.78",
+         *         "revenue_effect": "0.00",
+         *         "summaries": [
+         *           {
+         *             "vat_rate": "22.00",
+         *             "amount": "49.00",
+         *             "tax": "10.78",
+         *             "nature": null
+         *           }
+         *         ],
+         *         "document_total": "59.78",
+         *         "rules_version": "it-2026.1",
+         *         "outside_limit": null,
+         *         "limit_source": null
+         *       },
+         *       "example": {
+         *         "test_marker": true,
+         *         "number": "TEST-AF/0",
+         *         "sha256": "1b1f9555ec2f780a85b1fe88f3284c3d5e3227a83cea64a0eb53fb47d5a45179",
+         *         "bytes": 2846,
+         *         "schemas": [
+         *           "fatturapa-1.2.3"
+         *         ]
+         *       },
+         *       "review_sha256": "d28a1ae072a8920f742298ab180aba55e1339cdd9184cc1c58db64ca6f138b8e",
+         *       "self_invoice": "sinv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "recorded": {
+         *         "actor": {
+         *           "type": "user",
+         *           "id": "demo"
+         *         },
+         *         "at": "2026-12-03T09:00:00.000Z"
+         *       },
+         *       "classification_checked": true,
+         *       "prior_filing_checked": true
+         *     }
+         */
+        ForeignPurchase: {
+            assessment: {
+                date_basis: ("received_on" | "operation_on") | null;
+                document_date: string | null;
+                document_total: string | null;
+                document_type: ("TD17" | "TD18" | "TD19") | null;
+                limit_source: string | null;
+                outside_limit: string | null;
+                /** @description Planning date before any postponements. Never a VAT payment date. */
+                reporting_target: string | null;
+                /** @enum {string} */
+                result: "outside_reporting" | "review_document";
+                /** @constant */
+                revenue_effect: "0.00";
+                rules_version: string;
+                summaries: {
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    amount: string;
+                    nature: "N2.2" | null;
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    tax: string;
+                    vat_rate: string;
+                }[];
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                supplier_amount: string;
+                /** @enum {string} */
+                supplier_area: "eu" | "non_eu";
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                tax: string;
+            };
+            buyer: {
+                identity: {
+                    /**
+                     * @default IT
+                     * @constant
+                     */
+                    country: "IT";
+                    name: {
+                        denomination?: string;
+                        first_name?: string;
+                        last_name?: string;
+                        title?: string;
+                    };
+                    /**
+                     * @description Codice fiscale: 16 characters (person) or 11 digits (entity).
+                     * @example XXXBCD85T10H501M
+                     */
+                    tax_code: string;
+                    /**
+                     * @description Italian Partita IVA, 11 digits without the IT prefix.
+                     * @example 12345678903
+                     */
+                    vat_number: string;
+                };
+                seat: {
+                    /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                    city: string;
+                    /**
+                     * @default IT
+                     * @constant
+                     */
+                    country: "IT";
+                    postal_code: string;
+                    /**
+                     * @description Province code (sigla), two letters.
+                     * @example RM
+                     */
+                    province: string;
+                    /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                    street: string;
+                    /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                    street_number?: string;
+                };
+                /** @enum {string} */
+                tax_regime: "RF01" | "RF19";
+            };
+            /** @constant */
+            classification_checked: true;
+            company: string;
+            example: {
+                bytes: number;
+                /** @constant */
+                number: "TEST-AF/0";
+                schemas: string[];
+                sha256: string;
+                /** @constant */
+                test_marker: true;
+            } | null;
+            id: string;
+            livemode: boolean;
+            /** @constant */
+            object: "foreign_purchase";
+            /** @constant */
+            prior_filing_checked: true;
+            profile_version: number;
+            purchase: {
+                /** @constant */
+                currency: "EUR";
+                /** @enum {string} */
+                kind: "services" | "intra_eu_goods" | "goods_in_italy" | "services_outside_italy" | "goods_outside_italy";
+                lines: {
+                    amount: string;
+                    /** @description FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising. */
+                    description: string;
+                    /** @description Italian rate selected per line. Use 0.00 only for purchases classified outside Italian VAT territorial scope. */
+                    vat_rate: string;
+                }[];
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                operation_on: string;
+                /** @constant */
+                origin: "foreign_supplier_invoice";
+                original: {
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    date: string;
+                    number: string;
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    received_on: string;
+                    /** @description SHA-256 of the original evidence retained by the buyer. */
+                    sha256: string;
+                };
+                supplier: {
+                    address: {
+                        /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                        city: string;
+                        /**
+                         * @description ISO 3166-1 alpha-2 country code other than IT.
+                         * @example DE
+                         */
+                        country: string;
+                        postal_code?: string;
+                        /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                        street: string;
+                        /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                        street_number?: string;
+                    };
+                    /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+                    name: string;
+                    /** @description Foreign supplier identifier, uppercase and without the EU country prefix. */
+                    tax_id: string;
+                    /**
+                     * @description Supplier code explicitly selected for the XML. Confirm with the accountant (U-10).
+                     * @enum {string}
+                     */
+                    tax_regime: "RF01" | "RF18";
+                };
+            };
+            recorded: {
+                actor: {
+                    id: string;
+                    /** @enum {string} */
+                    type: "user" | "api_key";
+                };
+                /** Format: date-time */
+                at: string;
+            };
+            review_sha256: string;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            reviewed_on: string;
+            self_invoice: string | null;
+        };
+        /**
+         * @example {
+         *       "purchase": {
+         *         "origin": "foreign_supplier_invoice",
+         *         "kind": "services",
+         *         "currency": "EUR",
+         *         "supplier": {
+         *           "name": "Fornitore Esempio",
+         *           "tax_regime": "RF18",
+         *           "tax_id": "1234567AA",
+         *           "address": {
+         *             "country": "IE",
+         *             "city": "Dublin",
+         *             "street": "Example Road",
+         *             "street_number": "3"
+         *           }
+         *         },
+         *         "original": {
+         *           "number": "S-487",
+         *           "date": "2026-11-30",
+         *           "received_on": "2026-12-03",
+         *           "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+         *         },
+         *         "operation_on": "2026-11-29",
+         *         "lines": [
+         *           {
+         *             "amount": "49.00",
+         *             "vat_rate": "22.00",
+         *             "description": "Software"
+         *           }
+         *         ]
+         *       },
+         *       "review_sha256": "d28a1ae072a8920f742298ab180aba55e1339cdd9184cc1c58db64ca6f138b8e",
+         *       "classification_checked": true,
+         *       "prior_filing_checked": true
+         *     }
+         */
+        ForeignPurchaseCreateRequest: {
+            /**
+             * @description Confirmed one EUR operation, a foreign supplier, the tax treatment and the original evidence.
+             * @constant
+             */
+            classification_checked: true;
+            /**
+             * @description Checked all other reporting channels and confirmed this operation was not already reported.
+             * @constant
+             */
+            prior_filing_checked: true;
+            purchase: {
+                /** @constant */
+                currency: "EUR";
+                /** @enum {string} */
+                kind: "services" | "intra_eu_goods" | "goods_in_italy" | "services_outside_italy" | "goods_outside_italy";
+                lines: {
+                    amount: string;
+                    /** @description FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising. */
+                    description: string;
+                    /** @description Italian rate selected per line. Use 0.00 only for purchases classified outside Italian VAT territorial scope. */
+                    vat_rate: string;
+                }[];
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                operation_on: string;
+                /** @constant */
+                origin: "foreign_supplier_invoice";
+                original: {
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    date: string;
+                    number: string;
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    received_on: string;
+                    /** @description SHA-256 of the original evidence retained by the buyer. */
+                    sha256: string;
+                };
+                supplier: {
+                    /** @description Address outside Italy. */
+                    address: {
+                        /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                        city: string;
+                        /**
+                         * @description ISO 3166-1 alpha-2 country code other than IT.
+                         * @example DE
+                         */
+                        country: string;
+                        postal_code?: string;
+                        /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                        street: string;
+                        /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                        street_number?: string;
+                    };
+                    /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+                    name: string;
+                    /** @description Foreign supplier identifier, uppercase and without the EU country prefix. */
+                    tax_id: string;
+                    /**
+                     * @description Supplier code explicitly selected for the XML. Confirm with the accountant (U-10).
+                     * @enum {string}
+                     */
+                    tax_regime: "RF01" | "RF18";
+                };
+            };
+            review_sha256: string;
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "data": [
+         *         {
+         *           "object": "foreign_purchase",
+         *           "id": "fpu_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "livemode": false,
+         *           "recorded": {
+         *             "actor": {
+         *               "type": "user",
+         *               "id": "demo"
+         *             },
+         *             "at": "2026-12-03T09:00:00.000Z"
+         *           },
+         *           "self_invoice": "sinv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "supplier_name": "Fornitore Esempio",
+         *           "supplier_country": "IE",
+         *           "original": {
+         *             "number": "S-487",
+         *             "date": "2026-11-30",
+         *             "received_on": "2026-12-03",
+         *             "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+         *           },
+         *           "kind": "services",
+         *           "assessment": {
+         *             "supplier_area": "eu",
+         *             "result": "review_document",
+         *             "document_type": "TD17",
+         *             "document_date": "2026-12-03",
+         *             "date_basis": "received_on",
+         *             "reporting_target": "2027-01-15",
+         *             "supplier_amount": "49.00",
+         *             "tax": "10.78",
+         *             "revenue_effect": "0.00",
+         *             "summaries": [
+         *               {
+         *                 "vat_rate": "22.00",
+         *                 "amount": "49.00",
+         *                 "tax": "10.78",
+         *                 "nature": null
+         *               }
+         *             ],
+         *             "document_total": "59.78",
+         *             "rules_version": "it-2026.1",
+         *             "outside_limit": null,
+         *             "limit_source": null
+         *           },
+         *           "review_sha256": "d28a1ae072a8920f742298ab180aba55e1339cdd9184cc1c58db64ca6f138b8e"
+         *         }
+         *       ],
+         *       "has_more": false,
+         *       "next_cursor": null
+         *     }
+         */
+        ForeignPurchaseList: {
+            data: {
+                assessment: {
+                    date_basis: ("received_on" | "operation_on") | null;
+                    document_date: string | null;
+                    document_total: string | null;
+                    document_type: ("TD17" | "TD18" | "TD19") | null;
+                    limit_source: string | null;
+                    outside_limit: string | null;
+                    /** @description Planning date before any postponements. Never a VAT payment date. */
+                    reporting_target: string | null;
+                    /** @enum {string} */
+                    result: "outside_reporting" | "review_document";
+                    /** @constant */
+                    revenue_effect: "0.00";
+                    rules_version: string;
+                    summaries: {
+                        /**
+                         * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                         * @example 1500.00
+                         */
+                        amount: string;
+                        nature: "N2.2" | null;
+                        /**
+                         * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                         * @example 1500.00
+                         */
+                        tax: string;
+                        vat_rate: string;
+                    }[];
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    supplier_amount: string;
+                    /** @enum {string} */
+                    supplier_area: "eu" | "non_eu";
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    tax: string;
+                };
+                company: string;
+                id: string;
+                /** @enum {string} */
+                kind: "services" | "intra_eu_goods" | "goods_in_italy" | "services_outside_italy" | "goods_outside_italy";
+                livemode: boolean;
+                /** @constant */
+                object: "foreign_purchase";
+                original: {
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    date: string;
+                    number: string;
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    received_on: string;
+                    /** @description SHA-256 of the original evidence retained by the buyer. */
+                    sha256: string;
+                };
+                recorded: {
+                    actor: {
+                        id: string;
+                        /** @enum {string} */
+                        type: "user" | "api_key";
+                    };
+                    /** Format: date-time */
+                    at: string;
+                };
+                review_sha256: string;
+                self_invoice: string | null;
+                supplier_country: string;
+                supplier_name: string;
+            }[];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
+         * @example {
+         *       "object": "foreign_purchase_preview",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "profile_version": 1,
+         *       "buyer": {
+         *         "identity": {
+         *           "vat_number": "20150261996",
+         *           "tax_code": "20150261996",
+         *           "country": "IT",
+         *           "name": {
+         *             "denomination": "Sandbox Esempio SRL"
+         *           }
+         *         },
+         *         "seat": {
+         *           "street": "Via di Prova",
+         *           "street_number": "1",
+         *           "postal_code": "00100",
+         *           "city": "Roma",
+         *           "province": "RM",
+         *           "country": "IT"
+         *         },
+         *         "tax_regime": "RF01"
+         *       },
+         *       "reviewed_on": "2026-12-03",
+         *       "purchase": {
+         *         "origin": "foreign_supplier_invoice",
+         *         "currency": "EUR",
+         *         "kind": "services",
+         *         "supplier": {
+         *           "name": "Fornitore Esempio",
+         *           "tax_regime": "RF18",
+         *           "tax_id": "1234567AA",
+         *           "address": {
+         *             "street": "Example Road",
+         *             "street_number": "3",
+         *             "city": "Dublin",
+         *             "country": "IE"
+         *           }
+         *         },
+         *         "original": {
+         *           "number": "S-487",
+         *           "date": "2026-11-30",
+         *           "received_on": "2026-12-03",
+         *           "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+         *         },
+         *         "operation_on": "2026-11-29",
+         *         "lines": [
+         *           {
+         *             "description": "Software",
+         *             "amount": "49.00",
+         *             "vat_rate": "22.00"
+         *           }
+         *         ]
+         *       },
+         *       "assessment": {
+         *         "supplier_area": "eu",
+         *         "result": "review_document",
+         *         "document_type": "TD17",
+         *         "document_date": "2026-12-03",
+         *         "date_basis": "received_on",
+         *         "reporting_target": "2027-01-15",
+         *         "supplier_amount": "49.00",
+         *         "tax": "10.78",
+         *         "revenue_effect": "0.00",
+         *         "summaries": [
+         *           {
+         *             "vat_rate": "22.00",
+         *             "amount": "49.00",
+         *             "tax": "10.78",
+         *             "nature": null
+         *           }
+         *         ],
+         *         "document_total": "59.78",
+         *         "rules_version": "it-2026.1",
+         *         "outside_limit": null,
+         *         "limit_source": null
+         *       },
+         *       "example": {
+         *         "test_marker": true,
+         *         "number": "TEST-AF/0",
+         *         "sha256": "1b1f9555ec2f780a85b1fe88f3284c3d5e3227a83cea64a0eb53fb47d5a45179",
+         *         "bytes": 2846,
+         *         "schemas": [
+         *           "fatturapa-1.2.3"
+         *         ]
+         *       },
+         *       "review_sha256": "d28a1ae072a8920f742298ab180aba55e1339cdd9184cc1c58db64ca6f138b8e"
+         *     }
+         */
+        ForeignPurchasePreview: {
+            assessment: {
+                date_basis: ("received_on" | "operation_on") | null;
+                document_date: string | null;
+                document_total: string | null;
+                document_type: ("TD17" | "TD18" | "TD19") | null;
+                limit_source: string | null;
+                outside_limit: string | null;
+                /** @description Planning date before any postponements. Never a VAT payment date. */
+                reporting_target: string | null;
+                /** @enum {string} */
+                result: "outside_reporting" | "review_document";
+                /** @constant */
+                revenue_effect: "0.00";
+                rules_version: string;
+                summaries: {
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    amount: string;
+                    nature: "N2.2" | null;
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    tax: string;
+                    vat_rate: string;
+                }[];
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                supplier_amount: string;
+                /** @enum {string} */
+                supplier_area: "eu" | "non_eu";
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                tax: string;
+            };
+            buyer: {
+                identity: {
+                    /**
+                     * @default IT
+                     * @constant
+                     */
+                    country: "IT";
+                    name: {
+                        denomination?: string;
+                        first_name?: string;
+                        last_name?: string;
+                        title?: string;
+                    };
+                    /**
+                     * @description Codice fiscale: 16 characters (person) or 11 digits (entity).
+                     * @example XXXBCD85T10H501M
+                     */
+                    tax_code: string;
+                    /**
+                     * @description Italian Partita IVA, 11 digits without the IT prefix.
+                     * @example 12345678903
+                     */
+                    vat_number: string;
+                };
+                seat: {
+                    /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                    city: string;
+                    /**
+                     * @default IT
+                     * @constant
+                     */
+                    country: "IT";
+                    postal_code: string;
+                    /**
+                     * @description Province code (sigla), two letters.
+                     * @example RM
+                     */
+                    province: string;
+                    /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                    street: string;
+                    /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                    street_number?: string;
+                };
+                /** @enum {string} */
+                tax_regime: "RF01" | "RF19";
+            };
+            company: string;
+            example: {
+                bytes: number;
+                /** @constant */
+                number: "TEST-AF/0";
+                schemas: string[];
+                sha256: string;
+                /** @constant */
+                test_marker: true;
+            } | null;
+            livemode: boolean;
+            /** @constant */
+            object: "foreign_purchase_preview";
+            profile_version: number;
+            purchase: {
+                /** @constant */
+                currency: "EUR";
+                /** @enum {string} */
+                kind: "services" | "intra_eu_goods" | "goods_in_italy" | "services_outside_italy" | "goods_outside_italy";
+                lines: {
+                    amount: string;
+                    /** @description FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising. */
+                    description: string;
+                    /** @description Italian rate selected per line. Use 0.00 only for purchases classified outside Italian VAT territorial scope. */
+                    vat_rate: string;
+                }[];
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                operation_on: string;
+                /** @constant */
+                origin: "foreign_supplier_invoice";
+                original: {
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    date: string;
+                    number: string;
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    received_on: string;
+                    /** @description SHA-256 of the original evidence retained by the buyer. */
+                    sha256: string;
+                };
+                supplier: {
+                    address: {
+                        /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                        city: string;
+                        /**
+                         * @description ISO 3166-1 alpha-2 country code other than IT.
+                         * @example DE
+                         */
+                        country: string;
+                        postal_code?: string;
+                        /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                        street: string;
+                        /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                        street_number?: string;
+                    };
+                    /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+                    name: string;
+                    /** @description Foreign supplier identifier, uppercase and without the EU country prefix. */
+                    tax_id: string;
+                    /**
+                     * @description Supplier code explicitly selected for the XML. Confirm with the accountant (U-10).
+                     * @enum {string}
+                     */
+                    tax_regime: "RF01" | "RF18";
+                };
+            };
+            review_sha256: string;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            reviewed_on: string;
+        };
+        /**
+         * @example {
+         *       "purchase": {
+         *         "origin": "foreign_supplier_invoice",
+         *         "kind": "services",
+         *         "currency": "EUR",
+         *         "supplier": {
+         *           "name": "Fornitore Esempio",
+         *           "tax_regime": "RF18",
+         *           "tax_id": "1234567AA",
+         *           "address": {
+         *             "country": "IE",
+         *             "city": "Dublin",
+         *             "street": "Example Road",
+         *             "street_number": "3"
+         *           }
+         *         },
+         *         "original": {
+         *           "number": "S-487",
+         *           "date": "2026-11-30",
+         *           "received_on": "2026-12-03",
+         *           "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+         *         },
+         *         "operation_on": "2026-11-29",
+         *         "lines": [
+         *           {
+         *             "amount": "49.00",
+         *             "vat_rate": "22.00",
+         *             "description": "Software"
+         *           }
+         *         ]
+         *       }
+         *     }
+         */
+        ForeignPurchasePreviewRequest: {
+            purchase: {
+                /** @constant */
+                currency: "EUR";
+                /** @enum {string} */
+                kind: "services" | "intra_eu_goods" | "goods_in_italy" | "services_outside_italy" | "goods_outside_italy";
+                lines: {
+                    amount: string;
+                    /** @description FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising. */
+                    description: string;
+                    /** @description Italian rate selected per line. Use 0.00 only for purchases classified outside Italian VAT territorial scope. */
+                    vat_rate: string;
+                }[];
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                operation_on: string;
+                /** @constant */
+                origin: "foreign_supplier_invoice";
+                original: {
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    date: string;
+                    number: string;
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    received_on: string;
+                    /** @description SHA-256 of the original evidence retained by the buyer. */
+                    sha256: string;
+                };
+                supplier: {
+                    /** @description Address outside Italy. */
+                    address: {
+                        /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                        city: string;
+                        /**
+                         * @description ISO 3166-1 alpha-2 country code other than IT.
+                         * @example DE
+                         */
+                        country: string;
+                        postal_code?: string;
+                        /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                        street: string;
+                        /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                        street_number?: string;
+                    };
+                    /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+                    name: string;
+                    /** @description Foreign supplier identifier, uppercase and without the EU country prefix. */
+                    tax_id: string;
+                    /**
+                     * @description Supplier code explicitly selected for the XML. Confirm with the accountant (U-10).
+                     * @enum {string}
+                     */
+                    tax_regime: "RF01" | "RF18";
+                };
+            };
+        };
+        /**
+         * @example {
          *       "source": "imp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
          *       "original_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
          *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
@@ -9328,7 +10342,7 @@ export type components = {
             locale?: "it" | "en";
             /** @enum {string} */
             role: "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "self_invoices:read" | "self_invoices:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
             /** @description Request an email notification in addition to the in-app invitation. Default false. */
             send_email?: boolean;
         };
@@ -12581,7 +13595,7 @@ export type components = {
             revision: string;
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "self_invoices:read" | "self_invoices:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
             subject: string;
         };
         /**
@@ -12678,7 +13692,7 @@ export type components = {
                     /** @enum {string} */
                     role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
                     sandbox_only: boolean;
-                    scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+                    scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "self_invoices:read" | "self_invoices:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
                 }[];
             } | null;
             /** @constant */
@@ -18124,6 +19138,385 @@ export type components = {
             through?: string;
         };
         /**
+         * @example {
+         *       "object": "self_invoice",
+         *       "id": "sinv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "version": 1,
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "foreign_purchase": "fpu_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "status": "draft",
+         *       "number": null,
+         *       "document_type": "TD17",
+         *       "date": "2026-12-03",
+         *       "currency": "EUR",
+         *       "supplier_name": "Fornitore Esempio",
+         *       "supplier_country": "IE",
+         *       "supplier_number": "S-487",
+         *       "date_basis": "received_on",
+         *       "supplier_amount": "49.00",
+         *       "tax": "10.78",
+         *       "document_total": "59.78",
+         *       "revenue_effect": "0.00",
+         *       "reporting_target": "2027-01-15",
+         *       "review_sha256": "d28a1ae072a8920f742298ab180aba55e1339cdd9184cc1c58db64ca6f138b8e",
+         *       "created": {
+         *         "actor": {
+         *           "type": "user",
+         *           "id": "demo"
+         *         },
+         *         "at": "2026-12-03T09:00:00.000Z"
+         *       },
+         *       "supplier_details": {
+         *         "name": "Fornitore Esempio",
+         *         "tax_regime": "RF18",
+         *         "tax_id": "1234567AA",
+         *         "address": {
+         *           "street": "Example Road",
+         *           "street_number": "3",
+         *           "city": "Dublin",
+         *           "country": "IE"
+         *         }
+         *       },
+         *       "original": {
+         *         "number": "S-487",
+         *         "date": "2026-11-30",
+         *         "received_on": "2026-12-03",
+         *         "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+         *       },
+         *       "buyer": {
+         *         "identity": {
+         *           "vat_number": "20150261996",
+         *           "tax_code": "20150261996",
+         *           "country": "IT",
+         *           "name": {
+         *             "denomination": "Sandbox Esempio SRL"
+         *           }
+         *         },
+         *         "seat": {
+         *           "street": "Via di Prova",
+         *           "street_number": "1",
+         *           "postal_code": "00100",
+         *           "city": "Roma",
+         *           "province": "RM",
+         *           "country": "IT"
+         *         },
+         *         "tax_regime": "RF01"
+         *       },
+         *       "profile_version": 1,
+         *       "lines": [
+         *         {
+         *           "description": "Software",
+         *           "amount": "49.00",
+         *           "vat_rate": "22.00"
+         *         }
+         *       ],
+         *       "summaries": [
+         *         {
+         *           "vat_rate": "22.00",
+         *           "amount": "49.00",
+         *           "tax": "10.78",
+         *           "nature": null
+         *         }
+         *       ],
+         *       "rules_version": "it-2026.1",
+         *       "example": {
+         *         "test_marker": true,
+         *         "number": "TEST-AF/0",
+         *         "sha256": "1b1f9555ec2f780a85b1fe88f3284c3d5e3227a83cea64a0eb53fb47d5a45179",
+         *         "bytes": 2846,
+         *         "schemas": [
+         *           "fatturapa-1.2.3"
+         *         ]
+         *       }
+         *     }
+         */
+        SelfInvoice: {
+            buyer: {
+                identity: {
+                    /**
+                     * @default IT
+                     * @constant
+                     */
+                    country: "IT";
+                    name: {
+                        denomination?: string;
+                        first_name?: string;
+                        last_name?: string;
+                        title?: string;
+                    };
+                    /**
+                     * @description Codice fiscale: 16 characters (person) or 11 digits (entity).
+                     * @example XXXBCD85T10H501M
+                     */
+                    tax_code: string;
+                    /**
+                     * @description Italian Partita IVA, 11 digits without the IT prefix.
+                     * @example 12345678903
+                     */
+                    vat_number: string;
+                };
+                seat: {
+                    /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                    city: string;
+                    /**
+                     * @default IT
+                     * @constant
+                     */
+                    country: "IT";
+                    postal_code: string;
+                    /**
+                     * @description Province code (sigla), two letters.
+                     * @example RM
+                     */
+                    province: string;
+                    /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                    street: string;
+                    /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                    street_number?: string;
+                };
+                /** @enum {string} */
+                tax_regime: "RF01" | "RF19";
+            };
+            company: string;
+            created: {
+                actor: {
+                    id: string;
+                    /** @enum {string} */
+                    type: "user" | "api_key";
+                };
+                /** Format: date-time */
+                at: string;
+            };
+            /** @constant */
+            currency: "EUR";
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            date: string;
+            /** @enum {string} */
+            date_basis: "received_on" | "operation_on";
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            document_total: string;
+            /** @enum {string} */
+            document_type: "TD17" | "TD18" | "TD19";
+            example: {
+                bytes: number;
+                /** @constant */
+                number: "TEST-AF/0";
+                schemas: string[];
+                sha256: string;
+                /** @constant */
+                test_marker: true;
+            };
+            foreign_purchase: string;
+            id: string;
+            lines: {
+                amount: string;
+                /** @description FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising. */
+                description: string;
+                /** @description Italian rate selected per line. Use 0.00 only for purchases classified outside Italian VAT territorial scope. */
+                vat_rate: string;
+            }[];
+            livemode: boolean;
+            number: null;
+            /** @constant */
+            object: "self_invoice";
+            original: {
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date: string;
+                number: string;
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                received_on: string;
+                /** @description SHA-256 of the original evidence retained by the buyer. */
+                sha256: string;
+            };
+            profile_version: number;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            reporting_target: string;
+            /** @constant */
+            revenue_effect: "0.00";
+            review_sha256: string;
+            rules_version: string;
+            /** @constant */
+            status: "draft";
+            summaries: {
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                amount: string;
+                nature: "N2.2" | null;
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                tax: string;
+                vat_rate: string;
+            }[];
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            supplier_amount: string;
+            supplier_country: string;
+            supplier_details: {
+                address: {
+                    /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                    city: string;
+                    /**
+                     * @description ISO 3166-1 alpha-2 country code other than IT.
+                     * @example DE
+                     */
+                    country: string;
+                    postal_code?: string;
+                    /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                    street: string;
+                    /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                    street_number?: string;
+                };
+                /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+                name: string;
+                /** @description Foreign supplier identifier, uppercase and without the EU country prefix. */
+                tax_id: string;
+                /**
+                 * @description Supplier code explicitly selected for the XML. Confirm with the accountant (U-10).
+                 * @enum {string}
+                 */
+                tax_regime: "RF01" | "RF18";
+            };
+            supplier_name: string;
+            supplier_number: string;
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            tax: string;
+            version: number;
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "data": [
+         *         {
+         *           "object": "self_invoice",
+         *           "id": "sinv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "version": 1,
+         *           "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "livemode": false,
+         *           "foreign_purchase": "fpu_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "status": "draft",
+         *           "number": null,
+         *           "document_type": "TD17",
+         *           "date": "2026-12-03",
+         *           "currency": "EUR",
+         *           "supplier_name": "Fornitore Esempio",
+         *           "supplier_country": "IE",
+         *           "supplier_number": "S-487",
+         *           "date_basis": "received_on",
+         *           "supplier_amount": "49.00",
+         *           "tax": "10.78",
+         *           "document_total": "59.78",
+         *           "revenue_effect": "0.00",
+         *           "reporting_target": "2027-01-15",
+         *           "review_sha256": "d28a1ae072a8920f742298ab180aba55e1339cdd9184cc1c58db64ca6f138b8e",
+         *           "created": {
+         *             "actor": {
+         *               "type": "user",
+         *               "id": "demo"
+         *             },
+         *             "at": "2026-12-03T09:00:00.000Z"
+         *           }
+         *         }
+         *       ],
+         *       "has_more": false,
+         *       "next_cursor": null
+         *     }
+         */
+        SelfInvoiceList: {
+            data: {
+                company: string;
+                created: {
+                    actor: {
+                        id: string;
+                        /** @enum {string} */
+                        type: "user" | "api_key";
+                    };
+                    /** Format: date-time */
+                    at: string;
+                };
+                /** @constant */
+                currency: "EUR";
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date: string;
+                /** @enum {string} */
+                date_basis: "received_on" | "operation_on";
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                document_total: string;
+                /** @enum {string} */
+                document_type: "TD17" | "TD18" | "TD19";
+                foreign_purchase: string;
+                id: string;
+                livemode: boolean;
+                number: null;
+                /** @constant */
+                object: "self_invoice";
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                reporting_target: string;
+                /** @constant */
+                revenue_effect: "0.00";
+                review_sha256: string;
+                /** @constant */
+                status: "draft";
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                supplier_amount: string;
+                supplier_country: string;
+                supplier_name: string;
+                supplier_number: string;
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                tax: string;
+                version: number;
+            }[];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
          * @description The tokens of a browser session. The refresh token never leaves the API: it stays in the `__Host-of_rt` cookie.
          * @example {
          *       "object": "session",
@@ -19120,7 +20513,7 @@ export type components = {
             object: "invitation";
             /** @enum {string} */
             role: "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "self_invoices:read" | "self_invoices:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
         };
         /**
          * @example {
@@ -19477,7 +20870,7 @@ export type components = {
             access_expires_at?: string | null;
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "self_invoices:read" | "self_invoices:write" | "recurring_invoices:read" | "recurring_invoices:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
         };
         /**
          * @example {
@@ -22601,6 +23994,207 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listForeignPurchases: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                kind?: "services" | "intra_eu_goods" | "goods_in_italy" | "services_outside_italy" | "goods_outside_italy";
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Purchases with the original reference and any linked draft. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForeignPurchaseList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createForeignPurchase: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForeignPurchaseCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Existing purchase from the same confirmed request. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForeignPurchase"];
+                };
+            };
+            /** @description New purchase record. */
+            201: {
+                headers: {
+                    Location: components["headers"]["Location"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForeignPurchase"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveForeignPurchase: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recorded foreign purchase. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForeignPurchase"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    previewForeignPurchase: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForeignPurchasePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Review the buyer, supplier, document and treatment, then retain review_sha256. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForeignPurchasePreview"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
@@ -27789,6 +29383,111 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecurringInvoicePreview"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listSelfInvoices: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /**
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date_from?: string;
+                /**
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date_to?: string;
+                document_type?: "TD17" | "TD18" | "TD19";
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Self-invoice register by document date. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelfInvoiceList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveSelfInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Self-invoice draft and linked source. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelfInvoice"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
