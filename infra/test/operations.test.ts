@@ -180,7 +180,7 @@ test('reserved concurrency: API 60, fatturapa worker 20, ops 2, the Cognito trig
   assert.equal(byKey['Openfatture-prod-Identity/PreSignUp'], RESERVED_CONCURRENCY.preSignUp);
   assert.equal(byKey['Openfatture-prod-Identity/CustomMessage'], RESERVED_CONCURRENCY.customMessage);
   assert.equal(RESERVED_CONCURRENCY.preSignUp + RESERVED_CONCURRENCY.customMessage, 5, 'plan §4.9: triggers 5');
-  assert.deepEqual(RESERVED_CONCURRENCY, { api: 60, fatturapaWorker: 20, ops: 2, preSignUp: 3, customMessage: 2, streamRouter: 5, scheduler: 2, providerWorker: 5, webhookDelivery: 10, sdiSender: 3, sdiReceipts: 4, sdiSignature: 4 });
+  assert.deepEqual(RESERVED_CONCURRENCY, { api: 60, fatturapaWorker: 20, ops: 2, preSignUp: 3, customMessage: 2, streamRouter: 5, scheduler: 2, recurringDrafts: 1, providerWorker: 5, webhookDelivery: 10, sdiSender: 3, sdiReceipts: 4, sdiSignature: 4 });
   assert.equal(total, RESERVED_CONCURRENCY.api + RESERVED_CONCURRENCY.fatturapaWorker + RESERVED_CONCURRENCY.ops + 5 + RESERVED_CONCURRENCY.streamRouter + RESERVED_CONCURRENCY.scheduler + RESERVED_CONCURRENCY.providerWorker + RESERVED_CONCURRENCY.webhookDelivery + RESERVED_CONCURRENCY.sdiSender + RESERVED_CONCURRENCY.sdiReceipts + RESERVED_CONCURRENCY.sdiSignature);
   assert.deepEqual(unreserved, []);
   assert.deepEqual(reservedConcurrencyViolations(templates as any, RESERVED_CONCURRENCY_CEILING), []);

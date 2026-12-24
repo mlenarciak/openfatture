@@ -64,6 +64,11 @@ async function compete(kv?: KeyValueStore) {
   const current = await t.read();
   expect(current).toMatchObject({ status: 'completed', next: null });
   expect(current.history).toHaveLength(2);
+  const closed = keys.recurrenceSource(t.scope, t.invoice.id);
+  expect(await t.kv.get(closed)).toMatchObject({ closed: true, id: current.id });
+  const replacement = await t.schedule({ reference: 'RIN-after', cadence: { ...cadence, start_date: '2027-03-22' } });
+  expect(await t.kv.get(closed)).toMatchObject({ id: replacement.id });
+  expect(await t.kv.get(closed)).not.toHaveProperty('closed');
   expect(current).not.toHaveProperty('automation');
   expect(await t.kv.get(t.key)).not.toHaveProperty('gsi2pk');
   expect((await t.get(sales)).json().data).toHaveLength(3);
@@ -203,7 +208,7 @@ it('requires a configured scheduler tick and refuses events that select the comp
 it('prepares an explicitly selected series without the public API cursor secret or number allocation', async () => {
   const kv = new MemoryKV();
   const t = await scheduleTeam(kv, true, 'FV');
-  const initial = await t.schedule({ release_policy: 'draft_only' });
+  const initial = await t.schedule({ release_policy: 'draft_only', cadence: { ...cadence, cycles: 1 } });
   expect(initial.template.series).toBe('FV');
   const url = where(initial.id);
   const response = await t.post(url + '/automation', enabled(initial));
@@ -220,10 +225,12 @@ it('prepares an explicitly selected series without the public API cursor secret 
     .toEqual(new Set([mode, 'gsi2:RECUR#0', 'gsi2:RECUR#1', 'gsi2:RECUR#2', 'gsi2:RECUR#3']));
   expect(writes).toHaveBeenCalledOnce();
   for (const op of writes.mock.calls[0]![0]) {
-    expect('update' in op).toBe(false);
+    expect('put' in op || 'check' in op).toBe(true);
     expect('check' in op ? [root, mode] : [mode]).toContain(opKey(op).pk);
   }
   const result = (await t.get(url)).json<RecordData>();
+  expect(result.status).toBe('completed');
+  expect(await kv.get(keys.recurrenceSource(t.scope, t.invoice.id))).toMatchObject({ closed: true, id: result.id });
   const row = (await t.get(sales + '/' + result.history[0]!.invoice)).json();
   expect(row).toMatchObject({ status: 'draft', series: 'FV' });
   expect(row.number).toBeNull();

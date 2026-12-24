@@ -17,6 +17,7 @@ import { publicApi } from './api-v1.js';
 import { FATTURAPA_WORKER, fatturapaWorker } from './fatturapa-worker.js';
 import type { SdiIngress } from './sdi-production-gateway.js';
 import { productionSdiWorkers } from './sdi-workers.js';
+import { GATED_CONTEXT_METADATA } from './protected.js';
 import { eventsCore } from './events.js';
 import type { ExpiryChecks } from './ops-context.js';
 import type { SdiOperatorReadiness } from '../../packages/domain/src/index.js';
@@ -50,6 +51,7 @@ interface ApplicationStackProps extends StackProps {
   multiTenant?: boolean;
   /** Anonymous, per-tab browser sandbox. Never enables anonymous API access. */
   publicDemo?: boolean;
+  recurringDrafts?: boolean;
   reviewUploads?: unknown;
   legalDirectory?: string;
   selfHostedCompanyId?: string;
@@ -345,7 +347,7 @@ export class ApplicationStack extends Stack {
     const checks = apiV1.certificate ? { ...expiryChecks, certificates: [...expiryChecks.certificates, { arn: apiV1.certificate.certificateArn, label: `api.${customDomain!.domainName} (API Gateway, ${this.region})` }] } : expiryChecks;
     const ops = opsMonitor(this, { stage, data, topic: alarms, subscriptionExpected: Boolean(props.alarmEmail), checks, budgetUsd: props.monthlyBudgetUsd ?? DEFAULT_MONTHLY_BUDGET_USD, code: props.opsCode });
     // The stream router, the scheduler and their queues and alarms (PR-21, ADR-0028).
-    const events = eventsCore(this, { stage, data, api: apiFunction, topic: alarms, code: props.eventsCode });
+    const events = eventsCore(this, { stage, data, api: apiFunction, topic: alarms, recurringDrafts: props.recurringDrafts, code: props.eventsCode });
     if (props.sdiIngress) {
       if (stage !== 'prod' || !props.identity || props.multiTenant === false) throw new Error('Production SdI requires hosted multi-tenant identity');
       productionSdiWorkers(this, { api: apiFunction, worker: events.providerWorker, data, topic: alarms,
@@ -354,6 +356,10 @@ export class ApplicationStack extends Stack {
     const reviewUploadOrigin = configureReviewInbox(this, apiFunction, reviewFeature(props.reviewUploads, stage, props.legalDirectory),
       customDomain && props.identity && multiTenant ? webUrl : undefined);
     if (reviewUploadOrigin) connectSources.push(reviewUploadOrigin);
+    if (props.recurringDrafts !== undefined) {
+      const meta = this.templateOptions.metadata ?? {};
+      this.templateOptions.metadata = { ...meta, [GATED_CONTEXT_METADATA]: { ...meta[GATED_CONTEXT_METADATA], recurringDrafts: props.recurringDrafts } };
+    }
     const config = { ...(reviewUploadOrigin ? { reviewUploadOrigin } : {}), features: { multiTenant, publicDemo: props.publicDemo ?? false }, apiBaseUrl: api.apiEndpoint, apiV1BaseUrl: apiV1.baseUrl, auth: { mode: 'cognito', domain: signIn.loginUrl, clientId: signIn.client.userPoolClientId, redirectUri: `${webUrl}/auth/callback`, logoutUri: `${webUrl}/`, ...(signUpEndpoint ? { signUpEndpoint: `${signUpEndpoint}/` } : {}) } };
     // Both deployments share one handler Lambda (a singleton), so they share its log group.
     const deploymentLogs = new logs.LogGroup(this, 'WebDeploymentLogs', { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN });

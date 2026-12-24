@@ -56,11 +56,16 @@ export function save(unit: UnitOfWork, scope: TenantScope, row: Stored) {
   // same date under a different schedule ID, even if the first draft was later deleted.
   const source = keys.recurrenceSource(scope, record.source.id);
   if (record.version === 1) {
-    unit.put({ ...source, tenant: stampOf(scope), id: record.id }, { when: when.itemAbsent, label: 'source' });
+    unit.put({ ...source, tenant: stampOf(scope), id: record.id }, {
+      when: when.or(when.itemAbsent, when.eq('closed', true)), label: 'source',
+    });
     unit.check(keys.recurrenceDate(scope, record.source.id, record.calendar[0]!.draft_on!), when.itemAbsent, 'date');
   } else if (record.status === 'cancelled' || record.status === 'completed') {
-    unit.delete(source, { when: when.eq('id', record.id), label: 'source' });
-  } else unit.check(source, when.eq('id', record.id), 'source');
+    // Close by conditional replacement. The scheduled role never needs DeleteItem. A
+    // newly reviewed plan can claim the source while the per-date claims stay immutable.
+    unit.put({ ...source, tenant: stampOf(scope), id: record.id, closed: true },
+      { when: when.eq('id', record.id), label: 'source' });
+  } else unit.check(source, when.and(when.eq('id', record.id), when.notExists('closed')), 'source');
 }
 
 export async function createSchedule(storage: Storage, readers: Readers, access: CompanyAccess, body: Create, now: Date, locale: Locale) {
