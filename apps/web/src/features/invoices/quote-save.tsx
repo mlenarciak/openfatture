@@ -49,7 +49,7 @@ export default function QuoteSave({ company, operator, offer, preview, onBusy, o
         state: { workspaceCompany: company } });
     } finally { if (!signal.aborted) onBusy(false); }
   }
-  return <form className="quote-form" aria-label={t('quote.preview')} onSubmit={event => {
+  return <form className="trade-form" aria-label={t('quote.preview')} onSubmit={event => {
     event.preventDefault();
     void run(save);
   }}>

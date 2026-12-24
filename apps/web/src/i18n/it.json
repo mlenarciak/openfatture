@@ -1382,7 +1382,8 @@
     "team": "Persone",
     "products": "Catalogo",
     "developers": "Sviluppatori",
-    "quotes": "Preventivi"
+    "quotes": "Preventivi",
+    "deliveries": "DDT"
   },
   "customers": {
     "title": "Clienti",
@@ -3445,6 +3446,94 @@
     "issue": "Emetti DDT e registra spedizione o mancato utilizzo",
     "implied": "Lettura inclusa nell’emissione DDT",
     "customer": "Per preparare ed emettere un DDT serve anche la lettura dei clienti. Per registrare la spedizione basta il permesso di emissione DDT."
+  },
+  "ddt": {
+    "list": "Documenti di trasporto",
+    "back": "Tutti i DDT",
+    "lead": "Vendite di beni in Italia per S.r.l. e S.r.l.s. in regime ordinario. Ogni DDT ha il suo numero. La fatturazione segue la partenza.",
+    "status": {
+      "draft": "Bozza",
+      "issued": "Emesso",
+      "dispatched": "Partenza registrata",
+      "cancelled": "Annullato"
+    },
+    "filter": "Stato della spedizione",
+    "all": "Tutti gli stati",
+    "month": "Mese di consegna",
+    "kind": "Cerca per",
+    "reference": "Riferimento ordine",
+    "number": "Numero DDT",
+    "find": "Valore esatto",
+    "badFilter": "Inserisci un mese valido e un riferimento ordine o un numero DDT completo come OF-DDT-2026-000001.",
+    "refresh": "Aggiorna elenco",
+    "reload": "Aggiorna DDT",
+    "empty": "Nessun DDT corrispondente in questa pagina.",
+    "available": "Da fatturare",
+    "full": "Tutto impegnato",
+    "shipment": "Vendita del {date}",
+    "seller": "Cedente",
+    "buyer": "Cessionario",
+    "vat": "P. IVA {vat}",
+    "destination": "Luogo di consegna",
+    "transport": "Trasporto a cura di",
+    "by": {
+      "buyer": "Cessionario",
+      "seller": "Cedente",
+      "carrier": "Vettore"
+    },
+    "starts": "Partenza prevista il {time} (Roma)",
+    "freight": {
+      "prepaid": "Porto franco",
+      "collect": "Porto assegnato"
+    },
+    "packages": "Colli · {count}",
+    "weight": "{weight} kg",
+    "goods": "Merce",
+    "price": "{price} per unità · IVA {rate}%",
+    "split": "Impegnati {committed} {unit} · Disponibili {remaining} {unit}",
+    "reserved": "Anche le bozze di fattura impegnano le quantità.",
+    "trace": "Registro e impronte",
+    "modified": "Versione {version} · Aggiornata il {time} (Roma)",
+    "issuedAt": "Emesso il {time} (Roma)",
+    "proofTime": "Esito registrato il {time} (Roma)",
+    "proofHash": "Prova SHA-256",
+    "termsHash": "Dati spedizione SHA-256",
+    "stateHash": "Versione SHA-256",
+    "order": "Riferimento ordine · {reference}",
+    "pdf": "Scarica PDF del DDT",
+    "print": "Il PDF omette i prezzi. Prima della consegna verifica versione e stato aggiornati.",
+    "invalidPrint": "Non usare questa copia per il trasporto.",
+    "actions": "Aggiorna spedizione",
+    "choose": "Operazione",
+    "select": "Scegli un’operazione",
+    "action": {
+      "issue": "Emetti DDT",
+      "discard": "Annulla bozza",
+      "dispatched": "Registra partenza",
+      "cancel_unused": "Annulla DDT inutilizzato"
+    },
+    "help": {
+      "issue": "Controlla soggetti, beni e destinazione prima della partenza. L’emissione assegna un numero al DDT. La fatturazione avviene a parte.",
+      "discard": "Il riferimento resterà nel registro. Una bozza annullata non può più essere utilizzata.",
+      "dispatched": "Registra la partenza effettiva della merce. La conferma è definitiva e rende i beni fatturabili. Conserva la prova originale.",
+      "cancel_unused": "Procedi solo se il DDT non è mai stato usato. Il numero rimane assegnato. Conserva la prova originale."
+    },
+    "issueLater": "Aggiorna il DDT nel giorno previsto, prima della partenza. Verifica che ci siano numeri disponibili nella serie annuale.",
+    "shipLater": "Attendi l’orario previsto e conferma la partenza effettiva.",
+    "next": "Prossimo numero DDT",
+    "permanent": "In produzione il numero sarà assegnato in modo definitivo.",
+    "exclusive": "L’azienda riserva questa numerazione annuale dei DDT solo a OpenFatture.",
+    "before": "La merce deve ancora partire.",
+    "proof": "File della prova originale",
+    "confirm": {
+      "issue": "Ho controllato tutti i dati e confermo il numero {reference}.",
+      "discard": "Annulla definitivamente la bozza {reference}.",
+      "dispatched": "Ho controllato la prova e confermo la partenza per {reference}.",
+      "cancel_unused": "Ho controllato la prova e confermo che {reference} non è mai stato usato."
+    },
+    "pending": "Registrazione in corso…",
+    "invalid": "Il DDT, il numero o l’azienda sono cambiati. Aggiorna l’elenco e ricontrolla la spedizione.",
+    "apply": "Applica filtro"
   },
   "developers": {
     "title": "Sviluppatori",

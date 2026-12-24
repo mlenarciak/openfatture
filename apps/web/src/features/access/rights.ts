@@ -27,10 +27,18 @@ export function rightsFor({ role, scopes }: Grant) {
     : role === 'member' ? scopes ?? OPERATION_SCOPES : role === 'approver' ? EMPLOYEE_SCOPES
       : role === 'accountant' || role === 'viewer' ? READ_SCOPES : [];
   const can = (scope: OperationScope) => grants(permissions, scope);
+  const warehouse = manages || role === 'approver' || (role === 'member' && !!scopes);
   const statementReader = manages || role === 'accountant' || (role === 'member' && !!scopes && can('statements:read') &&
     can('invoices:read') && can('received_invoices:read') && can('collections:read'));
   const statementWriter = statementReader && can('statements:write');
   return {
+    deliveries: role === 'accountant' || (warehouse && can('delivery_notes:read')),
+    writeDelivery: warehouse && can('delivery_notes:write'),
+    prepareDelivery: warehouse && can('delivery_notes:write') && can('customers:read'),
+    issueDelivery: warehouse && can('delivery_notes:issue') && can('customers:read'),
+    dispatchDelivery: warehouse && can('delivery_notes:issue'),
+    readBilling: (role === 'accountant' || (warehouse && can('delivery_notes:read'))) && can('invoices:read'),
+    prepareBilling: warehouse && can('delivery_notes:write') && can('invoices:write') && can('customers:read'),
     quotes: can('quotes:read') || role === 'accountant',
     prepareQuote: can('quotes:write') && can('invoices:read'),
     decideQuote: can('quotes:decide') && (role !== 'member' || !!scopes),

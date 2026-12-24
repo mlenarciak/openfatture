@@ -5,7 +5,7 @@ import { LocalizedError } from '@/i18n';
 import { rightsFor, useRights } from '../access/rights';
 import { assertCurrent, useBilling } from './billing';
 
-export function useCommercial(company: string) {
+export function useCommercial(company: string, area: 'quotes' | 'deliveries' = 'quotes') {
   const billing = useBilling(company);
   const { session, live } = billing;
   const rights = useRights();
@@ -17,7 +17,9 @@ export function useCommercial(company: string) {
         (session && session.subject !== me.user.subject) || (live && current.sandbox_only !== false)) throw new LocalizedError('direct.changed');
     const who = { subject: me.user.subject, grant: canonical(current) };
     const effective = rightsFor(current);
-    if (!effective.quotes || effective.prepareQuote !== rights.prepareQuote || effective.decideQuote !== rights.decideQuote ||
+    if (!effective[area] || effective.writeDelivery !== rights.writeDelivery || effective.issueDelivery !== rights.issueDelivery ||
+        effective.dispatchDelivery !== rights.dispatchDelivery || effective.prepareBilling !== rights.prepareBilling ||
+        effective.readBilling !== rights.readBilling || effective.prepareQuote !== rights.prepareQuote || effective.decideQuote !== rights.decideQuote ||
         effective.convertQuote !== rights.convertQuote || effective.customers !== rights.customers || effective.invoices !== rights.invoices ||
         (previous && (previous.grant !== who.grant || previous.subject !== who.subject))) throw new LocalizedError('direct.changed');
     return who;

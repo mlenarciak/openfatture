@@ -21,6 +21,17 @@ Use one company and one mode. Start with a synthetic [S.r.l. in test](/docs/en/a
 
 Owners, admins and billing managers have operational access. Accountants can read. Employees need explicit scopes. Issue and preparation are independent. Company keys must name the scopes. Agents, legacy unrestricted keys, viewers and account keys cannot use this register. Delivery-note permissions alone grant no invoice permissions.
 
+## Use the warehouse register
+
+Open **Delivery notes** for the selected company. Filter by state or month, or enter an exact order reference or DDT number and press **Apply filter**. **Available to invoice** shows dispatches with unallocated goods. Continue to the next page even if the current one is empty.
+
+1. Open a draft. Check seller, buyer, shipping address, carrier, date and goods. The next number is a proposal. Another person may take it first.
+2. Select **Issue delivery note**. Check the dedicated sequence and confirm departure has not happened. Recheck the proposed number. If another clerk took it, refresh the DDT and start the review again.
+3. Print the issued DDT. **Record dispatch** only after physical handover. **Cancel unused DDT** is for a numbered document that was never used. Choose the supporting file and confirm the facts. The browser sends the file digest. Keep the original in your own records.
+4. After dispatch, see the allocated and remaining units on each line. Quantities on invoice drafts count as allocated. Expand **Record and fingerprints** to compare the shipment, revision and proof digests.
+
+A shipping clerk with only `delivery_notes:issue` can record dispatch for a numbered DDT. Reading saved customers is also required to assign numbers. No invoice or directory access is implied by a DDT grant.
+
 ## Prepare and check
 
 [POST /v1/delivery_notes](/docs/en/api/operations/register-delivery-note/) reserves a unique `reference` for the company and mode. Use an opaque order code. Replace `cus_…` and the sample date. Use today in Rome or a future planned date.

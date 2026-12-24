@@ -1,0 +1,28 @@
+.ddt-next, .ddt-lines li {
+  display: grid;
+  gap: .45rem;
+  padding-block: .9rem;
+  border-block-start: 1px solid var(--border);
+}
+.ddt-next strong { color: var(--text-accent); font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.trade-work [data-ddt] { width: fit-content; max-width: 100%; white-space: normal; }
+.ddt-lines { list-style: none; padding: 0; margin: 0; counter-reset: goods; }
+.ddt-lines li {
+  grid-template-columns: minmax(0,1.3fr) minmax(0,1fr);
+  align-items: start;
+  counter-increment: goods;
+}
+.ddt-lines li > div { display: grid; gap: .35rem; }
+.ddt-lines li > div:first-child strong::before { content: counter(goods) ". "; color: var(--muted-foreground); }
+.ddt-lines li > p { grid-column: 1 / -1; color: var(--text-accent); }
+.ddt-measure { text-align: end; font-variant-numeric: tabular-nums; }
+.ddt-measure span { font-size: .83rem; color: var(--muted-foreground); }
+.ddt-tools .text-field { flex: 1 1 11rem; max-width: 100%; min-width: 0; }
+@media (max-width: 900px) {
+  .trade-list a [data-ddt] { justify-self: end; }
+}
+@media (max-width: 540px) {
+  .ddt-lines li { grid-template-columns: minmax(0,1fr); }
+  .ddt-measure { text-align: start; }
+  .ddt-tools .text-field { width: 100%; flex-basis: 100%; }
+}

@@ -27,7 +27,7 @@ function LinkedInvoice({ row, workspace }: Selected) {
   if (result.isPending) return <Pending />;
   if (result.error instanceof V1ProblemError && result.error.status === 404) return <p className="field-warning">{t('quote.deleted')}</p>;
   if (result.error) return <Failure error={result.error} retry={() => void result.refetch()} />;
-  return <section className="quote-form">
+  return <section className="trade-form">
     <h3>{t('quote.linked')}</h3>
     {result.data.review_hash !== row.conversion!.draft_review_hash && <p className="field-warning">{t('quote.edited')}</p>}
     <Button asChild><Link to={live ? '/reale/fatture/$id' : '/fatture/$id'} params={{ id }} state={{ workspaceCompany: company }}>
@@ -40,7 +40,7 @@ export function DecisionHistory({ row }: { row: Quote }) {
   const { t, date } = useI18n();
   const recorded = row.decision;
   if (!recorded) return null;
-  return <section className="quote-form">
+  return <section className="trade-form">
     <h3>{t('quote.history')}</h3>
     <p><strong>{t(`quote.action.${recorded.action}`)}</strong> · {t(`quote.channel.${channelLabel(recorded.channel)}`)} · {date(recorded.occurred_on, 'long')}</p>
     <p>{t('quote.who', { actor: recorded.actor.id })}</p>
@@ -98,7 +98,7 @@ function Action({ row, workspace, owner }: Selected) {
     await cache.invalidateQueries({ queryKey: keys.quotes(company) });
   }
 
-  return <form className="quote-form" aria-label={title} onSubmit={event => {
+  return <form className="trade-form" aria-label={title} onSubmit={event => {
     event.preventDefault();
     void run(submit);
   }}>

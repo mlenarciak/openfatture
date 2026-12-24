@@ -1382,7 +1382,8 @@
     "team": "Team",
     "products": "Catalogue",
     "developers": "Developers",
-    "quotes": "Quotes"
+    "quotes": "Quotes",
+    "deliveries": "Delivery notes"
   },
   "customers": {
     "title": "Customers",
@@ -3445,6 +3446,94 @@
     "issue": "Issue delivery notes and record dispatch or non-use",
     "implied": "Read through DDT issue",
     "customer": "Preparing and issuing a delivery note also requires customer read access. Recording dispatch alone works without it."
+  },
+  "ddt": {
+    "list": "Delivery notes",
+    "back": "All delivery notes",
+    "lead": "Domestic sales of goods for Italian S.r.l. and S.r.l.s. on the ordinary VAT regime. Each delivery note (DDT) has its own number. Invoicing follows dispatch.",
+    "status": {
+      "draft": "Draft",
+      "issued": "Issued",
+      "dispatched": "Dispatch recorded",
+      "cancelled": "Cancelled"
+    },
+    "filter": "Shipment status",
+    "all": "All statuses",
+    "month": "Delivery month",
+    "kind": "Search by",
+    "reference": "Order reference",
+    "number": "DDT number",
+    "find": "Exact match",
+    "badFilter": "Enter a valid month and an order code or a full DDT number such as OF-DDT-2026-000001.",
+    "refresh": "Refresh list",
+    "reload": "Refresh DDT",
+    "empty": "No matching delivery notes on this page.",
+    "available": "Available to invoice",
+    "full": "Fully allocated",
+    "shipment": "Sale on {date}",
+    "seller": "Seller",
+    "buyer": "Buyer",
+    "vat": "VAT number {vat}",
+    "destination": "Delivery address",
+    "transport": "Transport by",
+    "by": {
+      "buyer": "Buyer",
+      "seller": "Seller",
+      "carrier": "Carrier"
+    },
+    "starts": "Scheduled for {time} (Rome)",
+    "freight": {
+      "prepaid": "Prepaid freight",
+      "collect": "Freight collect"
+    },
+    "packages": "Packages · {count}",
+    "weight": "{weight} kg",
+    "goods": "Goods",
+    "price": "{price} each · VAT {rate}%",
+    "split": "Allocated {committed} {unit} · Available {remaining} {unit}",
+    "reserved": "Allocated quantities include invoice drafts.",
+    "trace": "Record and fingerprints",
+    "modified": "Revision {version} · Updated {time} (Rome)",
+    "issuedAt": "Issued {time} (Rome)",
+    "proofTime": "Outcome recorded {time} (Rome)",
+    "proofHash": "Evidence SHA-256",
+    "termsHash": "Shipment SHA-256",
+    "stateHash": "Revision SHA-256",
+    "order": "Order reference · {reference}",
+    "pdf": "Download DDT PDF",
+    "print": "The PDF omits prices. Check the latest revision and status before handing it over.",
+    "invalidPrint": "Do not use this copy for transport.",
+    "actions": "Update shipment",
+    "choose": "Action",
+    "select": "Choose an action",
+    "action": {
+      "issue": "Issue delivery note",
+      "discard": "Discard draft",
+      "dispatched": "Record dispatch",
+      "cancel_unused": "Cancel unused DDT"
+    },
+    "help": {
+      "issue": "Review the parties, goods and destination before departure. Issuing the DDT assigns a number and leaves the invoice for later.",
+      "discard": "The reference will stay in the register. A discarded draft cannot be used.",
+      "dispatched": "Record the physical departure once it happens. This is final and makes the goods available for invoicing. Keep the original evidence.",
+      "cancel_unused": "Use this only if the DDT was never used. Its number stays assigned. Keep the original evidence."
+    },
+    "issueLater": "Refresh the DDT on the scheduled day, before departure. Check that the annual sequence still has numbers.",
+    "shipLater": "Wait until the scheduled start and confirm actual departure.",
+    "next": "Next DDT number",
+    "permanent": "In production this number will be permanently assigned.",
+    "exclusive": "The company reserves this annual DDT sequence exclusively for OpenFatture.",
+    "before": "The goods have not left yet.",
+    "proof": "Original evidence file",
+    "confirm": {
+      "issue": "I checked all shipment details and confirm number {reference}.",
+      "discard": "Discard draft {reference} permanently.",
+      "dispatched": "I checked the evidence and confirm dispatch for {reference}.",
+      "cancel_unused": "I checked the evidence and confirm that {reference} was never used."
+    },
+    "pending": "Recording…",
+    "invalid": "The delivery note, number or workspace changed. Refresh the list and review the shipment again.",
+    "apply": "Apply filter"
   },
   "developers": {
     "title": "Developers",

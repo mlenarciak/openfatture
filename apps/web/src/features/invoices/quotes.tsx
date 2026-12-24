@@ -1,4 +1,4 @@
-import './quotes.css';
+import './commercial.css';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -36,7 +36,7 @@ function List({ workspace }: { workspace: Commercial }) {
     })), workspace, status || undefined, pages.cursor),
   });
   const first = !status && pages.index === 1 && !items.data?.has_more;
-  return <div className="invoice-page quote-work">
+  return <div className="invoice-page trade-work">
     <div className="page-heading">
       <PageTitle text={t('quote.list')}>{t('quote.list')}</PageTitle>
       {rights.prepareQuote && <Button asChild><Link to={target(live)} params={{ id: 'nuovo' }} state={{ workspaceCompany: company }}>
@@ -44,7 +44,7 @@ function List({ workspace }: { workspace: Commercial }) {
       </Link></Button>}
     </div>
     <p>{t('quote.lead')}</p>
-    <div className="quote-tools" tabIndex={-1} ref={pages.top}>
+    <div className="trade-tools" tabIndex={-1} ref={pages.top}>
       <SelectField label={t('quote.filter')} value={status} onChange={event => setStatus(event.target.value as typeof status)}>
         <NativeSelectOption value="">{t('quote.all')}</NativeSelectOption>
         {states.map(value => <NativeSelectOption key={value} value={value}>{t(`quote.status.${value}`)}</NativeSelectOption>)}
@@ -54,7 +54,7 @@ function List({ workspace }: { workspace: Commercial }) {
       </Button>
     </div>
     {items.isPending ? <Pending /> : items.error ? <Failure error={items.error} retry={() => void items.refetch()} />
-      : items.data.data.length ? <ul className="quote-list">
+      : items.data.data.length ? <ul className="trade-list">
         {items.data.data.map(row => <li key={row.id}><Link to={target(live)} params={{ id: row.id }} state={{ workspaceCompany: company }}>
           <div><strong>{row.reference}</strong><span>{row.customer_name}</span></div>
           <div><span>{t('quote.until', { until: date(row.valid_until, 'numeric') })}</span><small>{t('quote.quoteDate', { date: date(row.date, 'numeric') })}</small></div>
@@ -81,7 +81,7 @@ function Detail({ workspace, owner, id }: { workspace: Commercial; owner: Operat
   const party = row.offer.customer_details;
   const buyer = row.offer.customer_tax_ids;
   const seller = row.issuer.identity;
-  return <div className="invoice-page quote-work">
+  return <div className="invoice-page trade-work">
     <div className="page-heading">
       <PageTitle text={row.reference}>{row.reference}</PageTitle>
       <State value={row.status} />
@@ -90,11 +90,11 @@ function Detail({ workspace, owner, id }: { workspace: Commercial; owner: Operat
         <RefreshCw aria-hidden="true" />{t('quote.refresh')}
       </Button>
     </div>
-    <div className="quote-grid">
-      <section className="quote-sheet">
+    <div className="trade-grid">
+      <section className="trade-sheet">
         <h2>{t('quote.summary')}</h2>
         <p>{t('quote.until', { until: date(row.valid_until, 'long') })}</p>
-        <div className="quote-parties">
+        <div className="trade-parties">
           <div><strong>{seller.name.denomination ?? [seller.name.first_name, seller.name.last_name].join(' ')}</strong>
             <span>{seller.country} {seller.vat_number}</span></div>
           <div><strong>{'name' in party ? party.name : [party.first_name, party.last_name].join(' ')}</strong>
@@ -104,8 +104,8 @@ function Detail({ workspace, owner, id }: { workspace: Commercial; owner: Operat
         <DocumentView document={row.offer} quote />
         <details><summary>{t('quote.digest')}</summary><code>{row.quote_sha256}</code></details>
       </section>
-      <div className="quote-steps">
-        <div className="quote-file"><QuotePdf {...selected} /><p className="field-hint">{t('quote.pdfNote')}</p></div>
+      <div className="trade-steps">
+        <div className="trade-file"><QuotePdf {...selected} /><p className="field-hint">{t('quote.pdfNote')}</p></div>
         <DecisionHistory row={row} />
         <QuoteActions key={row.quote_sha256 + '/' + row.status} {...selected} />
       </div>
@@ -124,8 +124,8 @@ export default function Quotes({ company, id }: { company: string; id?: string }
   });
   useEffect(() => { root.current?.querySelector<HTMLElement>('h1')?.focus(); }, [id, owner.isSuccess]);
   if (!id && rights.quotes) return <List workspace={workspace} />;
-  return <div className="quote-work" ref={root}>
-    <Link className="quote-back" to={live ? '/reale/preventivi' : '/preventivi'} state={{ workspaceCompany: company }}>
+  return <div className="trade-work" ref={root}>
+    <Link className="trade-back" to={live ? '/reale/preventivi' : '/preventivi'} state={{ workspaceCompany: company }}>
       <ArrowLeft size={16} aria-hidden="true" />{t('quote.back')}
     </Link>
     {!valid ? <p>{t('quote.missing')}</p> : owner.isPending ? <Pending /> : owner.error
