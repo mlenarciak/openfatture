@@ -32,6 +32,14 @@ Apri **DDT** per l’azienda selezionata. Filtra per stato o mese oppure inseris
 
 Un addetto alle spedizioni con il solo permesso `delivery_notes:issue` può registrare la partenza per un DDT numerato. Per assegnare i numeri occorre anche leggere i clienti salvati. I permessi DDT non danno accesso alle fatture o alla rubrica.
 
+## Prepara una bozza nel browser
+
+Scegli **Nuovo DDT**. Usa un codice ordine senza dati personali e seleziona un’impresa italiana salvata. Trovi l’indirizzo del cliente nel luogo di consegna. Sostituiscilo per un magazzino, una filiale o un’altra destinazione. Cambiando cliente sostituisci questo indirizzo.
+
+Inserisci colli e imballaggio. Per un vettore esterno aggiungi anche ragione sociale, partita IVA e indirizzo. L’ora facoltativa di partenza si riferisce alla data di consegna e al fuso di Roma. Evita orari saltati o ripetuti al cambio dell’ora. Aggiungi fino a 50 righe di beni con unità di misura, prezzi al netto dell’IVA e aliquote esplicite. Scegli **Salva bozza DDT**.
+
+Verifica i dati salvati prima dell’emissione. **Modifica bozza DDT** sostituisce la spedizione senza numero e conserva il riferimento ordine. Se perdi la risposta al salvataggio, cerca il riferimento originale prima di usarne un altro. Se i dati del cliente sono cambiati, selezionalo di nuovo. Se un collega modifica o emette la bozza, ricarica e controlla la versione aggiornata.
+
 ## Prepara e controlla
 
 [POST /v1/delivery_notes](/docs/it/api/operations/register-delivery-note/) riserva un `reference` univoco per azienda e modalità. Usa un codice ordine senza dati personali. Sostituisci `cus_…` e la data di esempio. Scegli oggi nel fuso di Roma o un giorno futuro per la consegna prevista.

@@ -1,0 +1,24 @@
+.shipment-form, .shipment-form fieldset, .shipment-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1.15rem;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.shipment-form { width: min(100%, 53rem); }
+.shipment-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem 1rem; }
+.shipment-grid .text-field, .shipment-grid input { min-width: 0; max-width: 100%; }
+.shipment-wide { grid-column: 1 / -1; }
+.shipment-form .shipment-action { justify-self: start; }
+.shipment-form legend { font-weight: 600; padding-block-end: .75rem; }
+.shipment-form fieldset.shipment-line, .shipment-form fieldset.shipment-carrier {
+  padding: .8rem 0 0;
+  border-top: 1px solid var(--border);
+}
+.shipment-form .shipment-line legend, .shipment-form .shipment-carrier legend { padding: .2rem .65rem .2rem 0; color: var(--text-accent); }
+@media (max-width: 560px) {
+  .shipment-grid { grid-template-columns: minmax(0, 1fr); }
+}
