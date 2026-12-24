@@ -16,7 +16,8 @@ import { TestBadge } from './invoice-page';
 import { euro } from './money';
 import { Pager, usePages } from './pagination';
 import { Calendar, planPath, salePath, Template } from './recurrence-calendar';
-import { inspectRegister, inspectSchedule, states, validSchedule, type Filter, type Schedule } from './recurrence-model';
+import { Setup } from './recurrence-setup';
+import { inspectRegister, inspectSchedule, states, validSale, validSchedule, type Filter, type Schedule } from './recurrence-model';
 import { Failure, PageTitle, Pending } from './routes';
 
 function Status({ state }: { state: Schedule['status'] }) {
@@ -73,7 +74,8 @@ function List({ workspace }: { workspace: Commercial }) {
             <ArrowUpRight aria-hidden="true" size={16} />
           </Link></li>;
         })}
-      </ul> : first ? <section className="next-step"><h2>{t('recurring.empty')}</h2><p>{t('recurring.start')}</p></section>
+      </ul> : first ? <section className="next-step"><h2>{t('recurring.empty')}</h2><p>{t('recurring.start')}</p>
+        {workspace.rights.prepareRecurring && <Link to={live ? '/reale/fatture' : '/fatture'} state={{ workspaceCompany: company }}>{t('plan.find')}</Link>}</section>
         : <p role="status">{t('recurring.noMatch')}</p>}
     <Pager pages={pages} next={page.data?.next_cursor} />
   </div>;
@@ -128,7 +130,8 @@ export default function Recurring({ company, id }: { company: string; id?: strin
   const { t } = useI18n();
   const workspace = useCommercial(company, 'recurring');
   const { live, keys, rights } = workspace;
-  const valid = rights.recurring && !!id && validSchedule(id);
+  const create = rights.prepareRecurring && !!id && validSale(id);
+  const valid = rights.recurring && !!id && (create || validSchedule(id));
   const owner = useQuery({ queryKey: [...keys.recurring(company), 'access', id], enabled: valid, retry: false, gcTime: 0,
     staleTime: Infinity, queryFn: ({ signal }) => workspace.operator(signal),
   });
@@ -140,6 +143,7 @@ export default function Recurring({ company, id }: { company: string; id?: strin
     </Link>
     {!id && rights.recurring ? <List workspace={workspace} /> : !valid ? <p>{t('recurring.missing')}</p>
       : owner.isPending ? <Pending /> : owner.error ? <Failure error={owner.error} retry={() => void owner.refetch()} />
+        : create ? <Setup workspace={workspace} owner={owner.data} id={id} />
         : <Detail workspace={workspace} owner={owner.data} id={id} />}
   </div>;
 }

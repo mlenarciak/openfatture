@@ -29,6 +29,7 @@ import { canCopy, downloadable, ifMatch, IN_FLIGHT, SENT, statusKey, statusLabel
 import { docLabel } from './vat-model';
 import { DocumentView } from './preview';
 import { DeliveryOrigin } from './delivery-origin';
+import { repeatable } from './recurrence-source';
 import { RecurrenceOrigin } from './recurrence-origin';
 import { QuoteOrigin } from './quote-origin';
 import { Failure, PageTitle } from './routes';
@@ -208,7 +209,7 @@ function Adjustments({ company, source }: { company: string; source: Invoice }) 
 const DocumentBalance = lazy(async () => ({ default: (await import('./balances')).DocumentBalance }));
 
 export function InvoiceDetail({ company, invoice, refresh }: { company: string; invoice: Invoice; refresh?: string }) {
-  const { invoices, issue, send, draft, customers, collections, manages } = useRights();
+  const { invoices, issue, send, draft, customers, collections, manages, prepareRecurring } = useRights();
   const { live, session, keys, api, invoiceAt, check } = useBilling(company);
   const [confirm, setConfirm] = useState<Invoice>();
   const i18n = useI18n();
@@ -320,6 +321,11 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
         <div className="document-actions">
           {!live && invoice.artifacts.canonical && <XmlDownload company={company} invoice={invoice} />}
           {!invoice.livemode && <Button variant="outline" onClick={() => window.print()}><Printer data-icon="inline-start" aria-hidden="true" />{t('invoices.tools.print')}</Button>}
+          {prepareRecurring && !alarm && repeatable(invoice, live) && <Button asChild variant="outline">
+            <Link to={live ? '/reale/fatture/ricorrenti/$id' : '/fatture/ricorrenti/$id'} params={{ id: invoice.id }} state={{ workspaceCompany: company }}>
+              {t('plan.create')}
+            </Link>
+          </Button>}
           {draft && customers && !alarm && canCopy(invoice) && <Button asChild variant="outline">
             <Link to="/fatture/$id" params={{ id: 'nuova' }} state={{ copyInvoice: invoice.id }}>
               <CopyPlus data-icon="inline-start" aria-hidden="true" />{t('invoices.tools.copy')}

@@ -52,6 +52,14 @@ Nell’attività selezionata apri **Fatture → Fatture ricorrenti**. Filtra i p
 
 L’elenco usa `GET /v1/recurring_invoices`. Ogni riga riporta in `customer_name` il nome del cliente dal modello verificato. Il dettaglio include anche il modello completo e lo storico.
 
+## Crea un piano da una fattura emessa
+
+Apri una fattura emessa idonea e scegli **Pianifica bozze**. Se c’è già un piano attivo o sospeso, aprilo dal collegamento. Altrimenti scegli riferimento, prima data, frequenza, numero di cicli, regole per i mesi brevi e i fine settimana e modalità di creazione delle bozze. Scegli **Verifica piano**. Controlla la prima data effettiva, le scadenze dei pagamenti, il cliente, le descrizioni e i totali. Se modifichi le impostazioni devi ripetere la verifica.
+
+Salva dopo aver confermato l’anteprima. Per consentire le richieste automatiche serve una seconda conferma esplicita. Le integrazioni abilitate potranno richiedere le bozze. Per l’esecuzione automatica da parte di Openfatture serve l’autorizzazione separata descritta sotto. Se la risposta si interrompe, riprova con gli stessi dati o riapri la fattura di origine e cerca il piano.
+
+Per cercare il piano aperto, le integrazioni possono usare `?source=inv_…&status=active` e poi, se manca, `?source=inv_…&status=paused`. La prima pagina di ogni ricerca usa il collegamento diretto alla fattura di origine. Alla creazione viene comunque controllata l’unicità del piano.
+
 ## Autorizza le bozze automatiche
 
 Se il servizio è configurato, un titolare dell’attività può autorizzare Openfatture a preparare bozze senza numero. Accedi con il tuo profilo di titolare e seleziona attività e modalità. Le chiavi API non possono autorizzare il servizio. In produzione il collegamento diretto allo SdI deve essere già attivo.

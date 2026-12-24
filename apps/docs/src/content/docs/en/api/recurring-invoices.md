@@ -52,6 +52,14 @@ Open **Invoices → Recurring invoices** in the selected company. Filter by stat
 
 The register uses `GET /v1/recurring_invoices`. Each list item includes `customer_name` from the reviewed template. Only the detail response contains the full template and history.
 
+## Set up from an issued invoice
+
+On an eligible issued invoice choose **Schedule drafts**. If an active or paused plan already exists, follow its link. Otherwise enter a reference, first date, frequency, cycle count, short-month rule, weekend adjustment and release policy. Choose **Review schedule**. Compare the first adjusted date, payment deadlines, customer, line text and totals. Editing settings clears the review.
+
+Save only after confirming the preview. Allowing automatic requests also needs an explicit second confirmation. This gives scoped integrations permission to request drafts. An Openfatture background schedule needs the separate authorisation below. If the reply is interrupted, retry the same form or reopen the original invoice and check for the plan.
+
+Integrations can look up the single open plan with `?source=inv_…&status=active` and, if absent, `?source=inv_…&status=paused`. The first page in each lookup uses the source claim directly. The creation transaction still checks exclusivity.
+
 ## Authorise hosted drafts
 
 Where the service is configured, a direct company owner can let Openfatture prepare unnumbered drafts. Use your signed-in session and select the company and mode. API keys cannot grant access. In production the direct SdI connection must already be active.

@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { KeyValueStore } from '@openfatture/storage';
 import { createLocalLedger, DYNAMODB_ENDPOINT_ENV } from '@openfatture/storage/dynamo-local';
 import { DynamoKV } from '@openfatture/storage/dynamo';
@@ -231,4 +231,29 @@ it('re-derives a personal RF19 sale including stamp lines, leaving issuance to t
   expect((await t.get(t.doc(invoice), headers)).json()).toMatchObject({ status: 'delivered', origin_recurrence: sale.origin_recurrence });
   expect((await t.post(path + '/preview', { ...input,
     source: source((await t.get(t.doc(invoice), headers)).json()) }, headers)).statusCode).toBe(422);
+});
+
+it('looks up the open schedule by source, including a replacement, without scanning historical pages', async () => {
+  const t = await scheduleTeam();
+  const list = async (status: string) => {
+    const result = await t.get(path + '?source=' + t.invoice.id + '&status=' + status);
+    expect(result.statusCode, result.body).toBe(200);
+    expect(result.json()).toMatchObject({ object: 'list', has_more: false, next_cursor: null });
+    return result.json().data.map((r: { id: string }) => r.id);
+  };
+  const blank = await list('active');
+  expect(blank).toEqual([]);
+  const row = await t.schedule();
+  const queries = vi.spyOn(t.kv, 'query');
+  expect(await list('active')).toEqual([row.id]);
+  expect(await list('paused')).toEqual([]);
+  const paused = await t.apply(row, 'pause');
+  expect(await list('active')).toEqual([]);
+  expect(await list('paused')).toEqual([row.id]);
+  await t.apply(paused, 'cancel');
+  expect(await list('paused')).toEqual([]);
+  const replacement = await t.schedule({ reference: 'replacement-02' });
+  expect(await list('active')).toEqual([replacement.id]);
+  expect(queries.mock.calls.some(([page]) => page.sk && 'prefix' in page.sk && page.sk.prefix === 'RCR#')).toBe(false);
+  expect(await list('cancelled')).toEqual([row.id]);
 });

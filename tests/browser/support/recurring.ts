@@ -38,7 +38,7 @@ export function scheduleFixture(api: string, company: string, request: APIReques
   const read = (id: string): Promise<Schedule> => call(root + '/' + id);
   async function open(page: Page, locale: Locale = 'it', actor = 'owner') {
     const calls: { method: string; path: string; status: number; body?: any }[] = [];
-    const control = { wrongMode: false, wrongDigest: false };
+    const control = { wrongMode: false, wrongDigest: false, dropCreate: false, badPreview: false };
     await chooseLanguage(page, locale);
     await hostedOwner(page);
     await page.route(/\/v1\/.*/, async route => {
@@ -51,6 +51,13 @@ export function scheduleFixture(api: string, company: string, request: APIReques
       if (pathname.startsWith(root)) {
         expect(h['openfatture-mode']).toBe(mode);
         expect(h['openfatture-company']).toBe(company);
+        if (response.ok() && control.dropCreate && pathname === root && current.method() === 'POST') {
+          control.dropCreate = false;
+          return route.abort('failed');
+        }
+        if (response.ok() && control.badPreview && pathname === root + '/preview') {
+          return route.fulfill({ json: { ...await response.json(), release_policy: 'draft_only' } });
+        }
         if (response.ok() && current.method() === 'GET' && pathname.startsWith(root + '/')) {
           if (control.wrongMode) return route.fulfill({ json: { ...await response.json(), livemode: !live } });
           if (control.wrongDigest) return route.fulfill({ json: { ...await response.json(), state_sha256: '0'.repeat(64) } });
