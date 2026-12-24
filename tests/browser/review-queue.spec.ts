@@ -76,7 +76,7 @@ test('the first 20 files are visibly partial until the next page, a refresh star
 
 test('additional live businesses require an explicit choice and a fresh subject check before any figures load', async ({ request, page }) => {
   test.setTimeout(80_000);
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const own = liveTeam(api, company, request);
     const response = await request.get(own.root + '/me', { headers: own.headers('owner') });
     const businesses: { id: string }[] = (await response.json()).memberships.companies;

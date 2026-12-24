@@ -19,7 +19,7 @@ test('the simulated inbox never pulls production routing evidence', async ({ tea
 
 for (const locale of ['it', 'en'] as const) test(locale + ' live owner records a private digest, sees a mismatch and checks prior evidence', async ({ page }) => {
   test.setTimeout(60_000);
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const en = locale === 'en';
     const writes: unknown[] = [];
     const modes: (string | undefined)[] = [];

@@ -122,7 +122,7 @@ test('another clerk takes the proposed number before confirmation, then the orig
 });
 
 test('a production dispatch clerk has no buyer or invoice directory and a changed grant stops the write', async ({ request, page }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = liveTeam(api, company, request);
     const flow = await registerLive(t, company, request);
     const draft = await flow.register('SHIP-42');
@@ -146,7 +146,7 @@ test('a production dispatch clerk has no buyer or invoice directory and a change
 });
 
 test('a read-only shipping grant opens a production DDT and cannot change it', async ({ request, page }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = liveTeam(api, company, request);
     const flow = await registerLive(t, company, request);
     await flow.register('SHIP-43');

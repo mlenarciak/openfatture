@@ -129,7 +129,7 @@ test('accountants review entries, cash-only employees do not see the journal and
 });
 
 local('a changed live membership stops a reviewed import before the first POST', async ({ page, request }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = liveTeam(api, company, request);
     await t.join('importer', 'member', grants);
     const { calls, control, enter } = await t.connect(page, 'importer', 'en');

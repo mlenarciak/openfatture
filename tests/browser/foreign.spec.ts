@@ -5,7 +5,7 @@ import { foreignFixture } from './support/foreign';
 import { fits, withLocalApi } from './support/teams';
 
 for (const locale of ['it', 'en'] as const) test(locale + ' · distinguish an excluded purchase, a service and two goods cases', async ({ page, request }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = foreignFixture(api, company, request);
     const service = await t.create(1);
     await t.create(2, 'services_outside_italy');
@@ -49,7 +49,7 @@ for (const locale of ['it', 'en'] as const) test(locale + ' · distinguish an ex
 });
 
 test('rejects a changed company mode, review digest or substituted draft', async ({ page, request }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = foreignFixture(api, company, request);
     await t.create(1);
     const { register, control, calls } = await t.open(page, 'en');
@@ -72,7 +72,7 @@ test('rejects a changed company mode, review digest or substituted draft', async
 });
 
 test('an accountant can inspect a live purchase without sending or entering test helpers', async ({ page, request }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = foreignFixture(api, company, request, true);
     await t.create(4, 'goods_in_italy');
     const team = liveTeam(api, company, request);
@@ -92,7 +92,7 @@ test('an accountant can inspect a live purchase without sending or entering test
 });
 
 test('supplier inbox access alone cannot open a foreign purchase or look up its source', async ({ page, request }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = foreignFixture(api, company, request);
     const item = await t.create(1);
     await liveTeam(api, company, request).join('reviewer', 'member', ['company:read', 'received_invoices:read']);

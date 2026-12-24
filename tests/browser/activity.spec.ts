@@ -49,7 +49,7 @@ async function open(page: Page, api: string, company: string, language: Locale, 
 }
 
 for (const language of ['it', 'en'] as const) test(language + ' captures a customer copy, checks a partial balance and keeps evidence local', async ({ page }) => {
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const en = language === 'en';
     const { panel, preview, prepare, list, calls } = await open(page, api, company, language);
     await expect(panel.locator('.activity-copy')).toContainText(/customer\+.+@example.invalid/);
@@ -92,7 +92,7 @@ for (const language of ['it', 'en'] as const) test(language + ' captures a custo
 });
 
 test('direct simulated receipt, archived XML and unsent PDF draft share one timeline and a modified draft is blocked', async ({ page }) => {
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const { panel, prepare, calls, controls } = await open(page, api, company, 'en', true);
     await expect(panel.locator('.activity-copy')).toContainText('accounts+1@example.invalid');
     await expect(panel.locator('[data-step=outcome]')).toContainText('RC');

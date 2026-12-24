@@ -108,7 +108,7 @@ for (const locale of ['it', 'en'] as const) test(locale + ' checks a supplier or
 });
 
 test('live owner rechecks a company-bound agreement and sees a concurrent change without overwriting it', async ({ page }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     await chooseLanguage(page, 'en');
     await hostedOwner(page);
     const writes: number[] = [];

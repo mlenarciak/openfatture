@@ -32,7 +32,7 @@ async function fill(page: Page, locale: Locale, kind = 'services') {
 }
 
 for (const locale of ['it', 'en'] as const) test(locale + ' · check evidence locally and save a reviewed foreign purchase just once', async ({ page, request }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = foreignFixture(api, company, request);
     const it = locale === 'it';
     if (it) await page.setViewportSize({ width: 360, height: 900 });
@@ -96,7 +96,7 @@ for (const locale of ['it', 'en'] as const) test(locale + ' · check evidence lo
 });
 
 test('one excluded purchase with no hidden VAT rate, linked draft or send action in production', async ({ page, request }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = foreignFixture(api, company, request, true);
     const { register, calls } = await t.open(page, 'it');
     await register.click();
@@ -121,7 +121,7 @@ test('one excluded purchase with no hidden VAT rate, linked draft or send action
 });
 
 test('a replaced review and a changed actor cannot save and a cancelled navigation preserves the form', async ({ page, request }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = foreignFixture(api, company, request);
     await liveTeam(api, company, request).join('purchaser', 'member', ['company:read', 'self_invoices:write']);
     const { register, calls, control } = await t.open(page, 'en', 'purchaser');
@@ -147,7 +147,7 @@ test('a replaced review and a changed actor cannot save and a cancelled navigati
 });
 
 test('read-only foreign staff can see a draft but cannot access the entry form', async ({ page, request }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = foreignFixture(api, company, request);
     await t.create(1);
     await liveTeam(api, company, request).join('reader', 'member', ['company:read', 'self_invoices:read']);

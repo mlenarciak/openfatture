@@ -107,7 +107,7 @@ test('another signed-in owner cannot accept a decision from this tab', async ({ 
 });
 
 test('a local live owner changes the production preference in its own mode only', async ({ page, request }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const t = liveTeam(api, company, request);
     const { calls } = await t.connect(page, 'owner', 'en');
     const panel = await open(page, false, true);

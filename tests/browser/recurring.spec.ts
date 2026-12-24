@@ -5,7 +5,7 @@ import { scheduleFixture } from './support/recurring';
 import { fits, withLocalApi } from './support/teams';
 
 for (const locale of ['it', 'en'] as const) test(locale + ' · follow due cycles from the register to an unnumbered draft and back', async ({ page, request }) => {
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const t = scheduleFixture(api, company, request);
     const plan = await t.create();
     if (locale === 'it') await page.setViewportSize({ width: 360, height: 900 });
@@ -45,7 +45,7 @@ for (const locale of ['it', 'en'] as const) test(locale + ' · follow due cycles
 });
 
 test('rejects a mismatched schedule and invalid review without displaying a calendar', async ({ page, request }) => {
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const t = scheduleFixture(api, company, request);
     await t.create();
     const { register, control, calls } = await t.open(page, 'en');
@@ -67,7 +67,7 @@ test('rejects a mismatched schedule and invalid review without displaying a cale
 });
 
 test('a synthetic live owner stays in the same company and mode', async ({ page, request }) => {
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const t = scheduleFixture(api, company, request, true);
     const plan = await t.create('RIN-LIVE');
     const { register, calls } = await t.open(page, 'en');
@@ -82,7 +82,7 @@ test('a synthetic live owner stays in the same company and mode', async ({ page,
 });
 
 test('a reader of invoices alone cannot open a plan by URL', async ({ page, request }) => {
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const t = scheduleFixture(api, company, request);
     const plan = await t.create('RIN-HIDDEN');
     await liveTeam(api, company, request).join('reviewer', 'member', ['invoices:read']);
@@ -95,7 +95,7 @@ test('a reader of invoices alone cannot open a plan by URL', async ({ page, requ
 });
 
 test('an accountant can find a paused plan and review its history without acquiring actions', async ({ page, request }) => {
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const t = scheduleFixture(api, company, request);
     const plan = await t.create('RIN-READ');
     await t.action(plan, 'pause');

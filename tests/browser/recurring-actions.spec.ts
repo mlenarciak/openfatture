@@ -28,7 +28,7 @@ async function screen(t: ReturnType<typeof scheduleFixture>, page: Page, locale:
 }
 
 for (const locale of ['it', 'en'] as const) test(locale + ' · pause, resume, draft, skip and close without numbering', async ({ request, page }) => {
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const t = scheduleFixture(api, company, request);
     const plan = await t.create('RIN-CONTROL');
     if (locale === 'it') await page.setViewportSize({ width: 360, height: 900 });
@@ -75,7 +75,7 @@ for (const locale of ['it', 'en'] as const) test(locale + ' · pause, resume, dr
 });
 
 test('reject a stale confirmation and recover the last unnumbered draft after a lost response', async ({ request, page }) => {
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const t = scheduleFixture(api, company, request, true);
     const plan = await t.create('RIN-STALE', 0, 'review_each', 1);
     const ui = await screen(t, page, 'en');
@@ -107,7 +107,7 @@ test('reject a stale confirmation and recover the last unnumbered draft after a 
 });
 
 test('an owner grants, revokes and reauthorises a synthetic live plan before one isolated worker run', async ({ request, page }) => {
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const t = scheduleFixture(api, company, request, true);
     const plan = await t.create('RIN-TICK', 0, 'draft_only');
     const ui = await screen(t, page, 'it');
@@ -140,7 +140,7 @@ test('an owner grants, revokes and reauthorises a synthetic live plan before one
 });
 
 test('unavailable or mismatched capability cannot grant a worker or block a manual run', async ({ request, page }) => {
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const t = scheduleFixture(api, company, request);
     await t.create('RIN-AVAIL', 0, 'draft_only');
     const ui = await screen(t, page, 'en');
@@ -159,7 +159,7 @@ test('unavailable or mismatched capability cannot grant a worker or block a manu
 });
 
 test('a scoped coordinator may skip but cannot draft or request hosted access', async ({ request, page }) => {
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const t = scheduleFixture(api, company, request);
     const plan = await t.create('RIN-STAFF', 0, 'draft_only');
     await liveTeam(api, company, request).join('clerk', 'member', ['invoices:read', 'recurring_invoices:write']);

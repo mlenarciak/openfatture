@@ -10,7 +10,7 @@ async function fromOriginal(page: Page, locale: Locale) {
   return page.locator('.recurring-setup');
 }
 for (const locale of ['it', 'en'] as const) test(locale + ' · set up a recurring schedule with a separate integration choice', async ({ page, request }) => {
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const t = scheduleFixture(api, company, request);
     const automatic = locale === 'en';
     if (!automatic) await page.setViewportSize({ width: 360, height: 900 });
@@ -73,7 +73,7 @@ for (const locale of ['it', 'en'] as const) test(locale + ' · set up a recurrin
 });
 
 test('reject a changed preview and replay an acknowledged schedule after a dropped response in the active workspace', async ({ page, request }) => {
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const t = scheduleFixture(api, company, request, true);
     const { control, calls } = await t.open(page, 'en');
     const form = await fromOriginal(page, 'en');
@@ -106,7 +106,7 @@ test('reject a changed preview and replay an acknowledged schedule after a dropp
 });
 
 test('a paused schedule links back to the existing plan without creating a replacement', async ({ page, request }) => {
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const t = scheduleFixture(api, company, request);
     const plan = await t.action(await t.create('RIN-PAUSE'), 'pause');
     const { calls } = await t.open(page);
@@ -122,11 +122,12 @@ test('a paused schedule links back to the existing plan without creating a repla
 });
 
 test('one-off customer details never offer a repeat shortcut', async ({ page, request }) => {
-  await withLocalApi('activity', async (api, company) => {
+  await withLocalApi('activity', page.context(), async (api, company) => {
     const t = scheduleFixture(api, company, request);
     const { calls } = await t.open(page);
     await page.locator('.invoice-row').first().click();
     await expect(page.locator('.invoice-document')).toBeVisible();
+    await expect(page.locator('.cash-panel')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Pianifica bozze' })).toHaveCount(0);
     expect(calls.some(item => item.path.startsWith(t.root))).toBe(false);
   });
