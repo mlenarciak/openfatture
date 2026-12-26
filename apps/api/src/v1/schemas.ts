@@ -127,7 +127,7 @@ export const meSchema = z.object({
   object: z.literal('me'),
   credential: z.object({
     id: z.string().regex(API_KEY_ID).optional(), kind: z.enum(['management', 'operational']).optional(), scopes: z.array(z.string()).nullable().optional(),
-    expires_at: z.iso.datetime().nullable().optional(), agent: z.boolean().optional(),
+    expires_at: z.iso.datetime().nullable().optional(), agent: z.boolean().optional(), installation: z.string().optional(),
     grantable_scopes: z.array(z.string()).optional(), grantable_modes: z.array(z.enum(['test', 'live'])).optional(),
     type: z.enum(['session', 'api_key']).describe('How the request authenticated.'),
     livemode: z.boolean().optional().describe('For API keys: true for an `of_live_` key, false for an `of_test_` key. A session has no mode of its own.'),
@@ -144,6 +144,7 @@ export const meSchema = z.object({
     companies: z.array(z.object({
       id: z.string().regex(COMPANY_ID).describe('Send it as `OpenFatture-Company`.'), account: z.string().regex(ACCOUNT_ID), display_name: z.string(), sandbox_only: z.boolean(),
       live_status: z.enum(['inactive', 'pending_provider', 'active', 'suspended']), role: z.enum(COMPANY_ROLES), scopes: employeeScopes.optional(),
+      access_expires_at: z.iso.datetime().optional().describe('End of this direct grant, in UTC. Inherited access is independent.'),
     })).describe('Direct memberships and inherited account access, with the effective role in each company. Member scopes narrow that role.'),
   }).nullable().describe('For a session, the user\'s memberships; null for API keys.'),
 }).meta({

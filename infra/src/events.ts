@@ -1,6 +1,8 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ArnFormat, AssetHashType, CfnOutput, DockerImage, Duration, Fn, RemovalPolicy, type Stack, aws_cloudwatch as cloudwatch, aws_iam as iam, aws_lambda as lambda, aws_lambda_event_sources as sources, aws_lambda_nodejs as nodejs, aws_logs as logs, aws_scheduler as scheduler, aws_scheduler_targets as targets, aws_sns as sns, aws_sqs as sqs } from 'aws-cdk-lib';
+import { ArnFormat, AssetHashType, CfnOutput, DockerImage, Duration, Fn, RemovalPolicy, type Stack, aws_cloudwatch as cloudwatch, aws_iam as iam, aws_kms as kms, aws_lambda as lambda, aws_lambda_event_sources as sources, aws_lambda_nodejs as nodejs, aws_logs as logs, aws_scheduler as scheduler, aws_scheduler_targets as targets, aws_sns as sns, aws_sqs as sqs } from 'aws-cdk-lib';
+import { scheduleDrafts } from './recurring-drafts.js';
+import { scheduleAlerts, type NotificationChannel } from './webhook-alerts.js';
 import type { DataStack } from './data-stack.js';
 import { METRIC_NAMESPACE, notify, RESERVED_CONCURRENCY } from './operations.js';
 import { STREAM_ROUTER_FILTER } from '../../apps/api/src/repo/stream-filter.js';
@@ -48,6 +50,9 @@ export interface EventsCoreProps {
   stage: string;
   data: DataStack;
   topic: sns.ITopic;
+  api: lambda.Function;
+  recurringDrafts?: boolean;
+  alerts?: NotificationChannel;
   /** Unit tests supply inline code; deployments bundle apps/api/src/handlers. */
   code?: lambda.Code;
 }
@@ -67,7 +72,7 @@ export function eventsCore(scope: Stack, props: EventsCoreProps) {
   // 15-minute delay, so a day of retention is plenty; later retries are `next_attempt_at` items (§4.4).
   const deliveries = queue('WebhookDeliveries', { visibilityTimeout: Duration.seconds(60), retentionPeriod: Duration.days(1), deadLetterQueue: { queue: deliveriesDlq, maxReceiveCount: 5 } });
 
-  const fn = (id: string, entry: string, description: string, settings: { reserved: number; timeoutSeconds: number; memorySize: number; environment: Record<string, string>; async?: Pick<lambda.FunctionOptions, 'retryAttempts' | 'maxEventAge'>; bundled?: { code: lambda.Code; handler: string } }) => {
+  const fn = (id: string, entry: string, description: string, settings: { ledgerOnly?: boolean; reserved: number; timeoutSeconds: number; memorySize: number; environment: Record<string, string>; async?: Pick<lambda.FunctionOptions, 'retryAttempts' | 'maxEventAge'>; bundled?: { code: lambda.Code; handler: string } }) => {
     // Generated name (Openfatture-<stage>-App-…): the DataKey admits log groups by that prefix (ADR-0027).
     const logGroup = new logs.LogGroup(scope, `${id}Logs`, { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN });
     const common = {
@@ -82,7 +87,12 @@ export function eventsCore(scope: Stack, props: EventsCoreProps) {
           ...common, entry: path.join(root, entry), handler: 'handler', depsLockFilePath: path.join(root, 'package-lock.json'), projectRoot: root,
           bundling: { minify: true, sourceMap: true, target: 'node24', externalModules: [], format: nodejs.OutputFormat.CJS },
         });
-    data.encryptionKey.grant(created, ...DATA_KEY_ACTIONS);
+    if (settings.ledgerOnly) {
+      created.addToRolePolicy(new iam.PolicyStatement({
+        actions: ['kms:Decrypt'], resources: [data.encryptionKey.keyArn],
+        conditions: { StringEquals: { 'kms:ViaService': `dynamodb.${scope.region}.amazonaws.com` } },
+      }));
+    } else data.encryptionKey.grant(created, ...DATA_KEY_ACTIONS);
     return { fn: created, logGroup };
   };
   // Item writes only in the partitions a role owns (DynamoDB authorizes each item of a transaction this way).
@@ -96,6 +106,13 @@ export function eventsCore(scope: Stack, props: EventsCoreProps) {
     environment: { OUTBOX_QUEUE_URL: data.outbox.queueUrl, WEBHOOK_DELIVERIES_QUEUE_URL: deliveries.queueUrl },
   });
   writes(router, ROUTER_WRITE_PARTITIONS);
+  // Only mode partitions. No API credentials, memberships, secondary indexes or accounting archive.
+  const modeKeys = ['CMP#*#live', 'CMP#*#test'];
+  const ledger = (grantee: lambda.IFunction, actions: string[], partitions: string[]) => grantee.addToRolePolicy(new iam.PolicyStatement({
+    actions, resources: [data.table.tableArn],
+    conditions: { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': partitions }, Null: { 'dynamodb:LeadingKeys': 'false' } },
+  }));
+  ledger(router, ['dynamodb:Query'], modeKeys);
   // The Outbox's ARN from the URL the Data stack already exports (…/<account>/<queue name>): its ARN has no export,
   // and adding one would take a Data deploy. Its messages use the DataKey, granted above.
   const outboxArn = scope.formatArn({ service: 'sqs', resource: Fn.select(4, Fn.split('/', data.outbox.queueUrl)), arnFormat: ArnFormat.NO_RESOURCE_NAME });
@@ -113,12 +130,16 @@ export function eventsCore(scope: Stack, props: EventsCoreProps) {
     reserved: RESERVED_CONCURRENCY.scheduler, timeoutSeconds: SCHEDULER.timeoutSeconds, memorySize: 512,
     // PR-35 switches the sweep to GSI2 (`gsi2`, behind a deploy-profile flag once PR-26's index is ACTIVE), grants the
     // scheduler that index by name (DataStack.grantWorkQueueRead) and removes the Scan grant.
-    environment: { FISCAL_ARCHIVE_BUCKET: data.fiscalArchive.bucketName, UNDISPATCHED_SOURCE: 'scan' },
+    environment: { FISCAL_ARCHIVE_BUCKET: data.fiscalArchive.bucketName, UNDISPATCHED_SOURCE: 'scan', WEBHOOK_DELIVERIES_QUEUE_URL: deliveries.queueUrl },
     // Lambda retries a failed asynchronous invocation twice by default: none here, the next tick runs a minute later.
     async: { retryAttempts: 0, maxEventAge: Duration.seconds(SCHEDULER.timeoutSeconds) },
   });
-  // On the table ARN alone, never through CDK's table grant: once the Ledger has an index that also covers
-  // `<table>/index/*`, GSI2's cross-tenant work queues included (PR-18). The scheduler's GSI2 grant is PR-35's.
+  // Ledger reads and the exact secondary index used for due deliveries are granted independently.
+  schedulerFunction.addToRolePolicy(new iam.PolicyStatement({
+    actions: ['dynamodb:Query'], resources: [data.table.tableArn + '/index/gsi2'],
+    conditions: { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': ['DUE#?'] }, Null: { 'dynamodb:LeadingKeys': 'false' } },
+  }));
+  schedulerFunction.addToRolePolicy(new iam.PolicyStatement({ actions: ['sqs:SendMessage'], resources: [deliveries.queueArn] }));
   iam.Grant.addToPrincipal({ grantee: schedulerFunction, actions: [...SCHEDULER_READ_ACTIONS], resourceArns: [data.table.tableArn] });
   writes(schedulerFunction, SCHEDULER_WRITE_PARTITIONS);
   // Write only, below audit/, and only locked in governance mode for (about) 11 years: no read, no delete, no other prefix.
@@ -137,6 +158,51 @@ export function eventsCore(scope: Stack, props: EventsCoreProps) {
     description: 'OpenFatture scheduler, every minute (plan §4.4)', schedule: scheduler.ScheduleExpression.rate(Duration.minutes(SCHEDULER.rateMinutes)),
     target: new targets.LambdaInvoke(schedulerFunction, { input: scheduler.ScheduleTargetInput.fromObject({ scheduled: scheduler.ContextAttribute.scheduledTime }), retryAttempts: 0, maxEventAge: Duration.minutes(1) }),
   });
+
+  if (props.recurringDrafts) {
+    const drafts = fn('RecurringDrafts', 'apps/api/src/handlers/recurring-drafts.ts', 'OpenFatture prepares owner-authorised, unnumbered recurring invoice drafts', {
+      ledgerOnly: true, reserved: RESERVED_CONCURRENCY.recurringDrafts, timeoutSeconds: 90, memorySize: 1024,
+      environment: { RECURRING_DRAFTS_ENABLED: 'true' }, async: { retryAttempts: 0, maxEventAge: Duration.minutes(5) },
+    });
+    props.api.addEnvironment('RECURRING_DRAFTS_ENABLED', 'true');
+    scheduleDrafts(scope, { ...drafts, stage, topic, tableArn: data.table.tableArn });
+  }
+
+  if (props.alerts) {
+    const { pool, domain, configurationSet } = props.alerts;
+    const worker = fn('WebhookAlerts', 'apps/api/src/handlers/webhook-alerts.ts', 'OpenFatture personal webhook disable alerts', {
+      ledgerOnly: true, reserved: RESERVED_CONCURRENCY.webhookAlerts, timeoutSeconds: 90, memorySize: 512,
+      environment: { WEBHOOK_ALERTS_ENABLED: 'true', COGNITO_V2_USER_POOL_ID: pool.userPoolId,
+        TEAM_MAIL_FROM: 'no-reply@' + domain, TEAM_MAIL_CONFIGURATION_SET: configurationSet },
+      async: { retryAttempts: 0, maxEventAge: Duration.minutes(5) },
+    });
+    props.api.addEnvironment('WEBHOOK_ALERTS_ENABLED', 'true');
+    scheduleAlerts(scope, { ...worker, stage, topic, tableArn: data.table.tableArn, channel: props.alerts });
+  }
+
+  // Keep the signing key separate from the table's CMK. The API can wrap a new value but cannot recover one.
+  const signingKey = new kms.Key(scope, 'WebhookSigningKey', {
+    enableKeyRotation: true, removalPolicy: RemovalPolicy.RETAIN,
+    description: 'OpenFatture webhook signing secrets, bound to company, mode, endpoint and key version',
+  });
+  const signing = (grantee: lambda.IFunction, action: string) => grantee.addToRolePolicy(new iam.PolicyStatement({
+    actions: [action], resources: [signingKey.keyArn],
+    conditions: { StringEquals: { 'kms:EncryptionContext:Purpose': 'openfatture-webhook' } },
+  }));
+  props.api.addEnvironment('WEBHOOK_SIGNING_KEY_ARN', signingKey.keyArn);
+  signing(props.api, 'kms:Encrypt');
+  const { fn: webhook } = fn('WebhookDelivery', 'apps/api/src/handlers/webhook-delivery.ts', 'OpenFatture signed HTTPS event delivery', {
+    // The deliveries queue uses SQS-managed encryption. Only DynamoDB needs the table key on behalf of this worker.
+    ledgerOnly: true, reserved: RESERVED_CONCURRENCY.webhookDelivery, timeoutSeconds: 10, memorySize: 512,
+    environment: { WEBHOOK_SIGNING_KEY_ARN: signingKey.keyArn, WEBHOOK_DELIVERIES_QUEUE_URL: deliveries.queueUrl },
+  });
+  signing(webhook, 'kms:Decrypt');
+  ledger(webhook, ['dynamodb:GetItem', 'dynamodb:ConditionCheckItem'], ['CMP#*', 'ACC#*']);
+  ledger(webhook, ['dynamodb:PutItem', 'dynamodb:UpdateItem'], modeKeys);
+  deliveries.grantSendMessages(webhook);
+  webhook.addEventSource(new sources.SqsEventSource(deliveries, {
+    batchSize: 1, reportBatchItemFailures: true, maxConcurrency: RESERVED_CONCURRENCY.webhookDelivery,
+  }));
 
   // The provider worker (PR-35): the Outbox's consumer. Each message names a JOB# item, whose state lives in the Ledger.
   const providerCode = props.code ?? lambda.Code.fromAsset(path.dirname(PROVIDER_WORKER_ENTRY), {
@@ -190,9 +256,19 @@ export function eventsCore(scope: Stack, props: EventsCoreProps) {
       metric: depth(streamFailures), threshold: 1, evaluationPeriods: 1, comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
       alarmDescription: 'IT: il router ha rinunciato a un record dello stream; ispeziona il messaggio in StreamFailures (shard e numeri di sequenza) e leggi StreamRouterLogs: lo sweep dello scheduler smista comunque eventi e audit (infra/README.md). EN: the router gave up on a stream record; inspect the message in StreamFailures (shard and sequence numbers) and read StreamRouterLogs: the scheduler\'s sweep still dispatches events and audit records (infra/README.md).',
     }),
+    alarm('WebhookDeliveryErrors', 'webhook-delivery-errors', {
+      metric: webhook.metricErrors({ period: Duration.minutes(5) }), threshold: 1, evaluationPeriods: 1,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      alarmDescription: 'IT: controlla errori e timeout della consegna webhook. EN: inspect delivery worker errors and timeouts.',
+    }),
+    alarm('WebhookDeliveryThrottles', 'webhook-delivery-throttles', {
+      metric: webhook.metricThrottles({ period: Duration.minutes(5) }), threshold: 1, evaluationPeriods: 2,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      alarmDescription: 'IT: controlla la coda dei webhook e la concorrenza. EN: inspect the webhook queue and reserved concurrency.',
+    }),
     alarm('WebhookDeliveriesDeadLettersDepth', 'webhook-deliveries-dead-letters', {
       metric: depth(deliveriesDlq), threshold: 1, evaluationPeriods: 1, comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
-      alarmDescription: 'IT: messaggi nella dead-letter queue delle consegne webhook; ispeziona il messaggio dalla console SQS: il deliverer arriva con la PR-41. EN: messages in the webhook deliveries dead-letter queue; inspect the message in the SQS console: the deliverer arrives with PR-41.',
+      alarmDescription: 'IT: controlla le chiavi di consegna nella coda degli errori webhook. EN: inspect delivery keys in the webhook dead-letter queue.',
     }),
     alarm('SweepDispatched', 'sweep-dispatched', {
       metric: sweepDispatched, threshold: 1, evaluationPeriods: 1, comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,

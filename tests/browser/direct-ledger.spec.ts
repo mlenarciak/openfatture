@@ -19,7 +19,7 @@ async function downloadPdf(page: Page, label: RegExp, name: RegExp) {
 async function connect(page: Page, api: string) {
   const writes: { method: string; path: string; mode: string }[] = [];
   await hostedOwner(page);
-  await page.route(/\/v1\/(?:company|me|invoices|customers|products)(?:[/?]|$)/, async route => {
+  await page.route(/\/v1\/(?:company|me|invoices|customers|products|open_items|transmission_exceptions|live_workspace|purchase_inbox|invoice_submissions|invoice_imports|exports)(?:[/?]|$)/, async route => {
     const current = route.request();
     const { pathname, search } = new URL(current.url());
     if (pathname === '/v1/me/consents') return route.fallback();
@@ -31,7 +31,7 @@ async function connect(page: Page, api: string) {
 }
 
 test('real API presents an unverified RF19 owner with a minimal reference and makes no writes', async ({ request, page }) => {
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const headers = { authorization, 'openfatture-company': company, 'openfatture-mode': 'live' };
     const current = async () => (await request.get(api + '/v1/company', { headers })).json();
     const before = await current();
@@ -55,7 +55,7 @@ test('real API presents an unverified RF19 owner with a minimal reference and ma
 
 test('RF19 owner numbers a draft and enqueues it once with the local API and XML renderer', async ({ request, page }) => {
   test.setTimeout(60_000);
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const headers = { authorization, 'openfatture-company': company, 'openfatture-mode': 'live' };
     const created = await request.post(api + '/v1/invoices', { headers, data: {
       customer: { type: 'it_business', name: 'Cliente Esempio', vat_number: '01234567897',
@@ -66,6 +66,10 @@ test('RF19 owner numbers a draft and enqueues it once with the local API and XML
     expect(created.status(), await created.text()).toBe(201);
     const draft = await created.json();
     const path = '/v1/invoices/' + draft.id;
+    const keys: string[] = [];
+    page.on('request', request => {
+      if (request.method() === 'POST' && request.url().includes(path + '/')) keys.push(request.headers()['idempotency-key']);
+    });
     const writes = await connect(page, api);
     await page.goto('/');
     await expect(page.locator('.direct-bar')).toContainText('Invio SdI attivo');
@@ -108,6 +112,8 @@ test('RF19 owner numbers a draft and enqueues it once with the local API and XML
     expect(await (await request.get(api + path, { headers })).json()).toMatchObject({
       version: queued.version, status: 'submitting', sdi: { attempts: 1 }, artifacts: { canonical: { downloaded_at: null } },
     });
+    expect(keys).toEqual([expect.stringContaining(draft.id), expect.stringContaining(draft.id)]);
+    expect(new Set(keys).size).toBe(2);
     expect(writes.filter(item => item.path.startsWith(path))).toEqual([
       { method: 'PATCH', path, mode: 'live' },
       { method: 'POST', path: path + '/finalize', mode: 'live' },
@@ -120,7 +126,7 @@ test('RF19 owner numbers a draft and enqueues it once with the local API and XML
 
 test('production navigation, profile edits, catalogue and studio use the live ledger only', async ({ request, page }) => {
   test.setTimeout(75_000);
-  await withLocalApi('personal', async (api, company) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
     const headers = { authorization, 'openfatture-company': company, 'openfatture-mode': 'live' };
     const get = async (path: string, mode = 'live') => {
       const response = await request.get(api + '/v1/' + path, { headers: { ...headers, 'openfatture-mode': mode } });
@@ -132,7 +138,7 @@ test('production navigation, profile edits, catalogue and studio use the live le
     const writes = await connect(page, api);
     const modes: (string | undefined)[] = [];
     page.on('request', request => {
-      if (/^\/v1\/(company|products|invoices|customers)(\/|$)/.test(new URL(request.url()).pathname)) {
+      if (/^\/v1\/(company|products|invoices|customers|open_items|live_workspace|purchase_inbox|transmission_exceptions)(\/|$)/.test(new URL(request.url()).pathname)) {
         modes.push(request.headers()['openfatture-mode']);
       }
     });
@@ -140,7 +146,7 @@ test('production navigation, profile edits, catalogue and studio use the live le
     await page.goto('/');
     const nav = page.locator('.direct-nav');
     await expect(nav.getByRole('link')).toHaveText([
-      'Inizio', 'Fatture', 'Fatture ricevute', 'Clienti', 'Catalogo', 'Profilo', 'Persone', 'Sviluppatori', 'Studio',
+      'Inizio', 'Fatture', 'Preventivi', 'Fatture ricevute', 'Acquisti esteri', 'Scadenziario', 'Clienti', 'Catalogo', 'Profilo', 'Persone', 'Sviluppatori', 'Studio',
     ]);
     await expect(page.locator('.year-summary')).toContainText('Riepilogo');
     await fits(page);
@@ -149,6 +155,13 @@ test('production navigation, profile edits, catalogue and studio use the live le
       await expect(nav.locator('a[aria-current=page]')).toHaveText(name);
       await expect(page.locator('.test-banner')).toHaveCount(0);
     };
+    await open('Preventivi');
+    await expect(page).toHaveURL(/\/reale\/preventivi$/);
+    await expect(page.getByRole('link', { name: 'Nuovo preventivo', exact: true })).toBeVisible();
+    await fits(page);
+    await open('Scadenziario');
+    await expect(page.locator('.cash .next-step')).toHaveText('Nessun documento corrispondente in questa pagina.');
+    await fits(page);
     await open('Profilo');
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Profilo fiscale', exact: true })).toBeVisible();
@@ -174,6 +187,7 @@ test('production navigation, profile edits, catalogue and studio use the live le
     expect((await get('products', 'test')).data).toEqual([]);
     await open('Studio');
     await expect(page.locator('.studio-row dl')).toBeVisible();
+    await expect(page.locator('.studio-row .work-figures')).toHaveCount(2);
     await fits(page);
     await open('Inizio');
     await page.getByRole('link', { name: 'Nuova fattura' }).click();
@@ -186,6 +200,114 @@ test('production navigation, profile edits, catalogue and studio use the live le
       { method: 'PATCH', path: '/v1/company/profile', mode: 'live' },
       { method: 'POST', path: '/v1/products', mode: 'live' },
     ]);
+    await page.unrouteAll({ behavior: 'wait' });
+  }, '--active');
+});
+
+test('live follow-up takes responsibility without changing any invoice or transmission', async ({ request, page }) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
+    const headers = { authorization, 'openfatture-company': company, 'openfatture-mode': 'live' };
+    const created = await request.post(api + '/v1/invoices', { headers, data: {
+      customer: { type: 'it_business', name: 'Cliente Esempio', vat_number: '01234567897',
+        address: { street: 'Via Esempio', street_number: '3', postal_code: '20100', city: 'Milano', province: 'MI' },
+        delivery: { recipient_code: 'ABC1234' } },
+      lines: [{ description: 'Consulenza', unit_price: '1000.00' }],
+    } });
+    expect(created.status()).toBe(201);
+    const id = (await created.json()).id;
+    const invoice = api + '/v1/invoices/' + id;
+    expect((await request.post(invoice + '/finalize', { headers })).status()).toBe(200);
+    expect((await request.post(invoice + '/send', { headers, data: {} })).status()).toBe(200);
+    const before = await (await request.get(invoice, { headers })).json();
+    const writes = await connect(page, api);
+    await page.goto('/');
+    await page.locator('.workspace-nav a[href="/reale/fatture"]').click();
+    await page.getByRole('button', { name: 'Da verificare', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Invii da verificare' });
+    await expect(panel).toContainText('Invio in sospeso da almeno 30 minuti');
+    await page.setViewportSize({ width: 390, height: 800 });
+    await fits(page);
+    await panel.getByRole('button', { name: 'Prendi in carico' }).click();
+    await expect(panel).toContainText('In carico a');
+    await expect(panel.getByRole('button', { name: 'Prendi in carico' })).toHaveCount(0);
+    expect(writes).toEqual([{ method: 'POST', mode: 'live', path: expect.stringMatching(/^\/v1\/transmission_exceptions\/tex_.*\/acknowledge$/) }]);
+    expect(await (await request.get(invoice, { headers })).json()).toEqual(before);
+    const attempts = page.waitForResponse(res => res.url().endsWith('/invoices/' + id + '/transmissions'));
+    await panel.getByRole('link').click();
+    await expect(page).toHaveURL(new RegExp('/reale/fatture/' + id));
+    expect((await attempts).status()).toBe(200);
+    await page.unrouteAll({ behavior: 'wait' });
+  }, '--active', '--age-queue');
+});
+
+test('live XML comparison flags an unrelated issuer and test marker without storing or submitting a file', async ({ page }) => {
+  await withLocalApi('personal', page.context(), async api => {
+    const writes = await connect(page, api);
+    const input = (await readFile('packages/fatturapa/test/fixtures/golden/srl-22.xml', 'utf8'))
+      .replace('</DatiGeneraliDocumento>', '<Causale>DOCUMENTO DI PROVA - NON VALIDO AI FINI FISCALI</Causale></DatiGeneraliDocumento>');
+    await page.goto('/');
+    await page.locator('.workspace-nav a[href="/reale/fatture"]').click();
+    await page.getByRole('button', { name: 'Confronta XML' }).click();
+    const panel = page.getByRole('region', { name: 'Confronta un file già numerato' });
+    const picker = panel.getByLabel(/XML originale/);
+    const file = { name: 'invoice.xml', mimeType: 'application/xml', buffer: Buffer.from(input) };
+    await picker.setInputFiles({ ...file, buffer: Buffer.alloc(0) });
+    await expect(panel.getByRole('button', { name: 'Verifica file' })).toBeDisabled();
+    await picker.setInputFiles(file);
+    expect(writes).toEqual([]);
+    await panel.getByRole('button', { name: 'Verifica file' }).click();
+    await expect(panel).toContainText('Verifica il cedente');
+    await expect(panel).toContainText('file di prova');
+    await expect(panel).toContainText('FV-12/2026');
+    await expect(panel).toContainText('1878.80 EUR');
+    await panel.getByText('Codici e impronte').click();
+    await expect(panel).toContainText('test_marker');
+    await page.setViewportSize({ width: 390, height: 800 });
+    await fits(page);
+    await panel.getByRole('checkbox').check();
+    await expect(panel).not.toContainText('1878.80');
+    await picker.setInputFiles({ ...file, name: 'other.xml' });
+    await expect(panel.getByRole('checkbox')).not.toBeChecked();
+    expect(writes).toEqual([{ method: 'POST', mode: 'live', path: '/v1/invoice_submissions/preview' }]);
+    await page.unrouteAll({ behavior: 'wait' });
+  }, '--active');
+});
+
+test('live historical files stay outside the invoice list and can be verified and downloaded on a phone', async ({ page }) => {
+  await withLocalApi('personal', page.context(), async api => {
+    const writes = await connect(page, api);
+    const input = (await readFile('packages/fatturapa/test/fixtures/golden/srl-22.xml', 'utf8')).replaceAll('20150261996', '12345678903');
+    await page.goto('/');
+    await page.locator('.workspace-nav a[href="/reale/fatture"]').click();
+    await page.getByRole('button', { name: 'Storico', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Fatture importate' });
+    await expect(panel).toContainText('Nessun documento importato');
+    await panel.getByRole('button', { name: 'Importa da Aruba' }).click();
+    await panel.getByLabel('Identificativo Aruba').fill('sale:1');
+    await panel.getByLabel(/XML originale/).setInputFiles({ name: 'source.xml', mimeType: 'application/xml', buffer: Buffer.from(input) });
+    await expect(panel.getByRole('button', { name: 'Salva senza inviare' })).toBeDisabled();
+    await panel.getByRole('checkbox').check();
+    await page.setViewportSize({ width: 390, height: 800 });
+    await fits(page);
+    await panel.getByRole('button', { name: 'Salva senza inviare' }).click();
+    await expect(panel).toContainText('FV-12/2026');
+    await panel.getByText(/File e controlli/).click();
+    await expect(panel).toContainText('missing_notice');
+    await fits(page);
+    const original = page.waitForEvent('download');
+    await panel.getByRole('button', { name: 'Scarica file 0' }).click();
+    const saved = await original;
+    expect(await readFile(await saved.path(), 'utf8')).toBe(input);
+    await saved.delete();
+    const manifest = page.waitForEvent('download');
+    await panel.getByRole('button', { name: 'Scarica manifesto' }).click();
+    const report = await manifest;
+    const [snapshot, part] = (await readFile(await report.path(), 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+    expect(snapshot).toMatchObject({ entries: 1, livemode: true });
+    expect(part.data[0].record_sha256).toBe(snapshot.root_sha256);
+    expect(part.data[0].dispatch_allowed).toBe(false);
+    await report.delete();
+    expect(writes).toEqual([{ method: 'POST', mode: 'live', path: '/v1/invoice_imports' }, { method: 'POST', mode: 'live', path: '/v1/exports' }]);
     await page.unrouteAll({ behavior: 'wait' });
   }, '--active');
 });

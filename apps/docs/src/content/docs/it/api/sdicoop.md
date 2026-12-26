@@ -4,8 +4,9 @@ description: Verifica le condizioni di attivazione, riconcilia gli invii, scaric
 sidebar:
   order: 6
 fiscal: true
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-23
 sources:
+  - https://agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10
   - https://www1.agenziaentrate.gov.it/web_app_entrate/fatturazione_elettronica.html
   - https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.4.pdf
   - https://www.fatturapa.gov.it/it/news/Fatturazione-elettronica-pubblicate-le-nuove-specifiche/
@@ -46,7 +47,7 @@ Per ogni modulo firmato controlla che l’origine coincida con quella configurat
 
 ## Dalla modalità test alla prima fattura reale
 
-Se il gestore ha attivato il canale diretto per la tua partita IVA personale RF19, puoi procedere come titolare.
+Il titolare può procedere quando il gestore ha attivato il canale diretto per la partita IVA. Qui trovi i passaggi per l’attività personale RF19. Per una S.r.l. o S.r.l.s. abilitata consulta la [guida alle società](/docs/it/guides/srl/) per sezionali, acconti, regimi aggiuntivi e rettifiche.
 
 1. Se gestisci più attività, seleziona quella da cui fatturare. Dopo l’attivazione, **Inizio** mostra il riepilogo dell’anno e le ultime fatture. Nella barra **Invio SdI attivo** controlla intestatario e partita IVA. A ogni accesso l’app ricontrolla le autorizzazioni.
 2. Verifica anno, serie e prossimo numero rispetto all’ultima fattura emessa, anche se usavi un altro servizio. Se ci sono dubbi fermati prima della numerazione. Crea il cliente e la bozza reale per un’operazione effettiva. Clienti, numeri e documenti di prova rimangono separati.
@@ -62,6 +63,45 @@ Ritrovi l’attività con **Invio SdI attivo** anche al prossimo accesso. I dati
 **In attesa di esito** indica che lo SdI ha ricevuto il file. La consegna al cliente è ancora da confermare. L’elenco **Fatture** si aggiorna mentre ci sono invii in corso nella pagina visibile e ricontrolla lo stato quando torni. Puoi anche scegliere **Aggiorna** oppure **Filtra fatture** per cercare per data o stato. Apri la fattura per consultare i tentativi e l’eventuale notifica di consegna, mancata consegna o scarto.
 
 Se il profilo cambia, torna alla verifica. Se manca la risposta, riapri la stessa fattura e fai controllare l’esito prima di riprovare. Evita un secondo invio o un caricamento manuale dello stesso XML.
+
+## Verificare un invio fermo o con esito incerto
+
+In **Fatture → Da verificare** controlla il file, l’identificativo SdI, il tentativo e il tempo trascorso. La coda include scarti, rifiuti del canale, dati in conflitto ed esiti incerti. Un invio in sospeso compare dopo 30 minuti dall’orario programmato o dall’inizio della fase corrente. Per un file preso in carico dallo SdI la soglia è di cinque giorni in attesa dell’esito. Sono promemoria operativi. Il ritardo da solo non dimostra un errore.
+
+1. Con il permesso di lettura delle fatture consulta `GET /v1/transmission_exceptions`. Filtra per `invoice=inv_…` o `reason=unknown_outcome`. Segui `next_cursor` anche se la pagina è vuota. La ricerca comprende anche le fatture precedenti all’introduzione della coda.
+2. Apri `GET /v1/transmission_exceptions/{id}` e confronta `attempt_state` con `invoice_status` e `fiscal_issuance`. Consulta lo storico degli invii della fattura per i tentativi precedenti o i dati in conflitto. Per un tentativo diretto con `receipt_link_available: true` puoi richiedere la ricevuta con autenticazione su `/v1/invoices/{invoice}/transmissions/{attempt}/files/receipt`.
+3. Scegli **Prendi in carico** oppure invia `POST /v1/transmission_exceptions/{id}/acknowledge` con entrambe le versioni appena lette, per esempio `{"invoice_version":4,"attempt_version":2}`. Servono `transmissions:write` e la lettura delle fatture. Lo stesso soggetto può ripetere la richiesta a dati invariati. In caso di `409` rileggi i dati prima di procedere.
+4. Un caso in carico rimane nella coda. La presa in carico lascia invariati il tentativo, gli avvisi e lo stato fiscale. Una ricevuta tardiva può chiudere il caso o richiedere una nuova verifica. Il collegamento precedente mostra ancora il tentativo e l’ultima presa in carico. Nei [webhook](/docs/it/api/webhooks/) seleziona `transmission_exception.acknowledged` e i singoli eventi di esito `invoice.*`.
+
+In caso di trasmissione incerta, verifica l’identificativo originale e la ricevuta prima di procedere. Né la presa in carico né la riconsegna del webhook inviano di nuovo la fattura.
+
+## Avvisa il cliente dopo una mancata consegna
+
+Con una notifica MC la fattura emessa è disponibile nell’area riservata del cliente. Avvisalo tempestivamente con un canale diverso dallo SdI. Puoi accompagnare l’avviso con una copia della fattura. Consulta le [istruzioni dell’Agenzia delle Entrate per il mancato recapito](https://agenziaentrate.gov.it/portale/documents/20143/4838631/Schema-provvedimento-FE_testo%2Bcoordinato-def.pdf/f4d6c274-8719-aaa2-64b9-75b324f0111a#page=4). Conserva la prova dell’avviso. Evita un nuovo invio della fattura allo SdI.
+
+Nell’elenco delle anomalie di invio, `customer_notice` indica un avviso ancora da documentare. La presa in carico assegna il lavoro. Preparare una [copia di cortesia](/docs/it/api/communications/) lascia il caso aperto. Dopo aver avvisato il cliente, registra l’avviso sul tentativo corretto.
+
+Nella fattura apri **Avviso al cliente dopo la mancata consegna**. Controlla il tentativo e l’identificativo SdI, scegli il canale e la data, poi seleziona la prova conservata da te. Il browser calcola l’impronta SHA‑256 sul dispositivo e invia solo l’impronta insieme alla dichiarazione. Conferma l’avviso dopo averlo dato. Per correggere una registrazione errata, scegli il motivo e ritira la dichiarazione. Lo storico conserva entrambe le voci e il caso si riapre. In caso di interruzione, ricarica lo storico prima di riprovare.
+
+1. Con `invoices:read` e `communications:read`, [leggi la cronologia](/docs/it/api/operations/list-customer-notices/) con `GET /v1/invoices/{id}/transmissions/{attempt}/customer_notices`. Usa il numero del tentativo. Verifica `sdi_id`, data di messa a disposizione, azienda, fattura e modalità. Le voci più recenti compaiono per prime. Segui tutti i cursori.
+2. Con `invoices:read`, `communications:write` e `transmissions:write`, [invia una POST allo stesso percorso](/docs/it/api/operations/record-customer-notice/) solo se `status` vale `needed`. Copia `version`, `previous_sha256` e `review_sha256` dall’intestazione aggiornata. Usa una data compresa tra la messa a disposizione e oggi, nell’ora di Roma. Sostituisci entrambe le impronte di esempio. L’impronta della prova riguarda l’avviso conservato privatamente. La fattura e la notifica dello SdI da sole non dimostrano che il cliente sia stato avvisato.
+
+```json
+{
+  "action": "record",
+  "method": "pec",
+  "notified_on": "2026-12-07",
+  "availability_explained": true,
+  "evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "version": 0,
+  "previous_sha256": null,
+  "review_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "reason": null
+}
+```
+
+3. La prima registrazione restituisce 201. La ripetizione identica dello stesso autore nella stessa posizione restituisce 200. In caso di 409 rileggi la cronologia prima di decidere. La registrazione chiude il controllo dell’avviso e lascia invariato `not_delivered` sulla fattura e nel prospetto mensile. `reported` è una dichiarazione di chi ha registrato il contatto. OpenFatture non spedisce messaggi e non verifica il recapito.
+4. Per correggere un errore, rileggi l’intestazione aggiornata. Imposta `action` a `withdraw`, `method`, `notified_on` ed `evidence_sha256` a `null`, `availability_explained` a `false` e `reason` a `wrong_recipient`, `not_reached` o `incorrect_record`. Il controllo si riapre e la dichiarazione precedente resta nella cronologia. Se `status` vale `unavailable`, verifica la ricevuta con il gestore prima di procedere. Una notifica in conflitto ha sempre la precedenza.
 
 ## Prima del primo invio
 
@@ -114,6 +154,12 @@ Consulta la [guida dell’Agenzia delle Entrate sui controlli e sul recapito](ht
 
 ## Scaricare il file effettivamente inviato o la ricevuta
 
+Apri **Tempi e prove del tentativo** per l’invio interessato. Se il primo XML è stato scartato, scarica separatamente **Scarica XML rifiutato** per quel tentativo e **Scarica XML trasmesso** per la versione successiva con RC o MC. Ogni notifica resta accanto al proprio file. Questi collegamenti leggono l’archivio e non eseguono l’esportazione canonica che può vincolare un numero.
+
+La risposta di `GET /v1/invoices/{id}/transmissions` include `evidence` per tentativo. Distingue l’avvio della trasmissione (`dispatch_started_at`), la presa in carico da parte di un fornitore (`provider_accepted_at`), l’osservazione della conferma SdI (`sdi_acknowledged_at`) e la ricezione dell’esito (`outcome_observed_at`). Un valore `null` indica un orario non osservato o non registrato. Succede anche per tentativi precedenti o quando l’esito arriva prima della risposta sincrona. Per la consegna o la messa a disposizione leggi separatamente `delivered_at` o `available_at`.
+
+`evidence.files` descrive la coppia disponibile per il controllo in produzione. Per ogni file confronta nome, tipo, numero di byte e impronta SHA-256. Se la coppia è assente o i dati non coincidono, verifica il tentativo prima di usare i file. Il servizio controlla la disponibilità dell’oggetto al momento della richiesta del link.
+
 Dopo una RC, MC o NS verificata usa [GET /v1/invoices/{id}/transmissions/{attempt}/files/{kind}](/docs/it/api/operations/download-transmission-file/). Indica il numero del tentativo. Scegli `invoice` per il file trasmesso o `receipt` per l’esito firmato. Il campo `artifact` vale `rejected` per una fattura scartata. L’XML preparato per lo SdI può differire dall’esportazione canonica nei dati del trasmittente.
 
 La risposta contiene un `url` privato valido cinque minuti e l’impronta `sha256`. Scarica con una GET separata senza credenziali. Evita di salvare nei log il link o il contenuto. A scadenza chiedi un nuovo link. Prima dell’importazione verifica l’impronta. In attesa dell’esito verificato la richiesta può restituire `404`.
@@ -125,6 +171,20 @@ Con **Invio SdI attivo** scegli **Fatture ricevute**. L’elenco mostra i file r
 Per una notifica relativa a una fattura inviata, apri **Fatture**, scegli il documento e individua il tentativo di trasmissione. **Scarica notifica SdI** compare dopo una consegna, una mancata consegna o uno scarto con notifica firmata corrispondente. Scarica la notifica di quel tentativo senza emettere o inviare di nuovo la fattura.
 
 Prima di ogni download l’app verifica il titolare e l’attività selezionata. Se cambiano le autorizzazioni, ricontrolla l’attività e accedi di nuovo. Custodisci i file scaricati in un luogo riservato.
+
+## Controllare dove arrivano le fatture dei fornitori
+
+In **Fatture ricevute → Dove arrivano le fatture dei fornitori** controlla i dati del canale. Nell’area di lavoro attiva il titolare può scegliere l’esito e la data, selezionare la prova (fino a 10 MiB) e salvare l’impronta. Il file viene letto solo sul dispositivo. **Controlli precedenti sul portale** mostra chi ha registrato la verifica e quando.
+
+Controlla il [canale di ricezione](/docs/it/api/operations/retrieve-receiving-route/) prima di cambiare fornitore. In sessione indica azienda e modalità. Per un’integrazione usa una chiave operativa con permessi espliciti `company:read` e `received_invoices:read`, senza profilo agente. Tratta la risposta come riservata.
+
+1. Confronta `profile_vat_number` con la partita IVA del cessionario. La modalità test risponde `simulation` e non espone verifiche, prove o codici di produzione.
+2. In produzione, `ready` indica che la partita IVA è verificata e abilitata e il canale è configurato. Controlla `effective_vat_number`, `recipient_code`, `verified_at`, `activated_at` (attivazione o ultima riattivazione) e `activation_evidence_recorded`. Il codice identifica un canale condiviso. Questi dati non provano la consegna, la continuità del servizio o la registrazione sul portale.
+3. Controlla separatamente l’indirizzo della stessa partita IVA in **Fatture e Corrispettivi**. Se c’è un indirizzo registrato, lo SdI lo usa per il recapito. Consulta le [regole tecniche di recapito dell’Agenzia](https://agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10#page=27). Durante il passaggio continua a controllare le fatture e le ricevute anche sul canale precedente.
+
+Un titolare diretto in sessione di produzione può [annotare la verifica](/docs/it/api/operations/record-receiving-registration/). Usa `registered` solo se il codice coincide, `elsewhere` se compare un altro indirizzo e `none` in assenza di registrazione. Riporta sempre il codice atteso da OpenFatture e il `route_token` corrente. Invia `portal_reviewed: true`, partita IVA, data del controllo secondo l’ora di Roma e impronta SHA-256 in minuscolo della prova conservata in locale. Non inviare il file, l’indirizzo dell’altro fornitore o le credenziali del portale. L’annotazione lascia invariati la registrazione e l’instradamento dei documenti.
+
+`unknown` indica che non ci sono ancora verifiche annotate. `stale` richiede un nuovo controllo, per esempio dopo una sospensione e riattivazione. Titolari e amministratori possono [consultare lo storico](/docs/it/api/operations/list-receiving-registrations/). Se perdi la risposta, ripeti l’ultima richiesta identica. Con `409 receiving_route_changed`, rileggi il canale e confronta l’ultima verifica prima di annotarne un’altra.
 
 ## Leggere le fatture passive senza modificare i dati
 
@@ -185,3 +245,5 @@ if (file) {
 | `409 invoice_exported` | Controlla lo storico dell’invio manuale prima di procedere. |
 | `409 transmission_in_progress` o `409 transmission_awaiting_operator` | Leggi il tentativo e attendi la riconciliazione. Evita di creare una fattura sostitutiva per aggirare il blocco. |
 | `410 artifact_unavailable` | Comunica al gestore il riferimento al file. |
+
+Per controllare metadati e singoli corpi, simulare una consegna o approvare un acquisto vedi [Controlla le fatture ricevute](/docs/it/api/purchases/).

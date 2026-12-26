@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { civilDateSchema, type Invoice } from '@openfatture/domain';
 import { when, type Item, type WriteOp } from '@openfatture/storage';
+import { installationId } from './installations.js';
 import type { ListRequest } from './cursor.js';
 import { guards, moveCustomerInvoice, releaseGuard, type CustomerInvoiceEntry } from './guards.js';
 import { gsi1, gsi2, InvalidKeyError, keys, listPartition, partition, shardOf } from './keys.js';
@@ -31,7 +32,7 @@ export const OPEN_STATUSES: ReadonlySet<InvoiceStatus> = new Set(['submitting', 
 
 const actorSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('user'), subject: z.string().min(1) }),
-  z.strictObject({ type: z.literal('api_key'), key: z.string().min(1), agent: z.boolean() }),
+  z.strictObject({ type: z.literal('api_key'), key: z.string().min(1), agent: z.boolean(), installation: installationId.optional() }),
   z.strictObject({ type: z.literal('system'), name: z.string().min(1) }),
 ]);
 /**
@@ -119,7 +120,26 @@ export const invoiceRecordSchema = z.strictObject({
   document: z.record(z.string(), z.unknown()),
   /** Internal issuance evidence and immutable source of a linked adjustment. */
   issuer_fingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  // A reviewed migration remains outside INV. Its exact bytes identify one credit balance across revisions.
+  origin_import: z.strictObject({
+    id: z.string().regex(/^imp_[0-9A-HJKMNP-TV-Z]{26}$/), sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    review_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  }).optional(),
+  origin_recurrence: z.strictObject({
+    id: z.string().regex(/^rcr_[0-9A-HJKMNP-TV-Z]{26}$/), cycle: z.int().positive().max(120),
+    occurrence_key: z.string().regex(/^rcr_[0-9A-HJKMNP-TV-Z]{26}\/\d{3}$/), source: z.string().regex(INVOICE_ID),
+    review_sha256: z.string().regex(/^[a-f0-9]{64}$/), draft_review_hash: z.string().regex(/^[a-f0-9]{64}$/),
+  }).optional(),
+  origin_deliveries: z.strictObject({
+    id: z.string().regex(/^dbi_[0-9A-HJKMNP-TV-Z]{26}$/), review_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    draft_review_hash: z.string().regex(/^[a-f0-9]{64}$/),
+  }).optional(),
+  origin_quote: z.strictObject({
+    id: z.string().regex(/^qte_[0-9A-HJKMNP-TV-Z]{26}$/), quote_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    draft_review_hash: z.string().regex(/^[a-f0-9]{64}$/),
+  }).optional(),
   origin_invoice: z.string().regex(INVOICE_ID).optional(),
+  origin_lines: z.array(z.int().positive()).max(500).optional(),
   defaults: z.array(storedDefaultSchema), warnings: z.array(storedWarningSchema),
   numbering: numberingSchema.optional(),
   artifacts: z.strictObject({ canonical: canonicalArtifactSchema.optional() }).optional(),
@@ -183,6 +203,10 @@ export const invoiceReferenceKey = (scope: TenantScope, reference: string) => ke
 export function receivedInvoiceListQuery(scope: TenantScope): ListRequest['query'] {
   return { index: 'gsi1', pk: listPartition(scope, 'RIN'), order: 'desc' };
 }
+export function selfInvoiceQuery(scope: TenantScope, range: { from?: string; to?: string } = {}): ListRequest['query'] {
+  return { ...invoiceListQuery(scope, range), pk: listPartition(scope, 'SINV') };
+}
+
 export function invoiceListQuery(scope: TenantScope, range: { from?: string; to?: string } = {}): ListRequest['query'] {
   const sk = range.from !== undefined || range.to !== undefined ? { between: [range.from ?? '0000-00-00', `${range.to ?? '9999-99-99'}#~`] as const } : undefined;
   return { index: 'gsi1', pk: listPartition(scope, 'INV'), order: 'desc', ...(sk ? { sk } : {}) };
@@ -208,6 +232,7 @@ export function creditBalanceKey(scope: TenantScope, invoice: string) {
 /** Legacy FV seeds have no format or opening date. Additional registers have immutable opening terms. */
 export const seriesSchema = z.looseObject({
   object: z.literal('numbering_series'), id: z.string().regex(SERIES_ID), code: z.string().min(1).max(10), default: z.boolean().optional(),
+  numbering_authority: z.enum(['openfatture', 'erp']).optional(),
   format: z.string().min(1).max(40).optional(), start: z.int().min(1).optional(), not_before: civilDateSchema.optional(),
 });
 export type Series = z.output<typeof seriesSchema>;
@@ -229,7 +254,12 @@ export function formatNumber(series: Pick<Series, 'format'> & Partial<Pick<Serie
  * The counter of a series and calendar year: `next` is the number the next finalize takes, `last_date` the latest date
  * finalized, `held_last_date` the latest date a reopened invoice was finalized again with (which `void` must not forget).
  */
-export const counterSchema = z.looseObject({ next: z.int().min(1), last_date: civilDateSchema.optional(), held_last_date: civilDateSchema.optional() });
+export const counterSchema = z.looseObject({
+  next: z.int().min(1), last_date: civilDateSchema.optional(), held_last_date: civilDateSchema.optional(),
+  opening_pending: z.string().regex(/^nop_[0-9A-HJKMNP-TV-Z]{26}$/).optional(),
+  opening_id: z.string().regex(/^nop_[0-9A-HJKMNP-TV-Z]{26}$/).optional(),
+  opening_not_before: civilDateSchema.optional(), numbered: z.boolean().optional(),
+});
 type CounterRead = { next: number; last_date?: string; held_last_date?: string };
 const dateAsRead = (name: 'last_date' | 'held_last_date', value: string | undefined) => (value === undefined ? when.notExists(name) : when.eq(name, value));
 export const counterKey = (scope: TenantScope, series: string, year: number) => keys.seriesCounter(scope, series, year);
@@ -242,13 +272,15 @@ const counterRead = (read: CounterRead) => when.and(when.eq('next', read.next), 
  * guard is claimed. Both are labelled `number`, so a concurrent finalize that took it first, or a reopened invoice
  * finalized again with a later date meanwhile, is a retryable conflict: `last_date` never goes back.
  */
-export function takeNumberOps(scope: TenantScope, input: { series: string; year: number; sequence: number; id: string; read: { next: number; last_date?: string } | undefined; date: string }): WriteOp[] {
+export function takeNumberOps(scope: TenantScope, input: { series: string; year: number; sequence: number; id: string; read: { next: number; last_date?: string; opening_id?: string | undefined } | undefined; date: string }): WriteOp[] {
   const { series, year, sequence, id, read, date } = input;
   const key = counterKey(scope, series, year);
   const last_date = read?.last_date !== undefined && read.last_date > date ? read.last_date : date;
   const counter: WriteOp = read
-    ? { update: key, changes: { set: { next: sequence + 1, last_date } }, when: counterRead(read) }
-    : { put: { ...key, tenant: stampOf(scope), object: 'series_counter', series, year, next: sequence + 1, last_date }, when: when.itemAbsent };
+    ? { update: key, changes: { set: { next: sequence + 1, last_date, numbered: true } },
+        when: when.and(counterRead(read), when.notExists('opening_pending'),
+          read.opening_id ? when.eq('opening_id', read.opening_id) : when.notExists('opening_id')) }
+    : { put: { ...key, tenant: stampOf(scope), object: 'series_counter', series, year, next: sequence + 1, last_date, numbered: true }, when: when.itemAbsent };
   return [counter, guards.number(scope, series, year, sequence, id)];
 }
 /**

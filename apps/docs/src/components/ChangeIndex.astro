@@ -1,0 +1,45 @@
+---
+import type { Locale } from '@openfatture/domain/codes';
+import { kinds, manifest, records } from '../api-changes';
+import { downloadUrl, groupName } from '../api-contract';
+import IndexFilter from './IndexFilter.astro';
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const it = locale === 'it';
+const { baseline, current, counts } = manifest;
+---
+<div class="of-index of-changes">
+  <p>{it ? 'Versione' : 'Version'} <code>{current.version}</code> · {baseline.operations} → {current.operations}
+    {it ? ' operazioni' : ' operations'} · <a href="/docs/api-changelog.json" download="api-changelog.json">JSON</a>
+    {' · '}<a href={downloadUrl} download="openapi.v1.yaml">OpenAPI</a></p>
+  <details>
+    <summary>{it ? 'Verifica le impronte SHA-256' : 'Check the SHA-256 digests'}</summary>
+    <p>{baseline.date} <code>{baseline.sha256}</code></p>
+    <p>{it ? 'Questa build' : 'This build'} <code>{current.sha256}</code></p>
+  </details>
+  <IndexFilter id="api-changes" label={it ? 'Filtra per percorso, ID, campo o permesso' : 'Filter by path, ID, field or scope'}
+    placeholder="Idempotency-Key" choose={it ? 'Tipo di modifica' : 'Change type'}
+    options={[{ value: '', label: it ? 'Tutte le operazioni' : 'All operations' },
+      ...Object.entries(kinds).map(([value, name]) => ({ value, label: name[locale] }))]}
+    total={records.length} noun={it ? 'operazioni' : 'operations'} />
+  {Object.entries(kinds).map(([kind, label]) => <section>
+    <h2>{label[locale]} · {counts[kind as keyof typeof kinds]}</h2>
+    <ul>
+      {records.filter(row => row.kind === kind).map(row => <li data-coverage={kind} data-operation={row.id}
+        data-search={[...row.scopes, ...row.fields, groupName(locale, row.group), row.accepts_trace_header ? 'OpenFatture-Trace' : ''].join(' ')}>
+        <a href={row.href[locale]}>
+          <span class="of-method" data-method={row.method}>{row.method}</span>
+          <span><code>{row.path}</code><span>{row.title[locale]}</span>
+            {row.changes.length > 0 && <span>{row.changes.map(change => change[locale]).join(' · ')}</span>}
+            {row.fields.length > 0 && <span>{row.fields.map(field => <code>{field} </code>)}</span>}
+          </span>
+        </a>
+      </li>)}
+    </ul>
+  </section>)}
+</div>
+
+<style>
+  .of-changes details code { white-space: normal; overflow-wrap: anywhere; }
+  .of-changes details summary { cursor: pointer; }
+</style>

@@ -14,3 +14,19 @@ export function deploymentFeatures(multiTenantContext: unknown, companyContext: 
   }
   return { multiTenant, selfHostedCompanyId };
 }
+
+/** Enabling the service never grants it access to a schedule. Each owner opts in separately. */
+export function recurringDraftsFeature(context: unknown) {
+  return optionalFeature('recurringDrafts', context);
+}
+
+export function webhookAlertsFeature(context: unknown) {
+  return optionalFeature('webhookAlerts', context);
+}
+
+function optionalFeature(name: string, context: unknown): boolean | undefined {
+  if (context === undefined) return;
+  if (context === false || context === 'false') return false;
+  if (context === true || context === 'true') return true;
+  throw new Error(name + ' must be true or false');
+}

@@ -39,7 +39,7 @@ function fromHeader(party: Located, seller: boolean): PartyCard {
 export async function parties(input: PdfRequest): Promise<{ seller: PartyCard; buyer: PartyCard }> {
   const { invoice } = input;
   const customer = invoice.customer_details;
-  if (input.status === 'draft') {
+  if (input.status === 'draft' || input.status === 'quote') {
     const { identity, seat, rea } = input.issuer;
     const name = identity.name;
     return {

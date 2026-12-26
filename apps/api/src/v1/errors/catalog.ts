@@ -12,7 +12,7 @@ export type Locale = 'en' | 'it';
 export interface BilingualText { readonly en: string; readonly it: string }
 export interface CatalogEntry {
   readonly status: number;
-  /** True when the same request can succeed later without changes (5xx, 429). */
+  /** True when the same request can succeed later without changes, including an in-flight duplicate. */
   readonly retryable: boolean;
   readonly title: BilingualText;
   readonly detail: BilingualText;
@@ -171,6 +171,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Invitation already pending', it: 'Invito già in sospeso' },
     detail: { en: 'This company already invited that address. Revoke the pending invitation before sending a new one.', it: 'L’azienda ha già invitato questo indirizzo. Revoca l’invito in sospeso prima di inviarne uno nuovo.' },
   },
+  access_report_too_large: {
+    status: 422, retryable: false,
+    title: { en: 'Too many grants for one report', it: 'Troppi accessi per un unico rapporto' },
+    detail: { en: 'No partial report was returned. Review each paginated access list separately.', it: 'Nessun rapporto parziale. Controlla separatamente tutte le pagine di ogni elenco di accessi.' },
+  },
   access_changed: {
     status: 409, retryable: false,
     title: { en: 'Access changed', it: 'Accesso modificato' },
@@ -213,6 +218,105 @@ export const PROBLEM_CATALOG = {
     status: 409, retryable: false,
     title: { en: 'The file was downloaded', it: 'Il file è stato scaricato' },
     detail: { en: 'The XML file of this live invoice was downloaded, so it may already have been sent to SdI: its number counts as issued, and the invoice cannot be voided. If SdI rejected that file, it was never issued: correct it (a finalized invoice reopens with `reason: sdi_rejected`), finalize it again and send it again, preferably under the same number and date within five days of the rejection notice. Once SdI has delivered it, only a credit note corrects it.', it: 'Il file XML di questa fattura live è stato scaricato, quindi potrebbe essere già stato inviato allo SdI: il suo numero conta come emesso e la fattura non si può annullare. Se lo SdI ha scartato quel file, la fattura non è mai stata emessa: correggila (una fattura finalizzata si riapre con `reason: sdi_rejected`), finalizzala di nuovo e inviala di nuovo, preferibilmente con lo stesso numero e la stessa data entro cinque giorni dalla notifica di scarto. Dopo la consegna da parte dello SdI, la corregge solo una nota di credito.' },
+  },
+  usage_changed: {
+    status: 409, retryable: false,
+    title: { en: 'Usage changed during review', it: 'Consumi cambiati durante la verifica' },
+    detail: { en: 'Refresh the usage month and verify its records again. Sending and receipt processing continue.', it: 'Aggiorna il mese dei consumi e ricontrolla le voci. Gli invii e la ricezione proseguono.' },
+  },
+  period_changed: {
+    status: 409, retryable: false,
+    title: { en: 'The ledger changed', it: 'I registri sono cambiati' },
+    detail: { en: 'Check the monthly report and its digest. A posting, matching history or date may have changed. Refresh the balances and prepare a new close if needed.', it: 'Verifica il prospetto mensile e la sua impronta. Potrebbero essere cambiati una registrazione, gli abbinamenti o la data. Aggiorna i saldi e prepara un nuovo prospetto se necessario.' },
+  },
+  period_too_large: {
+    status: 422, retryable: false,
+    title: { en: 'The ledger exceeds this export’s limits', it: 'I registri superano i limiti di questa esportazione' },
+    detail: { en: 'No partial report was published. Use paginated source lists or contact support for a larger export.', it: 'Nessun prospetto parziale pubblicato. Usa gli elenchi delle fonti con paginazione o contatta l’assistenza per un’esportazione più ampia.' },
+  },
+  period_future: {
+    status: 422, retryable: false,
+    title: { en: 'Choose an available period', it: 'Scegli un periodo disponibile' },
+    detail: { en: 'Choose the current month or an earlier month in Rome.', it: 'Scegli il mese corrente o un mese precedente in base alla data di Roma.' },
+  },
+  communication_changed: {
+    status: 409, retryable: false,
+    title: { en: 'Review the message again', it: 'Ricontrolla il messaggio' },
+    detail: { en: 'Refresh the message history and check the recipient, current invoice, payment status and daily limit before continuing.', it: 'Aggiorna la cronologia e verifica il destinatario, la fattura, i pagamenti e il limite giornaliero prima di continuare.' },
+  },
+  delivery_note_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Check the delivery note', it: 'Verifica il DDT' },
+    detail: { en: 'Reload the note. Check the original reference, status, date, parties, next number and quantities before retrying.', it: 'Ricarica il DDT. Ricontrolla riferimento, stato, data, soggetti, prossimo numero e quantità prima di riprovare.' },
+  },
+  invoice_submission_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Check the ERP file and register', it: 'Verifica il file del gestionale e il sezionale' },
+    detail: {
+      en: 'Repeat the comparison. Check the original file, company, previous test outcome and next number before retrying.',
+      it: 'Ripeti il confronto. Prima di riprovare, controlla il file originale, l’azienda, l’esito di prova precedente e il prossimo numero.',
+    },
+  },
+  self_invoice_simulation_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Check the test history', it: 'Verifica le simulazioni' },
+    detail: {
+      en: 'Refresh the trial history and review the buyer profile, draft and next test attempt before retrying.',
+      it: 'Ricarica le simulazioni e controlla il profilo di chi acquista, la bozza e il prossimo tentativo di prova.',
+    },
+  },
+  foreign_purchase_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Review the foreign purchase', it: 'Verifica l’acquisto estero' },
+    detail: {
+      en: 'Check the file, supplier reference and buyer profile. Look for an existing purchase before requesting a fresh preview.',
+      it: 'Controlla il file, il riferimento del fornitore e il profilo di chi acquista. Cerca un acquisto già registrato prima di ripetere la verifica.',
+    },
+  },
+  recurrence_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Review the recurring invoice', it: 'Verifica la fattura ricorrente' },
+    detail: { en: 'Refresh the schedule and check the original invoice, dates and current customer and issuer. Check for an existing draft before retrying.', it: 'Aggiorna il piano e controlla la fattura di origine, le date e i dati attuali del cliente e del cedente. Verifica se esiste già una bozza prima di riprovare.' },
+  },
+  quote_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Check the quote', it: 'Verifica il preventivo' },
+    detail: { en: 'Refresh the quote and check its reference, dates, terms and decision. Look for an existing conversion before trying again.', it: 'Aggiorna il preventivo e verifica riferimento, date, condizioni ed esito. Controlla se è già stato convertito prima di riprovare.' },
+  },
+  statement_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Review the statement entry', it: 'Verifica il movimento' },
+    detail: { en: 'Check the booking date and the existing entry for this account and statement reference. Refresh balances before trying again.', it: 'Controlla la data contabile e il movimento già presente per questo conto e riferimento. Aggiorna i saldi prima di riprovare.' },
+  },
+  collection_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Check the open balance', it: 'Verifica il saldo della partita' },
+    detail: { en: 'Refresh the document. Verify credits, amount, date, any reversal and the unique reference before recording another payment.', it: 'Aggiorna il documento. Prima di registrare un altro pagamento verifica note di credito, importo, data, eventuali storni e riferimento univoco.' },
+  },
+  installation_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'App reference already used', it: 'Riferimento dell’app già usato' },
+    detail: { en: 'This reference belongs to a different grant. Check the existing installation. Use a fresh reference to authorize a new grant.', it: 'Questo riferimento appartiene a un’altra autorizzazione. Controlla l’app esistente. Per una nuova autorizzazione scegli un altro riferimento.' },
+  },
+  received_file_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Delivery already exists', it: 'Consegna già presente' },
+    detail: { en: 'The delivery ID is already bound to different evidence. Inspect the existing original.', it: 'L’identificativo della consegna è già associato a prove diverse. Controlla l’originale presente.' },
+  },
+  purchase_review_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Review needs attention', it: 'Controllo da ripetere' },
+    detail: { en: 'Check the latest decision, buyer, source, payable amount and possible duplicate before proceeding.', it: 'Controlla l’ultima decisione, il cliente, l’originale, l’importo dovuto e gli eventuali duplicati prima di procedere.' },
+  },
+  history_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Historical evidence conflicts', it: 'Conflitto nello storico' },
+    detail: { en: 'This source, original or SdI identifier already belongs to a different import. Check the latest revision and keep the original evidence.', it: 'La fonte, l’originale o l’identificativo SdI appartengono già a un’altra importazione. Verifica l’ultima revisione e conserva le prove originali.' },
+  },
+  evidence_unavailable: {
+    status: 410, retryable: false,
+    title: { en: 'Evidence unavailable', it: 'File storico non disponibile' },
+    detail: { en: 'This working copy is missing or fails the recorded integrity check. Retrieve the independently retained original and check its digest before restoring.', it: 'La copia di lavoro manca o non supera il controllo di integrità. Recupera l’originale conservato separatamente e verifica l’impronta prima del ripristino.' },
   },
   artifact_unavailable: {
     status: 410, retryable: false,
@@ -269,6 +373,36 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Request body too large', it: 'Corpo della richiesta troppo grande' },
     detail: { en: 'The request body exceeds the size limit.', it: 'Il corpo della richiesta supera il limite di dimensione.' },
   },
+  historical_credit_changed: {
+    status: 409, retryable: false,
+    title: { en: 'Review the prior sale', it: 'Ricontrolla la vendita precedente' },
+    detail: { en: 'Read the latest basis. Reconcile the original, receipts, prior credits and remaining VAT amounts before continuing.', it: 'Ricarica il riepilogo. Verifica originale, ricevute, note precedenti e importi residui per aliquota prima di proseguire.' },
+  },
+  preservation_changed: {
+    status: 409, retryable: false,
+    title: { en: 'Review preservation evidence', it: 'Ricontrolla le prove di conservazione' },
+    detail: { en: 'The source, coverage or evidence does not match this step. Read the current record before recording another observation.', it: 'La fonte, la copertura o le prove non corrispondono a questo passaggio. Rileggi lo stato prima di annotare un altro esito.' },
+  },
+  receiving_route_changed: {
+    status: 409, retryable: false,
+    title: { en: 'Review the receiving route', it: 'Ricontrolla il canale di ricezione' },
+    detail: { en: 'Reload the route, verify the current VAT number, recipient code and latest observation, then check the portal again.', it: 'Ricarica il canale, verifica partita IVA, codice destinatario e ultima osservazione, poi ricontrolla il portale.' },
+  },
+  numbering_review_pending: {
+    status: 409, retryable: false,
+    title: { en: 'Register on hold', it: 'Sezionale sospeso' },
+    detail: { en: 'An opening is awaiting owner approval. Do not assign a number in this register and year.', it: 'Un’apertura attende l’approvazione del titolare. Non assegnare numeri in questo sezionale e anno.' },
+  },
+  numbering_opening_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Reconcile the opening again', it: 'Riconcilia di nuovo l’apertura' },
+    detail: { en: 'The register is in use, or the proposal, evidence or profile changed. Review the current opening before continuing.', it: 'Il sezionale è in uso oppure sono cambiati proposta, documenti o profilo. Controlla l’apertura corrente prima di continuare.' },
+  },
+  numbering_history_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Check the prior register', it: 'Controlla il registro precedente' },
+    detail: { en: 'Imported history may already contain this number or conflicts with the transfer. Reconcile the original and the prior provider before proceeding.', it: 'Lo storico importato può già contenere questo numero o non coincide con il passaggio. Riconcilia l’originale e i dati del gestore precedente prima di procedere.' },
+  },
   numbering_series_exists: {
     status: 409, retryable: false,
     title: { en: 'Series code in use', it: 'Codice sezionale già usato' },
@@ -294,10 +428,43 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Validation failed', it: 'Validazione non superata' },
     detail: { en: 'Some fields of the request body are not valid; they are listed in errors.', it: 'Alcuni campi del corpo della richiesta non sono validi; sono elencati in errors.' },
   },
+  webhook_endpoint_exists: {
+    status: 409, retryable: false,
+    title: { en: 'Endpoint already registered', it: 'Endpoint già registrato' },
+    detail: { en: 'This URL is already registered for the company and mode.', it: 'Questo URL è già registrato per questa attività e modalità.' },
+  },
+  webhook_alerts_unavailable: {
+    status: 409, retryable: false,
+    title: { en: 'Webhook alerts unavailable', it: 'Avvisi webhook non disponibili' },
+    detail: { en: 'This deployment does not send webhook alerts. You can still turn off an existing preference.', it: 'Il servizio non invia avvisi webhook via email. Puoi comunque disattivare una preferenza esistente.' },
+  },
+  webhook_endpoint_inactive: {
+    status: 409, retryable: false,
+    title: { en: 'Endpoint inactive', it: 'Endpoint inattivo' },
+    detail: { en: 'Enable this endpoint before sending events.', it: 'Attiva questo endpoint prima di inviare eventi.' },
+  },
+  webhook_endpoint_limit: {
+    status: 409, retryable: false,
+    title: { en: 'Endpoint limit reached', it: 'Limite di endpoint raggiunto' },
+    detail: { en: 'Remove an endpoint before adding another. The limit is 16 per company and mode.',
+      it: 'Elimina un endpoint prima di aggiungerne un altro. Il limite è di 16 per attività e modalità.' },
+  },
+  webhook_destination_invalid: {
+    status: 422, retryable: false,
+    title: { en: 'Unusable webhook destination', it: 'Destinazione webhook non valida' },
+    detail: { en: 'Use a public HTTPS hostname on port 443, without credentials, query or fragment.',
+      it: 'Usa un dominio HTTPS pubblico sulla porta 443, senza credenziali, parametri o frammenti.' },
+  },
+  idempotency_request_in_progress: {
+    status: 409, retryable: true,
+    title: { en: 'Request in progress', it: 'Richiesta in corso' },
+    detail: { en: 'A request with this key is still in progress. Retry with the same key and request after the indicated delay.',
+      it: 'Una richiesta con questa chiave è ancora in corso. Ripeti la stessa richiesta con la stessa chiave dopo il tempo indicato.' },
+  },
   idempotency_key_reused: {
     status: 422, retryable: false,
     title: { en: 'Idempotency key reused', it: 'Chiave di idempotenza già usata' },
-    detail: { en: 'This Idempotency-Key was used with a different request body. Use a new key for a new request.', it: 'Questa Idempotency-Key è stata usata con un corpo della richiesta diverso. Usa una nuova chiave per una nuova richiesta.' },
+    detail: { en: 'This Idempotency-Key was used with a different request body or If-Match header. Use a new key for a new request.', it: 'Questa Idempotency-Key è stata usata con un corpo della richiesta o un’intestazione If-Match diversi. Usa una nuova chiave per una nuova richiesta.' },
   },
   rate_limited: {
     status: 429, retryable: true,

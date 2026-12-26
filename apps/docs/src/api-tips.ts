@@ -2,6 +2,530 @@ import type { Locale } from '@openfatture/domain/codes';
 
 /** One practical constraint per endpoint. Signatures, schemas, statuses and examples come from OpenAPI. */
 const notes: Record<string, [string, string]> = {
+  listEvents: [
+    'Segui next_cursor anche dopo una pagina vuota. Usa since per rileggere una finestra di tempo e scarta gli ID già salvati.',
+    'Follow next_cursor even on an empty page. Overlap time windows with since and deduplicate by event ID.',
+  ],
+  retrieveEvent: [
+    'Usa data.id per leggere la risorsa aggiornata. L’evento resta disponibile per 30 giorni.',
+    'Use data.id to fetch the current resource. An event stays available for 30 days.',
+  ],
+  listWebhookEndpoints: [
+    'Se perdi la risposta alla creazione, trova l’URL e ruota la chiave di firma.',
+    'If you lose the creation response, find the URL and rotate its signing key.',
+  ],
+  retrieveWebhookEndpoint: [
+    'Conserva l’ETag per modificare l’endpoint. secret_version distingue le rotazioni.',
+    'Keep the ETag for updates. Use secret_version to distinguish rotations.',
+  ],
+  createWebhookEndpoint: [
+    'Salva subito secret. Scegli un URL pubblico HTTPS che controlli anche per gli eventi di prova.',
+    'Save secret immediately. Use a public HTTPS URL you control even for test events.',
+  ],
+  updateWebhookEndpoint: [
+    'Riattivando l’endpoint autorizzi le consegne future con i tuoi permessi. Recupera gli eventi precedenti separatamente.',
+    'Re-enabling authorizes future deliveries with your permissions. Recover earlier events separately.',
+  ],
+  deleteWebhookEndpoint: [
+    'Le richieste già in corso possono concludersi. Consulta la cronologia con il vecchio ID.',
+    'Requests already in flight can finish. Query history using the old endpoint ID.',
+  ],
+  rollWebhookSecret: [
+    'Usa overlap_seconds=0 se la chiave è compromessa. Per una rotazione pianificata puoi scegliere fino a 86400 secondi.',
+    'Use overlap_seconds=0 after exposure. Planned rotations can overlap for up to 86400 seconds.',
+  ],
+  testWebhookEndpoint: [
+    'Il test contatta l’URL registrato e non invia fatture. Controlla l’esito nel registro delle consegne.',
+    'The test contacts the destination without submitting an invoice. Inspect the result in the delivery log.',
+  ],
+  listWebhookDeliveries: [
+    'Filtra per endpoint o evento e leggi next_attempt_at prima di ripetere una consegna.',
+    'Filter by endpoint or event and inspect next_attempt_at before replaying.',
+  ],
+  retrieveWebhookDelivery: [
+    'Confronta i tentativi e la versione della chiave. Il corpo della risposta del servizio viene scartato.',
+    'Compare attempts and signing key versions. The receiver’s response body is discarded.',
+  ],
+  replayWebhookDelivery: [
+    'La nuova consegna mantiene lo stesso ID evento. Lo SdI non viene contattato.',
+    'The new delivery keeps the same event ID. This never contacts SdI.',
+  ],
+  redeliverEvent: [
+    'Per un evento perso durante una pausa indica un endpoint attivo che riceve quel tipo di evento.',
+    'To recover an event missed during a pause, select an enabled endpoint subscribed to its type.',
+  ],
+  listTransmissionExceptions: [
+    'Le soglie di 30 minuti e 5 giorni servono a organizzare i controlli. Consulta anche i casi già presi in carico.',
+    'The 30-minute and five-day thresholds organize follow-up. Include cases already being handled.',
+  ],
+  retrieveTransmissionException: [
+    'Confronta l’esito corrente con il tentativo originale. Una ricevuta tardiva può chiudere l’anomalia.',
+    'Compare the current outcome with the original attempt. A late receipt can clear a case.',
+  ],
+  acknowledgeTransmissionException: [
+    'Indica entrambe le versioni appena lette. Prendere in carico non modifica l’esito fiscale e non invia la fattura.',
+    'Supply both versions just reviewed. Taking ownership does not change fiscal status or send an invoice.',
+  ],
+  previewInvoiceSubmission: [
+    'Confronta l’XML originale con il profilo e il prossimo numero del sezionale. La verifica non riserva il numero e non invia il file.',
+    'Compare the original XML with the current profile and the next register number. This does not reserve a number or send a file.',
+  ],
+  createInvoiceImport: [
+    'Importa una vendita o un acquisto storico con copie di lavoro dei file. Un invio ripetuto e identico restituisce lo stesso record.',
+    'Keep working copies of one historic sale or purchase. An exact repeat returns the same record.',
+  ],
+  listInvoiceImports: [
+    'Sfoglia le revisioni in ordine inverso con next_before.',
+    'Page through revisions newest first with next_before.',
+  ],
+  retrieveInvoiceImport: [
+    'Leggi le prove dichiarate e i rilievi su ogni corpo del file.',
+    'Read the declared evidence and the findings for each body.',
+  ],
+  retrieveInvoiceImportFile: [
+    'L’indice zero è l’originale. Verifica i byte dopo la decodifica base64.',
+    'Index zero is the original. Check the bytes after base64 decoding.',
+  ],
+  createHistoryExport: [
+    'Fissa l’ultima sequenza e l’impronta dell’intero storico importato.',
+    'Capture the last sequence and root digest for the entire import history.',
+  ],
+  retrieveHistoryExport: [
+    'Riparti da next_after fino alla fine. Controlla unavailable su ogni pagina.',
+    'Follow next_after to the end. Inspect unavailable on each page.',
+  ],
+  simulateReceivedInvoice: [
+    'Carica solo dati fittizi. Simula anche metadati mancanti o un’impronta diversa.',
+    'Use fictional data only. Try missing metadata and an incorrect digest as well.',
+  ],
+  listSimulatedReceivedInvoices: [
+    'In produzione usa la lista delle consegne effettive.',
+    'Use the separate real delivery list in production.',
+  ],
+  retrieveReceivedInvoice: [
+    'Controlla i rilievi sul file e sul singolo corpo prima di decidere.',
+    'Read both file and body findings before recording a decision.',
+  ],
+  retrieveReceivedFile: [
+    'Ricalcola SHA-256 sui byte dopo la decodifica base64.',
+    'Recompute SHA-256 on the decoded file bytes.',
+  ],
+  reviewReceivedInvoice: [
+    'Riporta versione, impronta, indice e, per l’approvazione, importo esatto. La decisione riguarda solo la contabilità interna.',
+    'Send the current version, digest, body index and exact amount for approval. This decision affects only internal accounting.',
+  ],
+  listPurchaseReviews: [
+    'Usa la versione per ricostruire la cronologia di un singolo corpo.',
+    'Use the version to reconstruct decisions on one body.',
+  ],
+  listPurchases: [
+    'Consulta le partite approvate separatamente dai file ricevuti.',
+    'Review approved payables separately from received files.',
+  ],
+  retrievePurchase: [
+    'Usa received_invoice e body_index per riaprire la fonte.',
+    'Use received_invoice and body_index to reopen the source.',
+  ],
+  createAppInstallation: [
+    'Crea una delega per una sola impresa e modalità. Poi crea una chiave con installation.',
+    'Grant one company and mode. Then create a key with installation.',
+  ],
+  listAppInstallations: [
+    'Controlla anche le app scadute e revocate.',
+    'Include expired and revoked apps in the access review.',
+  ],
+  retrieveAppInstallation: [
+    'Verifica chi ha dato il consenso, permessi e scadenza.',
+    'Check who granted access, the rights and expiry.',
+  ],
+  revokeAppInstallation: [
+    'Disabilita tutte le chiavi collegate. Gli invii già accodati proseguono.',
+    'Disable all attached keys. Already queued invoices continue.',
+  ],
+  listUsage: [
+    'Usa il mese di Roma. Somma page_units su tutte le pagine. Nessun addebito.',
+    'Use the month in Rome. Sum page_units across all pages. No charges.',
+  ],
+  listOpenItems: [
+    'Scegli incassi o pagamenti. Segui next_cursor anche dopo una pagina vuota.',
+    'Choose receivables or payables. Follow next_cursor even on an empty page.',
+  ],
+  retrieveOpenItem: [
+    'Prendi balance_token dal saldo corrente. Verifica le note e le sospensioni.',
+    'Take balance_token from the latest balance. Check credits and holds.',
+  ],
+  createCollectionHold: [
+    'Una sospensione blocca i solleciti. Usa null per rimuoverla.',
+    'A hold prevents reminders. Pass null to release it.',
+  ],
+  listInvoicePayments: [
+    'Somma gli incassi e sottrai gli storni.',
+    'Sum receipts and subtract reversals.',
+  ],
+  createInvoicePayment: [
+    'Usa un riferimento univoco. La registrazione non esegue un bonifico.',
+    'Use a unique reference. Recording cash never initiates a bank transfer.',
+  ],
+  listPurchasePayments: [
+    'Rileggi gli storni prima di pagare il fornitore.',
+    'Inspect reversals when reconciling the supplier.',
+  ],
+  createPurchasePayment: [
+    'Registra solo un pagamento già verificato oppure storna una registrazione errata.',
+    'Record a verified outgoing payment or reverse an incorrect entry.',
+  ],
+  createPeriodExport: [
+    'Scegli un mese a Roma e controlla le eccezioni. Un aggiornamento successivo produce un nuovo prospetto.',
+    'Select a Rome month and inspect exceptions. A later change produces a new report.',
+  ],
+  listPeriodExports: [
+    'Conserva ID e impronta delle versioni che invii al commercialista.',
+    'Keep the ID and digest of each report you share with your accountant.',
+  ],
+  retrievePeriodExport: [
+    'Verifica l’impronta di report e ricalcola i totali con lo strumento offline.',
+    'Verify the report digest and recompute totals with the offline tool.',
+  ],
+  proposeNumberingOpening: [
+    'Trasferisci un sezionale annuale con il solo rapporto locale. Il progressivo resta sospeso fino alla conferma del titolare.',
+    'Transfer one annual book using the local report. Numbering stays on hold until the owner confirms the handover.',
+  ],
+  listNumberingOpenings: [
+    'Controlla le proposte in attesa, superate e approvate.',
+    'Review pending, superseded and approved handovers.',
+  ],
+  retrieveNumberingOpening: [
+    'Confronta numero, data e impronte con le prove conservate.',
+    'Match the first free number, date and digests against the retained evidence.',
+  ],
+  approveNumberingOpening: [
+    'Il titolare conferma il primo numero libero e la disattivazione delle scritture precedenti.',
+    'The owner confirms the first free number and that the previous system has stopped issuing.',
+  ],
+  retrieveReceivingRoute: [
+    'Verifica separatamente acquirente, canale e indirizzo osservato sul portale.',
+    'Check buyer, channel and observed portal address separately.',
+  ],
+  listReceivingRegistrations: [
+    'Confronta le impronte delle prove locali con le verifiche dei titolari.',
+    'Compare local evidence digests with past owner checks.',
+  ],
+  recordReceivingRegistration: [
+    'Registra solo ciò che hai verificato sul portale. Il canale resta invariato.',
+    'Record only what you checked in the portal. The channel stays unchanged.',
+  ],
+  retrievePreservation: [
+    'Conserva l’impronta e il numero di sequenza prima di esportare il registro.',
+    'Save the root digest and sequence before exporting the evidence journal.',
+  ],
+  recordPreservationPolicy: [
+    'Usa la data e l’ambito dell’accordo verificato dal titolare, anche per il pregresso.',
+    'Use the dates and scope reviewed by the owner, including any backfill.',
+  ],
+  retrievePreservationItem: [
+    'Confronta l’impronta dell’originale con i file del conservatore.',
+    'Compare the original digest with the files from the preservation service.',
+  ],
+  recordPreservationObservation: [
+    'Verifica le prove con il conservatore. Questa annotazione non invia documenti.',
+    'Check evidence with the preservation service. This entry never transmits a document.',
+  ],
+  listPreservationRecords: [
+    'Verifica ogni impronta e il collegamento al record precedente.',
+    'Check each digest and its link to the previous record.',
+  ],
+  previewCommunication: [
+    'Leggi blocked prima di mostrare contenuto e destinatario. Per i promemoria serve anche collections:read.',
+    'Check blocked before showing the content and recipient. Reminders also require collections:read.',
+  ],
+  prepareCommunication: [
+    'Conferma i dati dopo averli letti. In prova il messaggio resta nella posta interna. In produzione viene preparata una bozza.',
+    'Confirm after reading the message. Test captures stay in the mailbox. Live preparation creates an unsent draft.',
+  ],
+  retrieveCommunicationDraft: [
+    'Salva eml senza convertire i fine riga e verifica il digest. Apri la bozza nel client di posta e ricontrolla i dati.',
+    'Save eml without changing line endings and check its digest. Open in a trusted mail client and review the draft.',
+  ],
+  observeCommunication: [
+    'Registra solo un esito osservato e conserva la prova. Un reclamo o rimbalzo blocca altri messaggi allo stesso indirizzo.',
+    'Record only an observed outcome and retain evidence. A complaint or bounce blocks new messages to this address.',
+  ],
+  listCommunications: [
+    'Leggi separatamente copie e promemoria. L’esito dichiarato è distinto dallo SdI e dal saldo.',
+    'Read copies and reminders separately. A reported outcome is independent from SdI and payment.',
+  ],
+  listTestMail: [
+    'Cerca i messaggi del tipo scelto nella posta di test. Non partono email.',
+    'Check the test mailbox for the selected message kind. No emails leave the app.',
+  ],
+  retrieveHistoricalCreditBasis: [
+    'Confronta per aliquota imponibile e IVA residui con il registro completo, incluse le note emesse altrove.',
+    'Compare remaining net and VAT per rate with the full register, including credits created elsewhere.',
+  ],
+  recordHistoricalCreditReview: [
+    'Il titolare conferma con la propria sessione. Conserva separatamente il riscontro del registro e controlla la ricevuta di ogni file.',
+    'Use the owner session. Retain the independent reconciliation evidence and check every receipt.',
+  ],
+  listHistoricalCreditReviews: [
+    'Ogni verifica riguarda gli stessi byte, anche tra revisioni. Leggi il riepilogo aggiornato prima di proseguire.',
+    'Decisions follow the same bytes across revisions. Recheck the latest basis before proceeding.',
+  ],
+  createHistoricalCreditNote: [
+    'Usa la verifica corrente del titolare. Specifica cliente verificato, aliquota per riga e totale atteso. La numerazione riserva gli importi.',
+    'Use the current owner approval, checked buyer, per-line VAT and expected gross amount. Numbering reserves the credit.',
+  ],
+  retrieveAccessReport: [
+    'Verifica coverage, anche per le chiavi dell’account. La revoca di un ruolo personale può lasciare attive le chiavi e le app.',
+    'Check coverage, including account keys. A person’s removal may leave keys and installations active.',
+  ],
+  retrieveLiveWorkspace: [
+    'Confronta azienda, ruolo e revisione. Aggiorna i dati prima di confermare. Ogni operazione ricontrolla i permessi.',
+    'Match the business, role and revision. Refresh before confirmation. Every operation still checks its permissions.',
+  ],
+  listPurchaseClassifications: [
+    'La prima voce è quella corrente. Verifica la versione e la sequenza delle impronte.',
+    'The first entry is current. Check the version and the chain of record digests.',
+  ],
+  classifyPurchase: [
+    'Parti dal corpo approvato. Puoi riaprire la categoria senza modificare il debito.',
+    'Start from the approved body. Reopening its category leaves the payable unchanged.',
+  ],
+  searchPurchaseInbox: [
+    'Invia i filtri nel corpo. Verifica le pagine successive e i file con dati incompleti prima di concludere il controllo.',
+    'Keep filters in the body. Check further pages and files with incomplete data before closing a review.',
+  ],
+  getPurchaseInboxSummary: [
+    'Somma le pagine di una sola azienda e modalità. I file incompleti possono avere altri corpi. Verifica gli originali prima dell’approvazione.',
+    'Add pages for a single company and mode. Incomplete files can have more bodies. Review the originals before approval.',
+  ],
+  getTransmissionExceptionSummary: [
+    'Per contare i casi somma quelli da prendere in carico e quelli già assegnati. I motivi descrivono gli stessi casi. Segui tutti i cursori.',
+    'Count open and acknowledged cases once. The reason counts describe the same cases. Follow every cursor.',
+  ],
+  listCustomerNotices: [
+    'Usa il numero del tentativo con mancata consegna. Tieni separati l’avviso al cliente e la presa in carico del caso.',
+    'Use the attempt with the MC notice. Taking responsibility for a case is separate from reporting customer contact.',
+  ],
+  recordCustomerNotice: [
+    'Conserva la prova in privato. Passa soltanto l’impronta e i dati del controllo. La dichiarazione non invia messaggi.',
+    'Keep the evidence private. Submit only its digest and the review details. Recording contact sends no message.',
+  ],
+  listStatementMovements: [
+    'Filtra per data contabile e segui ogni cursore, anche dopo una pagina senza corrispondenze.',
+    'Filter by booking month and follow every cursor, including after an empty page.',
+  ],
+  retrieveStatementMovement: [
+    'Verifica il conto, il verso e il residuo prima di procedere. Una voce esclusa conserva l’importo.',
+    'Check the account, direction and remaining amount first. An excluded entry keeps its amount.',
+  ],
+  importStatementMovement: [
+    'Mantieni lo stesso codice conto e la stessa impronta del riferimento anche negli estratti sovrapposti. Conserva il file originale.',
+    'Keep the same account alias and reference digest across overlapping exports. Keep the original file privately.',
+  ],
+  listStatementAdjustments: [
+    'Controlla il residuo della voce. Riparti dalla prima pagina se lo storico è cambiato.',
+    'Check the remaining amount. Start over at the first page if the history changed.',
+  ],
+  retrievePaymentReconciliation: [
+    'Controlla il verso e il residuo del pagamento prima di abbinarlo. Usa un movimento opposto per un rimborso effettivo.',
+    'Check direction and remaining payment amount before matching. Use an opposite movement for a real return.',
+  ],
+  adjustStatementMovement: [
+    'Rileggi le due impronte. Per correggere una quota annulla l’intero abbinamento e inserisci la quota corretta.',
+    'Check both review digests. To correct a portion, release the full allocation and enter the corrected amount.',
+  ],
+  listPaymentReconciliations: [
+    'Il mese segue la registrazione di cassa. Verifica documento e riferimento anche quando gli importi coincidono.',
+    'The month follows the cash date. Check document and reference even when the amounts agree.',
+  ],
+  createStatementExport: [
+    'Copia ID e impronta dal prospetto mensile. Se cambiano i pagamenti, prepara un nuovo prospetto.',
+    'Use the ID and digest of the monthly close. Refresh the close if postings changed.',
+  ],
+  listStatementExports: [
+    'Filtra per period_export per confrontare versioni dello stesso prospetto.',
+    'Filter by period_export to compare revisions tied to one monthly close.',
+  ],
+  retrieveStatementExport: [
+    'Conserva entrambi i file e confronta le impronte prima di leggere i totali.',
+    'Keep both files and check their digests before using the totals.',
+  ],
+  retrieveUsageSummary: [
+    'Leggi tutte le pagine dei consumi e confronta l’impronta delle voci del mese. Una chiave di un’app vede solo la propria installazione.',
+    'Read all usage pages and compare the digest of the month’s records. An app key sees only its own installation.',
+  ],
+  listQuotes: [
+    'Segui next_cursor anche dopo una pagina senza risultati.',
+    'Follow next_cursor even after a page without matches.',
+  ],
+  retrieveQuote: [
+    'Verifica lo stato attuale della fattura tramite conversion.invoice.',
+    'Use conversion.invoice to check the current invoice separately.',
+  ],
+  createQuote: [
+    'Copia review_hash dall’anteprima di oggi e conserva il riferimento per i tentativi successivi.',
+    'Use today’s invoice preview hash and keep the reference stable on retry.',
+  ],
+  recordQuoteDecision: [
+    'Conserva la prova in privato e registra solo il suo SHA-256 entro la scadenza.',
+    'Keep the evidence private and record its SHA-256 before expiry.',
+  ],
+  convertQuote: [
+    'Confronta decision_sha256 e il totale. La bozza resta senza numero.',
+    'Check decision_sha256 and the total. The draft stays unnumbered.',
+  ],
+  retrieveQuotePdf: [
+    'Verifica lo stato attuale del preventivo prima di condividere le condizioni originali.',
+    'Check the latest status of the quote before sharing its original terms.',
+  ],
+  listDeliveryNotes: [
+    'Crea due DDT e filtra per mese e cliente. Segui anche i cursori delle pagine vuote.',
+    'Create two delivery notes and filter by month and customer. Follow cursors on empty pages too.',
+  ],
+  registerDeliveryNote: [
+    'La bozza mantiene il riferimento. Solo l’emissione consuma il numero DDT.',
+    'A draft reserves the reference. Only issue consumes a DDT number.',
+  ],
+  retrieveDeliveryNote: [
+    'Controlla stato e quantità per riga. Aggiorna il documento prima della conferma.',
+    'Check state and quantities by line. Refresh the document before confirming.',
+  ],
+  reviseDeliveryNote: [
+    'Ripeti tutti i dati e confronta versione e impronta prima di confermare.',
+    'Supply all details again. Check the version and digest before confirming.',
+  ],
+  cancelDeliveryDraft: [
+    'La bozza annullata resta consultabile. Il suo riferimento rimane occupato.',
+    'A cancelled draft stays on file. The original reference remains taken.',
+  ],
+  issueDeliveryNote: [
+    'Controlla il prossimo numero e la serie dedicata. Se la risposta si perde, rileggi il DDT.',
+    'Check the next number and dedicated series. If the reply is lost, retrieve the note.',
+  ],
+  recordDeliveryDispatch: [
+    'Registra una sola volta la partenza o il mancato utilizzo. Conserva la prova originale.',
+    'Record departure or non-use once. Keep the original evidence.',
+  ],
+  previewDeliveryBilling: [
+    'Usa le quantità residue degli ultimi DDT e controlla i riferimenti di riga.',
+    'Use current DDT quantities and check the line assignments.',
+  ],
+  createDeliveryBilling: [
+    'Conferma i dati dell’anteprima. Una risposta persa si recupera con lo stesso corpo e utente.',
+    'Confirm the preview. Repeat as the same actor with an identical body after a lost reply.',
+  ],
+  retrieveDeliveryBilling: [
+    'Controlla la bozza collegata e l’eventuale rilascio delle quantità.',
+    'Check the linked draft and any subsequent release.',
+  ],
+  listDeliveryBillings: [
+    'Segui i cursori fino alla fine per ricostruire gli utilizzi del DDT.',
+    'Follow all cursors to trace each use of the delivery note.',
+  ],
+  retrieveDeliveryNotePdf: [
+    'Indica la versione appena controllata. Se ricevi 412, rileggi il DDT prima di stamparlo. Ogni pagina delle prove e dei DDT annullati o in bozza riporta un avviso.',
+    'Send the revision you just reviewed. On 412 read the note again before printing. Every test, cancelled or draft page carries a warning.',
+  ],
+  previewRecurringInvoice: [
+    'Parti da una TD01 emessa per un cliente salvato. Controlla tutte le date e la scadenza del pagamento.',
+    'Start from an issued TD01 for a saved customer. Check every draft and payment date.',
+  ],
+  createRecurringInvoice: [
+    'Conferma la stessa proposta e conserva il riferimento univoco. Non viene assegnato un numero.',
+    'Confirm the same proposal and keep the unique reference. No number is assigned.',
+  ],
+  listRecurringInvoices: [
+    'Filtra per data di oggi o arretrati. Segui il cursore anche su pagine vuote.',
+    'Filter for today or overdue dates. Follow the cursor even on empty pages.',
+  ],
+  retrieveRecurringInvoice: [
+    'Controlla next e lo storico. Il collegamento resta anche se elimini la bozza.',
+    'Check next and the history. The link survives deletion of a draft.',
+  ],
+  changeRecurringInvoice: [
+    'Conferma la versione esatta. Per saltare una data indica anche la chiave di quel ciclo.',
+    'Confirm the exact version. Skipping a date also requires the key for that cycle.',
+  ],
+  draftRecurringInvoice: [
+    'Genera solo la bozza prevista oggi a Roma. Dopo una risposta persa ripeti la stessa richiesta.',
+    'Only generate the draft due today in Rome. After a lost reply repeat the same request.',
+  ],
+  retrieveRecurringInvoiceAutomation: [
+    'Solo il titolare dell’attività può verificare il servizio. Controlla la modalità e la versione del piano.',
+    'Only the company owner can check the service. Confirm the mode and schedule version.',
+  ],
+  setRecurringInvoiceAutomation: [
+    'Autorizza solo il piano esaminato. La sospensione rimuove la delega e gli invii restano separati.',
+    'Grant only the reviewed plan. Pausing removes the grant. Sending remains separate.',
+  ],
+  previewForeignPurchase: [
+    'Distingui servizi, acquisti intracomunitari e beni già in Italia. Calcola prima l’impronta dell’originale.',
+    'Distinguish services, intra-EU acquisitions and goods already in Italy. Hash the original file first.',
+  ],
+  createForeignPurchase: [
+    'Verifica anche gli altri canali. Ripeti la stessa richiesta con la stessa identità se perdi la risposta.',
+    'Check other reporting channels. Retry with the same identity and body if the response is lost.',
+  ],
+  listForeignPurchases: [
+    'Le operazioni fuori dalla comunicazione restano qui senza una bozza collegata.',
+    'Purchases outside reporting still appear here without a linked draft.',
+  ],
+  retrieveForeignPurchase: [
+    'Confronta l’impronta con l’originale che conservi. Il file rimane presso di te.',
+    'Compare the fingerprint with the original you retain. The file stays with you.',
+  ],
+  listSelfInvoices: [
+    'Filtra per data del documento. Anche una pagina vuota può avere un cursore successivo.',
+    'Filter by the document date. An empty page may still have a next cursor.',
+  ],
+  retrieveSelfInvoice: [
+    'Confronta fornitore e acquirente e separa il totale del fornitore dall’IVA calcolata in Italia.',
+    'Check supplier and buyer roles and distinguish the supplier amount from the VAT calculated in Italy.',
+  ],
+  simulateSelfInvoice: [
+    'Conferma l’impronta della verifica e usa il prossimo tentativo disponibile. La prova non lascia l’ambiente di test.',
+    'Use the review digest and the next available attempt. This exercise stays in the sandbox.',
+  ],
+  listSelfInvoiceSimulations: [
+    'Ogni prova è indipendente. Un esito simulato non cambia la bozza.',
+    'Each trial is independent. The draft remains unchanged after a simulation.',
+  ],
+  downloadSelfInvoiceSimulation: [
+    'Confronta l’impronta con la prova selezionata. Non inviare il file allo SdI.',
+    'Compare the digest with that attempt. Never submit a test file to SdI.',
+  ],
+  simulateInvoiceSubmission: [
+    'Ripeti il confronto sul file di prova. Dopo uno scarto usa corrects per tenere il numero e il riferimento originali.',
+    'Repeat the comparison with the marked file. After a rejection use corrects to keep the original number and reference.',
+  ],
+  listInvoiceSubmissionSimulations: [
+    'Filtra per riferimento del gestionale. Segui next_cursor anche dopo una pagina vuota.',
+    'Filter by the ERP reference. Follow next_cursor even after an empty page.',
+  ],
+  retrieveInvoiceSubmissionSimulation: [
+    'Controlla il primo tentativo e il numero di prova. Questa simulazione non produce una ricevuta dello SdI.',
+    'Check the first attempt and test number. This exercise cannot produce an SdI receipt.',
+  ],
+  downloadInvoiceSubmissionSimulation: [
+    'Decodifica content_base64 e verifica entrambe le impronte. Non inviare il file di prova.',
+    'Decode content_base64 and verify both hashes. Never send this test file.',
+  ],
+  listRequestLogs: [
+    'Usa la sessione di un titolare o amministratore. Anche una pagina vuota può avere un cursore successivo.',
+    'Use an owner or administrator session. Follow the next cursor even after an empty filtered page.',
+  ],
+  retrieveRequestLog: [
+    'Usa il Request-Id restituito dal server. Se la voce manca, verifica la risorsa prima di ritentare.',
+    'Use the Request-Id returned by the server. If no entry exists, check the resource before retrying.',
+  ],
+  retrieveWebhookNotification: [
+    'Conserva la versione per la modifica. La conferma del servizio email non dimostra il recapito nella casella.',
+    'Keep the version for edits. Email provider acceptance does not prove inbox delivery.',
+  ],
+  setWebhookNotification: [
+    'Indica la versione appena letta. Anche in prova puoi ricevere avvisi via email per gli endpoint già disattivati.',
+    'Use the version you just read. Even in test, existing automatic disables can result in real mail.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',
@@ -35,16 +559,16 @@ const notes: Record<string, [string, string]> = {
     'Compare data with account_access. Account admins retain access to every company in their account.',
   ],
   updateMember: [
-    'Invia l’intero insieme di permessi e la versione tra virgolette in If-Match. Dopo un 412 ricarica i membri.',
-    'Send the whole grant and the quoted version in If-Match. Refresh the member list on a 412.',
+    'Invia l’intero insieme di permessi e la versione tra virgolette in If-Match. Senza access_expires_at mantieni la scadenza. Con null la rimuovi. Dopo un 412 ricarica i membri.',
+    'Send the whole grant and the quoted version in If-Match. Omitting access_expires_at retains the deadline. Null removes it. Refresh the member list on a 412.',
   ],
   removeMember: [
     'Controlla anche le chiavi usate dalla persona. Le credenziali dell’azienda restano attive.',
     'Also check which keys the person used. Company credentials remain active.',
   ],
   listInvitations: [
-    'Gli inviti scadono dopo sette giorni. Per cambiare permessi revoca l’invito e creane uno nuovo.',
-    'Invitations expire in seven days. To change a grant, revoke the pending invitation and issue another.',
+    'Controlla expires_at per l’invito e access_expires_at per la durata dell’incarico. Per cambiare permessi revoca l’invito e creane uno nuovo.',
+    'Check expires_at for joining and access_expires_at for the length of the assignment. To change a grant, revoke the pending invitation and issue another.',
   ],
   inviteMember: [
     'Per ricevere anche l’email specifica send_email. Con delivery uguale a unavailable l’invito è già nell’app.',
@@ -199,12 +723,12 @@ const notes: Record<string, [string, string]> = {
     'VIES may be unavailable. Always allow manual input. The local pilot disables the external service.',
   ],
   listNumberingSeries: [
-    'Indica year per leggere un esercizio. Il numero mostrato è indicativo. Solo la finalizzazione lo assegna.',
-    'Use year to inspect a calendar year. Only finalization assigns the suggested next number.',
+    'Indica year per leggere un esercizio. Controlla numbering_authority prima di usare il numero indicativo.',
+    'Use year to inspect a calendar year. Check numbering_authority before using the suggested next number.',
   ],
   createNumberingSeries: [
-    'Verifica il prossimo progressivo e la data di passaggio prima di aprire il sezionale. Mantieni gli zeri iniziali nel codice.',
-    'Reconcile the next sequence and handover date before opening a register. Keep leading zeros in the code.',
+    'Verifica il prossimo progressivo e la data di passaggio prima di aprire il sezionale. Mantieni gli zeri iniziali nel codice. Solo il titolare può riservare un sezionale di prova al gestionale.',
+    'Reconcile the next sequence and handover date before opening a register. Keep leading zeros in the code. Only an owner can reserve a sandbox series for an ERP.',
   ],
   createCreditNote: [
     'Usa l’ID della fattura emessa e un riferimento nuovo. Per uno storno parziale indica righe di importo positivo.',
@@ -251,8 +775,8 @@ const notes: Record<string, [string, string]> = {
     'Sending is asynchronous. Follow a submitting response with a later read. Test mode simulates delivery. A live send requires a verified company and an active SdICoop connection.',
   ],
   listInvoiceTransmissions: [
-    'Leggi i tentativi in ordine. Un errore del primo tentativo resta nello storico anche dopo la correzione.',
-    'Read attempts in order. An error on the first attempt remains in the history after a successful correction.',
+    'Leggi ogni tentativo con i suoi orari e le impronte in evidence. Un orario assente resta sconosciuto. La coppia di file riguarda solo quel tentativo.',
+    'Check each attempt’s times and digests in evidence. A missing time is unknown. The archive pair belongs to that attempt only.',
   ],
   listReceivedInvoices: [
     'Solo in modalità live con received_invoices:read. Ogni file può contenere più corpi fattura. Scorri tutte le pagine mantenendo la stessa azienda.',

@@ -1,0 +1,52 @@
+---
+title: Che cosa posso provare?
+description: Cerca un’operazione per nome, percorso, permesso o effetto. Distingui le simulazioni dai dati persistenti e dalle richieste che possono uscire dalla sandbox.
+sidebar:
+  order: 5.1
+tableOfContents: false
+---
+import TestingIndex from '../../../../components/TestingIndex.astro';
+
+Usa una [sandbox sviluppatori con una chiave di test](/docs/it/api/first-sale/) e dati fittizi. La copia di test di un’attività reale può contenere dati personali. Seleziona l’attività, richiedi `OpenFatture-Mode: test` dove previsto e controlla `livemode: false` nelle risposte legate alla modalità.
+
+:::caution[Verifica la destinazione prima di iniziare]
+Una scrittura di test può attivare un [webhook](/docs/it/api/webhooks/) reale. Usa un ricevitore sotto il tuo controllo e disattiva le azioni successive. Accessi, credenziali, consensi e sessioni sono effettivi. Le ricerche delle partite IVA possono raggiungere VIES. Non usare dati di clienti o segreti di produzione negli esempi.
+:::
+
+Ogni voce indica l’**effetto principale in test**, la separazione dei dati e un controllo da fare. I dati di prova restano salvati. Per le operazioni riservate alla produzione non c’è una simulazione online sullo stesso percorso. Possono servire titolarità, attivazione, documenti o un profilo specifico. Apri ogni voce per autenticazione, permessi, limiti ed errori.
+
+- **Vendita e recupero**. Esegui due volte la stessa [vendita nella sandbox](/docs/it/api/first-sale/) e verifica un solo tentativo. Prova una notifica anticipata su un tentativo in attesa nel [simulatore](/docs/it/api/sandbox/). I test di integrazione isolati coprono notifiche firmate duplicate, risposte perse ed esiti arrivati prima della risposta HTTP. Lo strumento di test non accetta ricevute firmate arbitrarie.
+- **Acquisti**. Prova un [file fittizio](/docs/it/api/purchases/) con metadati mancanti o impronta discordante. Un contenitore non supportato deve restare fuori dagli acquisti approvati.
+- **Chiusura**. Scarica un [rendiconto mensile](/docs/it/api/period-exports/) e cambia un byte in una copia. Il controllo locale deve fallire rispetto all’impronta salvata. Gli errori di archiviazione si simulano solo in locale. Nessun servizio di consenso bancario o disposizione di pagamento è collegato.
+- **Automazione**. Ogni operazione in [OpenAPI](/docs/openapi.v1.yaml) include `x-openfatture-testing`. Il JSON riporta gli stessi dati `partition`, `test_effect` ed `exercise` in entrambe le lingue. I permessi elencati sono quelli pertinenti. Ogni operazione spiega le condizioni e le alternative.
+
+### Riproduci un errore
+
+Prova [l’esercizio locale sugli eventi](/docs/it/api/webhooks/#prova-notifiche-tardive-e-ripetute) per una ricevuta tardiva, un webhook mancante, una notifica ripetuta, un tentativo precedente e gli eventi fuori sequenza.
+
+Scarica [le richieste di ricezione e gli errori di esportazione](/docs/examples/sandbox-failures.json). Usa solo dati fittizi. Il file propone due esercizi diversi.
+
+1. In un ambiente di test vuoto segui le [istruzioni sugli acquisti](/docs/it/api/purchases/). Invia solo l’oggetto `request` di una voce di `incoming` a `POST /v1/test_helpers/received_invoices`. Leggi `GET /v1/received_invoices/{id}` e cerca il valore indicato da `issue` tra gli `issues`. Le brevi sequenze di byte identificano una busta o uno ZIP senza contenere firme o archivi. Altre due voci simulano metadati mancanti o discordanti. L’approvazione deve fallire e l’elenco degli acquisti deve restare vuoto.
+2. Usa `export_problems` **in locale** come risposte parziali simulate per la chiusura mensile. Se ricevi 503 durante la creazione, controlla l’elenco prima di riprovare per un numero limitato di volte. Se ricevi 410 durante il recupero, cerca la copia e l’impronta salvate separatamente. Interrompi i tentativi automatici. Se generi un altro prospetto, confronta l’impronta prima di considerarlo identico all’originale.
+
+Il servizio non offre un comando per simulare guasti all’archivio né un flusso di consenso bancario. Importare un estratto conto non concede accesso alla banca.
+
+### Simula la scadenza del consenso bancario
+
+Questo esercizio locale riguarda un’applicazione che fornisce [movimenti bancari](/docs/it/api/statements/). Usa orari, consensi e dati di fantasia. Non utilizza collegamenti bancari, credenziali o richieste di rete.
+
+Salva nella stessa cartella [l’esercizio](/docs/examples/bank-consent.mts), [i passaggi simulati](/docs/examples/bank-consent.json) e [il programma di lettura](/docs/examples/statement-file.mts). Mantieni i nomi dei file. Con Node.js 22.18 o successivo esegui
+
+```sh
+node --experimental-strip-types bank-consent.mts
+```
+
+Nel risultato JSON trovi `discarded: 1`, `blocked: 1`, `overlaps: 1`, `accepted: 3` e `gap: false`.
+
+1. Due movimenti arrivano prima della scadenza. La risposta successiva arriva al momento della scadenza e viene scartata. La lettura seguente è bloccata. La posizione salvata resta a due.
+2. In una copia del file JSON elimina l’ultimo passaggio. Anche dopo il rinnovo esplicito manca ancora la copertura di un intervallo. Non considerarlo completo o privo di movimenti.
+3. Ripristina i passaggi originali. La nuova risposta conferma la copertura dell’intervallo e il primo movimento ripetuto coincide. Entra un solo movimento in più. Cambia l’importo della riga ripetuta a `20,01` per vedere come il conflitto sul riferimento blocca l’esercizio.
+
+Un movimento bancario da solo non segna una fattura come pagata. La registrazione del pagamento è un’azione separata.
+
+<TestingIndex locale="it" />

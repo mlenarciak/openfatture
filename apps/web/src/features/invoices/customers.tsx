@@ -128,10 +128,10 @@ const LABELS: Record<Field, MessageKey> = {
  * The customer form: create (`POST /v1/customers`) or edit (`PATCH`). Shared by `/clienti` and the editor, on every
  * screen size, so mobile and desktop validate alike. The API's refusals stay on their field until it changes.
  */
-export function CustomerForm({ company, customer, prefill, onSaved, onCancel, inline = false, describedBy, onDirty, onRecipient }: {
+export function CustomerForm({ company, customer, prefill, onSaved, onCancel, inline = false, describedBy, onDirty, onRecipient, forQuote, fixedIdentity = false }: {
   company: string; customer?: Customer; prefill?: Partial<Form>; onSaved: (customer: Customer, notes: string[]) => void; onCancel: () => void;
   /** Inside the editor: the editor's own error about it (its submit names it), and whether anything was typed. */
-  onRecipient?: (party: CustomerRequest) => void;
+  onRecipient?: (party: CustomerRequest) => void; forQuote?: boolean; fixedIdentity?: boolean;
   inline?: boolean; describedBy?: string; onDirty?: (dirty: boolean) => void;
 }) {
   const i18n = useI18n();
@@ -180,7 +180,7 @@ export function CustomerForm({ company, customer, prefill, onSaved, onCancel, in
     } catch (error) { if (version === lookupVersion.current) setVies({ text: errorMessage(error, i18n) }); }
   }
   // A pasted partita IVA: VIES is asked once, when the form opens with it.
-  useEffect(() => { if (lookupVersion.current === 0 && prefill?.vat_number && validatePartitaIva(prefill.vat_number).valid) void lookup(prefill.vat_number); }, []);
+  useEffect(() => { if (!fixedIdentity && lookupVersion.current === 0 && prefill?.vat_number && validatePartitaIva(prefill.vat_number).valid) void lookup(prefill.vat_number); }, []);
   async function save(event: FormEvent) {
     event.preventDefault();
     event.stopPropagation();
@@ -216,21 +216,21 @@ export function CustomerForm({ company, customer, prefill, onSaved, onCancel, in
     const hint = field === 'vat_number' ? t('customers.hints.vatNumber') : field === 'tax_code' ? t(form.type === 'it_entity' ? 'customers.hints.taxCodeEntity' : 'customers.hints.taxCode')
       : field === 'country' ? t('customers.hints.country') : field === 'recipient_code' ? t('customers.hints.recipientCode') : field === 'email' ? t(live ? 'direct.email' : 'customers.hints.email') : optional ? t('onboarding.f.optional') : undefined;
     const upper = ['vat_number', 'tax_code', 'country', 'province', 'recipient_code', 'tax_id'].includes(field);
-    return <TextField key={field} name={field} label={t(LABELS[field])} hint={hint} value={form[field]} onChange={event => set(field, event.target.value)} error={shown(field)}
+    return <TextField key={field} name={field} readOnly={fixedIdentity && ['name', 'vat_number', 'tax_code'].includes(field)} label={t(LABELS[field])} hint={hint} value={form[field]} onChange={event => set(field, event.target.value)} error={shown(field)}
       autoComplete="off" spellCheck={upper ? false : undefined} autoCapitalize={upper ? 'characters' : undefined} inputMode={field === 'vat_number' || field === 'postal_code' ? 'numeric' : field === 'email' || field === 'pec' ? 'email' : undefined}
       type={field === 'email' || field === 'pec' ? 'email' : 'text'} className={field === 'street' || field === 'name' ? 'wide' : undefined} />;
   };
   const visible = fieldsOf(form);
   const Heading = inline ? 'h3' : 'h2';
   return <form ref={ref} noValidate className="customer-form" inert={busy || undefined} aria-busy={busy} aria-labelledby={`${id}-title`} onSubmit={event => void save(event)}>
-    <Heading id={`${id}-title`} ref={heading} tabIndex={-1}>{customer ? t('customers.form.editTitle', { name: customerName(customer) }) : t('customers.form.newTitle')}</Heading>
+    <Heading id={`${id}-title`} ref={heading} tabIndex={-1}>{fixedIdentity ? t('historical.recipient') : customer ? t('customers.form.editTitle', { name: customerName(customer) }) : t('customers.form.newTitle')}</Heading>
     {submitted && (Object.keys(local).length > 0 || failure) && <div className="form-summary" role="alert"><p>{failure || t('onboarding.f.errors.summary')}</p>{others.length > 0 && <ul>{others.map((item, index) => <li key={index}>{item}</li>)}</ul>}</div>}
-    {!customer && <ChoiceField name="customer_type" legend={t('customers.form.typeLegend')} value={form.type} options={types} onChange={value => set('type', value)} error={shown('type')} />}
+    {!fixedIdentity && !customer && <ChoiceField name="customer_type" legend={t('customers.form.typeLegend')} value={form.type} options={types} onChange={value => set('type', value)} error={shown('type')} />}
     {form.type && <>
       <div className="field-grid">
         {visible.filter(item => !['street', 'street_number', 'postal_code', 'city', 'province', 'recipient_code', 'pec', 'email'].includes(item.field)).map(item => input(item.field, item.optional))}
       </div>
-      {form.type === 'it_business' && <div className="vies">
+      {!fixedIdentity && form.type === 'it_business' && <div className="vies">
         <Button type="button" variant="outline" size="sm" disabled={vies.busy || !validatePartitaIva(italianVat(form.vat_number)).valid} onClick={() => void lookup()}>{vies.busy ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Search data-icon="inline-start" aria-hidden="true" />}{t('customers.vies.button')}</Button>
         <p className="field-hint" role="status">{vies.text}</p>
       </div>}
@@ -251,7 +251,7 @@ export function CustomerForm({ company, customer, prefill, onSaved, onCancel, in
     </>}
     <div className="onboarding-actions">
       <Button type="button" variant="outline" onClick={onCancel}>{t('common.cancel')}</Button>
-      <Button type="submit" disabled={busy} aria-describedby={describedBy}>{busy ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Check data-icon="inline-start" aria-hidden="true" />}{t(onRecipient ? 'access.useRecipient' : customer ? 'customers.form.update' : 'customers.form.create')}</Button>
+      <Button type="submit" disabled={busy} aria-describedby={describedBy}>{busy ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Check data-icon="inline-start" aria-hidden="true" />}{t(onRecipient ? (forQuote ? 'quote.use' : 'access.useRecipient') : customer ? 'customers.form.update' : 'customers.form.create')}</Button>
     </div>
   </form>;
 }
@@ -323,15 +323,17 @@ export function CustomersPage({ company, writable }: { company: string; writable
  * The editor's smart customer field: search by name, or paste a partita IVA or codice fiscale to create one inline
  * (VIES fills the name). The choice is a list of buttons, announced by count, so it works by keyboard and screen reader.
  */
-export function CustomerPicker({ company, chosen, onChoose, error, onDirty }: { company: string; chosen?: { id?: string; name: string }; onChoose: (customer?: Customer | CustomerRequest) => void; error?: string; onDirty?: (dirty: boolean) => void }) {
+export function CustomerPicker({ company, chosen, onChoose, error, onDirty, forQuote, businessOnly }: { company: string; businessOnly?: boolean; forQuote?: boolean; chosen?: { id?: string; name: string }; onChoose: (customer?: Customer | CustomerRequest) => void; error?: string; onDirty?: (dirty: boolean) => void }) {
   const { t } = useI18n();
   const [q, setQ] = useState('');
-  const { customers, editCustomers } = useRights();
+  const { customers, editCustomers: canEdit } = useRights();
+  // A new prospect in a quote stays on the offer. Changing the directory is a separate task.
+  const editCustomers = canEdit && !forQuote && !businessOnly;
   const { keys, api, customerAt } = useBilling(company);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(false);
   const [notes, setNotes] = useState<string[]>([]);
-  const pasted = prefillOf(q).type;
+  const pasted = businessOnly ? undefined : prefillOf(q).type;
   const { list, pages, waiting } = useCustomers(company, pasted ? '' : q, 8, customers && !chosen && !creating && !pasted);
   const saved = useQuery({ queryKey: keys.customer(company, chosen?.id ?? ''), queryFn: async () => customerAt(await unwrap(api.GET('/v1/customers/{id}', { params: { path: { id: chosen!.id! } } })), chosen!.id!), enabled: editing && chosen?.id !== undefined });
   // The view changes (chosen, searching, creating, editing): the focus moves to the control that continues from it.
@@ -359,19 +361,19 @@ export function CustomerPicker({ company, chosen, onChoose, error, onDirty }: { 
     {notes.length > 0 && <p className="field-hint">{notes.join(' ')}</p>}
   </div></div>;
   if (creating) return <div ref={root} data-invalid={error ? true : undefined}>
-    {!editCustomers && <p className="field-hint">{t('access.inlineOnly')}</p>}
-    {pending(t('invoices.editor.customer.saveFirst'))}
-    <CustomerForm inline company={company} prefill={prefillOf(q)} onCancel={() => setCreating(false)} onSaved={done} describedBy={describedBy} onDirty={onDirty}
+    {!editCustomers && <p className="field-hint">{t(forQuote ? 'quote.inline' : 'access.inlineOnly')}</p>}
+    {pending(forQuote ? '' : t('invoices.editor.customer.saveFirst'))}
+    <CustomerForm inline company={company} forQuote={forQuote} prefill={prefillOf(q)} onCancel={() => setCreating(false)} onSaved={done} describedBy={describedBy} onDirty={onDirty}
       onRecipient={editCustomers ? undefined : party => { setCreating(false); onChoose(party); }} />
   </div>;
   if (!customers) return <div className="customer-picker" ref={root} data-invalid={error ? true : undefined}>
-    <p className="field-hint">{t('access.inlineOnly')}</p>
+    <p className="field-hint">{t(forQuote ? 'quote.inline' : 'access.inlineOnly')}</p>
     <Button type="button" variant="outline" aria-describedby={describedBy} onClick={() => setCreating(true)}>{t('access.enterRecipient')}</Button>
     {pending(error ?? '')}
   </div>;
-  const shown = waiting ? [] : list.data?.data ?? [];
+  const shown = waiting ? [] : (list.data?.data ?? []).filter(row => !businessOnly || row.type === 'it_business');
   return <div className="customer-picker" ref={root}>
-    <TextField name="customer" type="search" label={t('invoices.editor.customer.label')} hint={t('invoices.editor.customer.hint')} value={q} onChange={event => setQ(event.target.value)} error={error} autoComplete="off" />
+    <TextField name="customer" type="search" label={t('invoices.editor.customer.label')} hint={t(businessOnly ? 'shipment.customerHint' : 'invoices.editor.customer.hint')} value={q} onChange={event => setQ(event.target.value)} error={error} autoComplete="off" />
     <p role="status" className="field-hint">{!pasted && (waiting || list.isFetching) ? t('invoices.editor.customer.searching') : pasted ? t(pasted === 'it_business' ? 'invoices.editor.customer.pastedVat' : pasted === 'it_entity' ? 'invoices.editor.customer.pastedEntity' : 'invoices.editor.customer.pastedTaxCode') : t('invoices.editor.customer.found', { count: shown.length })}</p>
     <div ref={pages.top} tabIndex={-1} className="list-results">
     {!pasted && list.error && <Failure error={list.error} retry={() => void list.refetch()} />}
@@ -380,6 +382,6 @@ export function CustomerPicker({ company, chosen, onChoose, error, onDirty }: { 
     </li>)}</ul>}
     {!pasted && !waiting && <Pager pages={pages} next={list.data?.next_cursor} />}
     </div>
-    <p><Button type="button" variant="outline" onClick={() => setCreating(true)}><Plus data-icon="inline-start" aria-hidden="true" />{!editCustomers ? t('access.enterRecipient') : q.trim() ? t('invoices.editor.customer.createFrom', { text: q.trim() }) : t('customers.new')}</Button></p>
+    {!businessOnly && <p><Button type="button" variant="outline" onClick={() => setCreating(true)}><Plus data-icon="inline-start" aria-hidden="true" />{!editCustomers ? t('access.enterRecipient') : q.trim() ? t('invoices.editor.customer.createFrom', { text: q.trim() }) : t('customers.new')}</Button></p>}
   </div>;
 }

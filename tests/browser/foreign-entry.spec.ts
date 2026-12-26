@@ -1,0 +1,163 @@
+import { createHash } from 'node:crypto';
+import { expect, test, type Page } from '@playwright/test';
+import { accessible, inLanguage, type Locale } from './support/language';
+import { liveTeam } from './support/live-team';
+import { foreignFixture } from './support/foreign';
+import { fits, withLocalApi } from './support/teams';
+
+const evidence = Buffer.from('Synthetic supplier file S-487\n');
+const sha = createHash('sha256').update(evidence).digest('hex');
+const original = { name: 'local-original.txt', mimeType: 'text/plain', buffer: evidence };
+async function fill(page: Page, locale: Locale, kind = 'services') {
+  const form = page.locator('.foreign-entry');
+  const field = (name: string) => form.locator('[name="' + name + '"]');
+  const submit = form.locator('button[type=submit]');
+  await field('kind').selectOption(kind);
+  await field('supplier.name').fill('Fornitore Esempio');
+  await field('supplier.address.country').selectOption(kind === 'intra_eu_goods' ? 'DE' : 'IE');
+  await field('supplier.tax_id').fill('123456789');
+  await field('supplier.tax_regime').selectOption('RF18');
+  await field('supplier.address.street').fill('Example Road');
+  await field('supplier.address.city').fill(kind === 'intra_eu_goods' ? 'Bonn' : 'Dublin');
+  await field('original.number').fill('S-487');
+  await field('original.date').fill('2026-11-30');
+  await field('original.received_on').fill('2026-12-03');
+  await field('operation_on').fill('2026-11-29');
+  await field('original').setInputFiles(original);
+  await expect(form.locator('code')).toHaveText(sha);
+  await field('lines.0.description').fill('Software');
+  await field('lines.0.amount').fill(locale === 'it' ? '49,00' : '49.00');
+  if (!kind.endsWith('_outside_italy')) await field('lines.0.vat_rate').selectOption('22.00');
+  return { form, field, submit };
+}
+
+for (const locale of ['it', 'en'] as const) test(locale + ' · check evidence locally and save a reviewed foreign purchase just once', async ({ page, request }) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
+    const t = foreignFixture(api, company, request);
+    const it = locale === 'it';
+    if (it) await page.setViewportSize({ width: 360, height: 900 });
+    const { register, calls, control } = await t.open(page, locale);
+    await register.click();
+    await page.locator('a[href="/estero/nuovo"]').click();
+    const button = page.locator('.foreign-entry button[type=submit]');
+    await button.click();
+    await expect(page.locator('[name=kind]')).toBeFocused();
+    expect(calls.filter(item => item.path === t.root + '/preview')).toHaveLength(0);
+    const { form, field, submit } = await fill(page, locale, it ? 'services' : 'intra_eu_goods');
+    await expect(form.locator('.foreign-file')).toContainText(it ? 'Cambia file' : 'Change file');
+    await expect(form).toContainText(it ? '3 dicembre 2026' : '3 December 2026');
+    await field('original').setInputFiles({ ...original, buffer: Buffer.alloc(0) });
+    await expect(form.locator('code')).toHaveCount(0);
+    await expect(field('original')).toHaveAttribute('aria-invalid', 'true');
+    await field('original').setInputFiles(original);
+    await expect(form.locator('code')).toHaveText(sha);
+    await form.getByRole('button', { name: it ? 'Aggiungi voce' : 'Add item', exact: true }).click();
+    await field('lines.1.description').fill('Extra');
+    await field('lines.1.amount').fill('12');
+    await field('lines.1.vat_rate').selectOption('10.00');
+    await fits(page);
+    await inLanguage(page, locale, 'foreign purchase form');
+    await accessible(page, 'foreign purchase form');
+    await form.screenshot({ path: 'test-results/entry-' + locale + '.png' });
+    await submit.click();
+    await expect(form.locator('[data-foreign]')).toContainText(it ? 'TD17' : 'TD18');
+    await expect(form.locator('.foreign-amounts')).toContainText(it ? '11,98' : '11.98');
+    await expect(submit).toBeDisabled();
+    await field('classification').check();
+    await expect(submit).toBeDisabled();
+    await field('prior').check();
+    await expect(submit).toBeEnabled();
+    await form.getByRole('button', { name: it ? 'Modifica dati' : 'Edit details' }).click();
+    await expect(form.locator('code')).toHaveText(sha);
+    await form.getByRole('button', { name: it ? 'Rimuovi voce 2' : 'Remove item 2' }).click();
+    await submit.click();
+    await expect(form.locator('.foreign-amounts')).toContainText(it ? '10,78' : '10.78');
+    await expect(field('classification')).not.toBeChecked();
+    await expect(field('prior')).not.toBeChecked();
+    await field('classification').check();
+    await field('prior').check();
+    await accessible(page, 'foreign purchase confirmation');
+    await fits(page);
+    control.dropRecord = true;
+    await submit.click();
+    await expect(form.getByRole('alert')).toBeVisible();
+    await submit.click();
+    await expect(page.locator('h1')).toHaveText('Fornitore Esempio');
+    const posted = calls.filter(item => item.method === 'POST' && item.path === t.root);
+    expect(posted.map(row => row.status)).toEqual([201, 200]);
+    expect(posted[0]!.body).toEqual(posted[1]!.body);
+    expect(posted[0]!.body.purchase.original.sha256).toBe(sha);
+    expect(JSON.stringify(calls)).not.toContain('local-original');
+    expect(JSON.stringify(calls)).not.toContain('Synthetic supplier file');
+    expect(calls.filter(item => item.path.endsWith('/send'))).toEqual([]);
+    expect((await t.call(t.root)).data).toHaveLength(1);
+    expect((await t.call(t.drafts)).data).toHaveLength(1);
+  }, '--srl');
+});
+
+test('one excluded purchase with no hidden VAT rate, linked draft or send action in production', async ({ page, request }) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
+    const t = foreignFixture(api, company, request, true);
+    const { register, calls } = await t.open(page, 'it');
+    await register.click();
+    await page.locator('a[href="/reale/estero/nuovo"]').click();
+    const { form, field, submit } = await fill(page, 'it', 'services_outside_italy');
+    await expect(field('lines.0.vat_rate')).toHaveCount(0);
+    await field('lines.0.amount').fill('5.000,00');
+    await submit.click();
+    await expect(form.locator('[data-foreign="outside"]')).toBeVisible();
+    await expect(form.locator('.foreign-original').last()).toContainText('rientra nel limite');
+    await field('classification').check();
+    await field('prior').check();
+    await expect(submit).toHaveText('Registra senza bozza');
+    await submit.click();
+    await expect(page.locator('h1')).toHaveText('Fornitore Esempio');
+    await expect(page.locator('.test-banner')).toHaveCount(0);
+    const item = (await t.call(t.root)).data[0];
+    expect(item.self_invoice).toBeNull();
+    expect(item.assessment.supplier_amount).toBe('5000.00');
+    expect(calls.filter(item => item.path.startsWith(t.drafts) || item.path.includes('/test_helpers/') || item.path.endsWith('/send'))).toEqual([]);
+  }, '--active');
+});
+
+test('a replaced review and a changed actor cannot save and a cancelled navigation preserves the form', async ({ page, request }) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
+    const t = foreignFixture(api, company, request);
+    await liveTeam(api, company, request).join('purchaser', 'member', ['company:read', 'self_invoices:write']);
+    const { register, calls, control } = await t.open(page, 'en', 'purchaser');
+    await register.click();
+    await page.locator('a[href="/estero/nuovo"]').click();
+    const { form, field, submit } = await fill(page, 'en');
+    page.once('dialog', async dialog => { expect(dialog.type()).toBe('confirm'); await dialog.dismiss(); });
+    await page.locator('.trade-back').click();
+    await expect(field('original.number')).toHaveValue('S-487');
+    control.badPreview = true;
+    await submit.click();
+    await expect(form.getByRole('alert')).toContainText('do not match');
+    control.badPreview = false;
+    await submit.click();
+    await field('classification').check();
+    await field('prior').check();
+    control.changedActor = true;
+    await submit.click();
+    await expect(form.getByRole('alert')).toBeVisible();
+    expect(calls.filter(item => item.method === 'POST' && item.path === t.root)).toEqual([]);
+    expect((await t.call(t.root)).data).toHaveLength(0);
+  }, '--srl');
+});
+
+test('read-only foreign staff can see a draft but cannot access the entry form', async ({ page, request }) => {
+  await withLocalApi('personal', page.context(), async (api, company) => {
+    const t = foreignFixture(api, company, request);
+    await t.create(1);
+    await liveTeam(api, company, request).join('reader', 'member', ['company:read', 'self_invoices:read']);
+    const { register, calls } = await t.open(page, 'en', 'reader');
+    await register.click();
+    await expect(page.locator('.trade-list a')).toHaveCount(1);
+    await expect(page.locator('a[href="/estero/nuovo"]')).toHaveCount(0);
+    await page.goto('/estero/nuovo');
+    await expect(page.getByText('This purchase is unavailable.')).toBeVisible();
+    await expect(page.locator('.foreign-entry')).toHaveCount(0);
+    expect(calls.filter(row => row.path.startsWith(t.root) && row.method !== 'GET')).toHaveLength(0);
+  }, '--srl');
+});

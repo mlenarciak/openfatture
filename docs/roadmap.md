@@ -1086,27 +1086,37 @@ All sources (Aruba push, Aruba poll, sandbox, manual import, PEC) produce `Provi
   - the **worker timeout is 60 s**, asserted in an infra test; the Outbox visibility timeout is 180 s, so the event-source mapping is valid;
   - a **stuck-transmission sweep** queries GSI2 `OPEN#<shard>` for invoices in `submitting` longer than 30 minutes with no live job, or in `submitted` longer than 5 days without RC/MC/NS, and alarms.
 - **Webhook delivery** (ARCH-04):
-  - state is kept per (event, endpoint) in `DLV#` items (attempt, `next_attempt_at`, last status, response excerpt ≤ 2 KB), with TTL 30 days;
+  - state is kept per (event, endpoint) in `DLV#` items (attempts, `next_attempt_at`, response code, key version and result), with a 30-day TTL capped at event expiry. The worker discards response bodies. A replay has its own delivery ID and retains the event ID. `DREF#<dlv>` indexes delivery history.
   - the first attempt goes via SQS; short retries (5 s, 5 min) use **SQS `DelaySeconds`** (≤ 900 s); longer retries are written as `next_attempt_at` and picked up by the scheduler from GSI2 `DUE#`. A pending delivery is in `DUE#` from creation, so a lost first message is sent again; the deliverer claims each attempt with a lease (amended in PR-21, see PR-41);
   - SQS message bodies are never mutated, and the queue's retention needs to cover only one wait;
   - **a per-endpoint circuit breaker** opens after 5 consecutive failures for an exponential cool-down; deliveries for an open endpoint are rescheduled without being sent;
-  - **a per-endpoint concurrency cap** of 2 uses a conditional in-flight counter;
-  - the deliverer's reserved concurrency is 10 and its timeout 10 s, so one slow endpoint cannot starve the rest;
-  - 410 disables the endpoint; 5 days of failures auto-disable it, with an email.
+  - **a per-endpoint concurrency cap** of 2 uses two expiring slots with fenced completion.
+  - the deliverer has reserved concurrency 10, a 10 s Lambda timeout and a 6 s HTTP deadline.
+  - HTTP 410 or five days of failures disable the endpoint. The developer console shows the reason. Optional email alerts use personal `webhook_notifications` preferences and a separate `WHALERT#` queue. The service defaults off and requires an explicit direct-owner opt-in for each mode, including test.
 - **Event types (v1):**
   - `invoice.{created, updated, deleted, finalized, reopened, voided, queued, submitting, submitted, delivered, not_delivered, rejected, transmission_failed, reconciling, payment_recorded, paid, overdue, credit_noted}`;
+  - `foreign_purchase.recorded` (internal, reviewed supplier evidence with or without a linked self-invoice draft),
+  - `invoice_submission.simulated` (internal exercise using a marked XML file and a dedicated test ERP series),
+  - `self_invoice.simulated` (internal sandbox exercise, never a submission or an SdI notification),
   - `self_invoice.{created, finalized, submitted, delivered, rejected}`;
   - `received_invoice.{created, updated}`;
-  - `sdi_notification.received`;
+  - `sdi_notification.received`, `transmission_exception.acknowledged`. Taking responsibility for a specific pair of invoice and attempt versions records follow-up without changing transmission evidence, fiscal issuance or an operator alarm.
+  - `customer_notice.{recorded, withdrawn}` records a first-party report about informing the buyer after an MC. The immutable journal refers to a specific attempt. It cannot change the SdI result, fiscal issuance or receivable.
   - `customer.{created, updated, deleted}`;
   - `product.{created, updated, deleted}` (amended in PR-28: the catalogue's writes, like every business write, commit with an event);
-  - `collection.{created, deleted}`, `payment.{created, deleted}`;
+  - `purchase.{created, classified}` (classification version and body reference for internal cost review),
+  - `delivery_note.{created, revised, cancelled, issued, dispatched}` (internal inventory events, no addresses or prices),
+  - `recurring_invoice.{created, paused, resumed, skipped, cancelled, automation, held}` (internal, no customer details, each generated draft emits `invoice.created`)
+  - `quote.{created, decided}` (internal, no customer details or evidence, conversion emits `invoice.created`),
+  - `statement.{imported, adjusted}`, `statement_export.created` (internal, no statement references or balances),
+  - `collection.{created, deleted, held, released}`, `payment.{created, deleted, reversed}`,
+  - `communication.{prepared, observed}` (internal only, no recipient or message content);
   - `company.{created, updated, readiness_changed, live_activated, vat_verification_changed}`;
   - `forfettario.threshold_{warning, exceeded}`;
   - `stamp_duty.quarter_closed`;
   - `invitation.{created, revoked, declined}`, `member.{joined, updated, removed}`;
   - `api_key.{created, rolled, revoked}`;
-  - `webhook_endpoint.disabled`;
+  - `historical_credit.reviewed` (internal owner decision), `preservation.{policy, observed}` (internal evidence journal), `receiving_route.observed` (internal, owner portal observation), `numbering_series.created`, `numbering_opening.{proposed, approved}` (internal, owner review), `webhook_endpoint.{created, updated, deleted, disabled, test}`, `webhook_delivery.replayed`, `webhook_notification.updated` (personal preference only). Endpoint management stays in the internal event log. Only the addressed endpoint receives a test ping.
   - `approval.{requested, decided}`.
 - Event retention: 30 days via the API (`EVT#` items with TTL). Audit records: **11 years** in FiscalArchive (replacing "permanently").
 
@@ -2791,7 +2801,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
     - the §5.4 allow-list with IP pinning (`ipaddr.js`);
     - retries: SQS `DelaySeconds` for 5 s and 5 min, then `next_attempt_at` via the scheduler;
     - **a circuit breaker** and a per-endpoint concurrency cap of 2;
-    - 410 → disabled; 5 days of failures → disabled plus an email to the owners;
+    - 410 or 5 days of failures → disabled. Optional alerts also cover revoked integrations and group active incidents for each opted-in owner.
     - reserved concurrency 10, timeout 10 s.
   - `events` (list with filters, get, `redeliver`) and the delivery log.
 - **Acceptance:**

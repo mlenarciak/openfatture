@@ -12,7 +12,7 @@
  * so the file must pass both. OpenFatture never emits RF21, so its renders pass both.
  */
 import { addDays, isCivilDate, sdiRuleSetFor, type AdapterId, type CivilDate, type RulePack, type SdiRuleSet } from '@openfatture/domain';
-import { referenceSource, schemaIds, type SchemaId } from './references.js';
+import { referenceSource, schemaIds, type SchemaId } from './reference-manifest.js';
 
 export type XsdVersion = '1.2.3' | '1.2.4';
 export const XSD_SCHEMA: Readonly<Record<XsdVersion, SchemaId>> = Object.freeze({ '1.2.3': 'fatturapa-1.2.3', '1.2.4': 'fatturapa-1.2.4' });

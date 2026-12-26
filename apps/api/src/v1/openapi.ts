@@ -1,5 +1,6 @@
 import type { FastifyDynamicSwaggerOptions } from '@fastify/swagger';
 import { jsonSchemaTransform, jsonSchemaTransformObject } from 'fastify-type-provider-zod';
+import { testingGuide, type Testing } from './testing.js';
 import { CURRENT_API_VERSION } from './context.js';
 
 /** @fastify/swagger options that document only `/v1` (the legacy `/api` routes stay out of the contract). */
@@ -24,6 +25,13 @@ export const openapiOptions: FastifyDynamicSwaggerOptions = {
     tags: [
       { name: 'Me', description: 'The credential of a request, and the signed-in user\'s accounts and companies.' },
       { name: 'API keys', description: 'Issue, inspect, rotate and revoke scoped credentials. Only the creation and rotation responses include a secret.' },
+      { name: 'Books', description: 'Frozen monthly reports of operating balances, evidence and exceptions.' },
+      { name: 'Communications', description: 'Reviewed customer messages, the test mailbox and external delivery observations.' },
+      { name: 'Collections', description: 'Cash entries and reversals for issued sales and approved purchases.' },
+      { name: 'Apps', description: 'Customer-controlled integration grants and monthly usage.' },
+      { name: 'Purchases', description: 'Inspect incoming evidence and record an accounting decision for each eligible body.' },
+      { name: 'History', description: 'Bring in historical evidence and retrieve a reproducible manifest without dispatch.' },
+      { name: 'Events', description: 'Read thin events, manage signed HTTPS notifications and replay individual deliveries.' },
       { name: 'Team', description: 'Company members and verified email invitations. Access applies across the company’s modes.' },
       { name: 'Companies', description: 'Accounts, companies and their fiscal profiles (one per mode: live is authoritative, test is a copy). Company-scoped routes need `OpenFatture-Company` and, for sessions, `OpenFatture-Mode`.' },
       { name: 'Customers', description: 'The customers of a company, per mode: the party types of FatturaPA (Italian business, entity, private person, foreign business or person, public administration), a unique `client_reference_id`, and a name-ordered list. Company-scoped.' },
@@ -50,6 +58,8 @@ export const openapiOptions: FastifyDynamicSwaggerOptions = {
 };
 
 type Operation = {
+  security?: Record<string, string[]>[];
+  operationId: string; 'x-openfatture-testing'?: Testing;
   parameters?: unknown[]; requestBody?: unknown; responses?: Record<string, { headers?: Record<string, unknown> }>;
   'x-openfatture-localised'?: boolean; 'x-openfatture-response-headers'?: Record<string, string[]>; 'x-openfatture-merge-patch'?: boolean; 'x-openfatture-optional-body'?: boolean;
 };
@@ -94,8 +104,9 @@ export function finishDocument(document: Record<string, any>) {
     AcceptLanguage: { name: 'Accept-Language', in: 'header', required: false, description: 'Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`.', schema: { type: 'string', examples: ['it'] } },
     OpenFattureVersion: { name: 'OpenFatture-Version', in: 'header', required: false, description: `API version. Only \`${CURRENT_API_VERSION}\` exists; any other value is refused with \`400 unsupported_version\`.`, schema: { type: 'string', enum: [CURRENT_API_VERSION] } },
     OpenFattureCsrf: { name: 'OpenFatture-CSRF', in: 'header', required: true, description: 'Required on the session routes: a header a cross-site form cannot send. Without it, or from another origin than the web app\'s, the answer is `403 csrf_check_failed`.', schema: { type: 'string', enum: ['1'] } },
+    OpenFattureTrace: { name: 'OpenFatture-Trace', in: 'header', required: false, description: 'Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed.', schema: { type: 'string', enum: ['record'] } },
     OpenFattureCompany: { name: 'OpenFatture-Company', in: 'header', required: false, description: 'The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`.', schema: { type: 'string', pattern: '^cmp_[0-9A-HJKMNP-TV-Z]{26}$' } },
-    IdempotencyKey: { name: 'Idempotency-Key', in: 'header', required: false, description: 'For `POST /v1/companies` only. Choose a unique key of 1 to 255 characters for each new company, for example a UUID. The same key and body replay the creation with `Idempotent-Replayed: true` for 72 hours. A different body returns `422 idempotency_key_reused`. Required with a live account key (`400 idempotency_key_required`).', schema: { type: 'string', minLength: 1, maxLength: 255 } },
+    IdempotencyKey: { name: 'Idempotency-Key', in: 'header', required: false, description: 'Use a unique value per intended operation (1–255 characters, for example a UUID). For invoice creation, linked notes, finalize and send, retry with the same credential, company, mode, path, body and If-Match for up to 72 hours. A completed retry sets Idempotent-Replayed: true. A concurrent request returns 409 idempotency_request_in_progress with Retry-After. A different body or version returns 422 idempotency_key_reused. Company creation requires this header with live account keys. Key creation and rotation protect one-time secrets and never replay them.', schema: { type: 'string', minLength: 1, maxLength: 255 } },
     IfMatch: { name: 'If-Match', in: 'header', required: false, description: 'The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version.', schema: { type: 'string', examples: ['"3"'] } },
     OpenFattureMode: { name: 'OpenFatture-Mode', in: 'header', required: false, description: '`test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company\'s home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`).', schema: { type: 'string', enum: ['test', 'live'] } },
   };
@@ -109,18 +120,27 @@ export function finishDocument(document: Record<string, any>) {
     IdempotentReplayed: { description: '`true` when the response replays an earlier request with the same `Idempotency-Key`.', schema: { type: 'string', enum: ['true'] } },
     Link: { description: 'The next page, as `<…>; rel="next"` (RFC 8288); absent on the last page.', schema: { type: 'string' } },
     ETag: { description: 'The version of the resource (`"<version>"`), for `If-Match`.', schema: { type: 'string' } },
-    OpenFattureArtifact: { description: 'The returned document. The finalized XML is `canonical`. A courtesy copy is `pdf` and an unnumbered draft copy is `proforma`. Transmission files use `prepared` or `fiscal_original`.', schema: { type: 'string', enum: ['canonical', 'prepared', 'fiscal_original', 'pdf', 'proforma'] } },
+    OpenFattureArtifact: { description: 'The returned document. The finalized XML is `canonical`. A courtesy copy is `pdf` and an unnumbered draft copy is `proforma`. A commercial offer is `quote`. A DDT is `delivery_note`. Transmission files use `prepared` or `fiscal_original`.', schema: { type: 'string', enum: ['canonical', 'prepared', 'fiscal_original', 'pdf', 'proforma', 'quote', 'delivery_note'] } },
     ContentDisposition: { description: '`attachment; filename="…"`: a file to save, never to display.', schema: { type: 'string' } },
   };
   const operations = Object.values<Record<string, Operation>>(document.paths ?? {}).flatMap(item => Object.values(item));
+  const testing = testingGuide(operations.map(op => op.operationId));
   for (const operation of operations) {
+    operation['x-openfatture-testing'] = testing.get(operation.operationId)!;
     // Fastify lower-cases header names; the shared OpenFatture-* headers are documented once, with their canonical spelling.
     const canonical: Record<string, string> = { 'openfatture-csrf': 'OpenFattureCsrf', 'openfatture-company': 'OpenFattureCompany', 'openfatture-mode': 'OpenFattureMode', 'idempotency-key': 'IdempotencyKey', 'if-match': 'IfMatch' };
     const shared = (operation.parameters ?? []).map(parameter => {
       const { in: where, name } = parameter as { in?: string; name?: string };
+      // Explicit company and environment are mandatory for register decisions. Never weaken a
+      // required header into the shared optional parameter when generating a client.
+      if (where === 'header' && (name === 'openfatture-company' || name === 'openfatture-mode') &&
+          (parameter as { required?: boolean }).required) {
+        return { ...document.components.parameters[canonical[name]!], required: true };
+      }
       return where === 'header' && name && canonical[name] ? { $ref: `#/components/parameters/${canonical[name]}` } : parameter;
     });
     operation.parameters = [...shared, { $ref: '#/components/parameters/AcceptLanguage' }, { $ref: '#/components/parameters/OpenFattureVersion' }];
+    if (operation.security?.some(option => 'api_key' in option)) operation.parameters.push({ $ref: '#/components/parameters/OpenFattureTrace' });
     const session = (operation as { tags?: string[] }).tags?.includes('Session');
     // Every problem is localised, and so is a success body an operation marks `x-openfatture-localised`.
     const localised = operation['x-openfatture-localised'] === true;
@@ -156,24 +176,27 @@ export function finishDocument(document: Record<string, any>) {
     }
   }
   const schemas: Record<string, unknown> = document.components.schemas ?? {};
-  for (let pruned = true; pruned;) {
-    pruned = false;
-    for (const name of Object.keys(schemas)) {
-      const { [name]: _self, ...others } = schemas;
-      const rest = JSON.stringify({ ...document, components: { ...document.components, schemas: others } });
-      if (!rest.includes(`"#/components/schemas/${name}"`)) { delete schemas[name]; pruned = true; }
-    }
-  }
-  // A request schema whose output twin was pruned keeps its own name: `FatturapaValidateRequest`, not `…Input`.
+  // Walk the reference graph once from outside the schema map, including nested request bodies.
+  // This also drops disconnected cycles and avoids serializing the entire spec for each component.
+  const { schemas: _schemas, ...shared } = document.components;
+  const used = referenced({ ...document, components: shared }, schemas);
+  const rename = new Map<string, string>();
+  for (const name of Object.keys(schemas)) if (!used.has(name)) delete schemas[name];
   for (const name of Object.keys(schemas).filter(name => name.endsWith('Input'))) {
     const plain = name.slice(0, -'Input'.length);
     if (plain in schemas) continue;
     schemas[plain] = schemas[name];
     delete schemas[name];
-    for (const operation of operations) {
-      if (operation.requestBody) operation.requestBody = JSON.parse(JSON.stringify(operation.requestBody).replaceAll(`"${SCHEMA_REF}${name}"`, `"${SCHEMA_REF}${plain}"`));
-    }
+    rename.set(SCHEMA_REF + name, SCHEMA_REF + plain);
   }
+  // An invoice input, for example, can be a whole request and a field inside an offer.
+  function relink(value: unknown): void {
+    if (!value || typeof value !== 'object') return;
+    const node = value as Record<string, unknown>;
+    if (typeof node.$ref === 'string') node.$ref = rename.get(node.$ref) ?? node.$ref;
+    Object.values(node).forEach(relink);
+  }
+  relink(document);
   const requests = referenced(operations.map(operation => [operation.parameters, operation.requestBody]), schemas);
   for (const operation of operations) open(operation.responses);
   for (const name of referenced(operations.map(operation => operation.responses), schemas)) if (!requests.has(name)) open(schemas[name]);

@@ -36,6 +36,8 @@ export type AttemptState = 'queued' | 'in_flight' | 'reconciling' | 'submitted' 
 export type AttemptFailure = 'provider_rejected' | 'provider_failed' | 'operator_marked_failed';
 
 export interface AttemptNotification {
+  /** Observation recorded by the receiving channel, independent of DataOraConsegna. */
+  readonly observed_at?: string;
   readonly type: SdiMessageType;
   readonly file_name: string;
   readonly xml: ArtifactRef;
@@ -59,6 +61,10 @@ export interface TransmissionAttempt {
   readonly hash_mismatch_acknowledged?: boolean;
   /** The prepared bytes (their sha256 is in the ref); set before the first submit. */
   readonly prepared?: ArtifactRef;
+  /** Observed milestones only. An outcome may arrive before the acknowledgment, and older attempts have no separate times. */
+  readonly dispatch_started_at?: string;
+  readonly provider_accepted_at?: string;
+  readonly sdi_acknowledged_at?: string;
   readonly file_name?: string;
   readonly ref?: ProviderRef;
   readonly sdi_id?: string;
@@ -130,7 +136,7 @@ export function applySubmitOutcome(attempt: TransmissionAttempt, outcome: Submit
   if (attempt.state !== 'queued') throw new AttemptTransitionError(attempt.state, 'submit');
   switch (outcome.kind) {
     case 'accepted':
-      return touch(attempt, now, { state: 'in_flight', ref: outcome.ref, provider_state: 'accepted', retry_at: undefined, defer_reason: undefined, ...(outcome.ref.file_name ? { file_name: outcome.ref.file_name } : {}) });
+      return touch(attempt, now, { state: 'in_flight', ref: outcome.ref, provider_state: 'accepted', provider_accepted_at: outcome.accepted_at, retry_at: undefined, defer_reason: undefined, ...(outcome.ref.file_name ? { file_name: outcome.ref.file_name } : {}) });
     case 'validated':
       throw new AttemptTransitionError(attempt.state, 'record a dry run as');
     case 'duplicate':
@@ -256,15 +262,15 @@ export function applyEvent(attempt: TransmissionAttempt, event: ProviderEvent): 
     if (final) return attempt;
     const from = attempt.state;
     const sdi_id = event.ref.sdi_id ?? attempt.sdi_id;
-    if (event.state === 'submitted' && from !== 'submitted') return touch(attempt, now, { state: 'submitted', provider_state: event.provider_status, applied, ...RESOLVED, ...(sdi_id ? { sdi_id } : {}) });
+    if (event.state === 'submitted' && from !== 'submitted') return touch(attempt, now, { state: 'submitted', sdi_acknowledged_at: now.toISOString(), provider_state: event.provider_status, applied, ...RESOLVED, ...(sdi_id ? { sdi_id } : {}) });
     if (event.state === 'transmission_failed' && (from === 'queued' || from === 'in_flight' || from === 'reconciling')) return touch(attempt, now, { state: 'failed', ...RESOLVED, failure: 'provider_failed', provider_state: event.provider_status, applied });
-    if (event.state === 'accepted' && (from === 'queued' || from === 'reconciling')) return touch(attempt, now, { state: 'in_flight', provider_state: event.provider_status, applied, ...RESOLVED });
+    if (event.state === 'accepted' && (from === 'queued' || from === 'reconciling')) return touch(attempt, now, { state: 'in_flight', provider_accepted_at: now.toISOString(), provider_state: event.provider_status, applied, ...RESOLVED });
     return { ...attempt, applied };
   }
   const { message } = event;
   const state = MESSAGE_STATE[message.type];
   if (final && state) return attempt;
-  const notifications = [...attempt.notifications, { type: message.type, file_name: message.file_name, xml: message.xml, dedupe_key: event.dedupe_key }];
+  const notifications = [...attempt.notifications, { observed_at: now.toISOString(), type: message.type, file_name: message.file_name, xml: message.xml, dedupe_key: event.dedupe_key }];
   const hash_mismatch = !attempt.provider_signs && attempt.prepared !== undefined && message.hash !== undefined && message.hash.toLowerCase() !== attempt.prepared.sha256.toLowerCase();
   const flagged = hash_mismatch ? { hash_mismatch: true } : {};
   if (!state) return touch(attempt, now, { notifications, applied, ...flagged });

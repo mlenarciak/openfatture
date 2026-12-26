@@ -101,3 +101,7 @@
 @media (pointer:coarse) {
   :is(.access-page,.access-dialog,.invite-inbox) :is(button,[data-slot=button],select) { min-height: 44px; }
 }
+
+.team-term { display: grid; min-width: 0; gap: .6rem; padding-block: .8rem; border-block: 1px solid var(--border); }
+.team-term input[type=datetime-local] { box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; }
+.grant-label > [data-term] { flex-basis: 100%; line-height: 1.5; }

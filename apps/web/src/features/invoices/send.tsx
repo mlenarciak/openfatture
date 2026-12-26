@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { ChoiceField } from '@/components/form-fields';
 import { ApiSnippet } from './api-snippet';
 import { TestBadge } from './invoice-page';
-import { ifMatch, keys, type Invoice } from './model';
+import { actionHeaders, keys, type Invoice } from './model';
 import { euro } from './money';
 
 const RECEIPTS = ['RC', 'MC', 'NS'] as const;
@@ -65,7 +65,7 @@ function useSend(company: string, invoice: Invoice, expected?: Expected) {
   const key = keys.invoice(company, invoice.id);
   async function run(kind: 'finalize' | 'send', outcome: Outcome, finalize = invoice.status === 'draft') {
     setBusy(kind); setFailure(undefined);
-    const params = { path: { id: invoice.id }, header: ifMatch(invoice.version) };
+    const params = { path: { id: invoice.id }, header: actionHeaders(invoice) };
     try {
       if (kind === 'finalize') cache.setQueryData(key, await unwrap(boundV1(company, 'test').POST('/v1/invoices/{id}/finalize', { params, ...(expected ? { body: expected } : {}) })));
       else {
@@ -193,6 +193,6 @@ export function SendPanel({ company, invoice }: { company: string; invoice: Invo
     {!invoice.livemode && <OutcomeChoice value={outcome} onChange={setOutcome} />}
     {failure !== undefined && <Refusal error={failure} />}
     <div><Button onClick={() => void run('send', outcome)} disabled={busy !== undefined || invoice.livemode}>{busy ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Send data-icon="inline-start" aria-hidden="true" />}{t(again ? 'invoices.send.againButton' : 'invoices.send.button')}</Button></div>
-    <ApiSnippet method="POST" path={`/v1/invoices/${invoice.id}/send`} headers={ifMatch(invoice.version)} body={sendBody(outcome, false, expected)} company={company} />
+    <ApiSnippet method="POST" path={`/v1/invoices/${invoice.id}/send`} headers={actionHeaders(invoice)} body={sendBody(outcome, false, expected)} company={company} />
   </section>;
 }

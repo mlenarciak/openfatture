@@ -45,3 +45,21 @@ test('fails when the first load grows past the limit even if one visitor\'s tota
   assert.deepEqual(evaluate({ js: 1000, css: 200, total: 1200, assets: [], firstLoad: 600 }, budget), { ok: true, increase: 0, limit: 100, firstLoadIncrease: 100 });
   assert.equal(evaluate({ js: 1000, css: 200, total: 1200, assets: [], firstLoad: 601 }, budget).ok, false);
 });
+
+test('counts both public and signed-in chunks per language and only public Italian on the landing page', () => {
+  const dist = mkdtempSync(path.join(tmpdir(), 'entry-parts-'));
+  const directory = path.join(dist, 'assets');
+  mkdirSync(directory);
+  const files = {
+    'index-a.js': 'init', 'site-b.css': 'body{}', 'it-entry-c.js': 'benvenuto',
+    'it-workspace-d.js': 'identificazione in corso', 'en-entry-e.js': 'welcome to the Italian workspace',
+    'en-workspace-f.js': 'verify',
+  };
+  for (const [file, content] of Object.entries(files)) writeFileSync(path.join(directory, file), content);
+  writeFileSync(path.join(dist, 'index.html'), '<script type="module" src="/assets/index-a.js"></script><link href="/assets/site-b.css">');
+  const sizes = measure(directory, LOCALES);
+  assert.equal(sizes.js, gz('init') + Math.max(gz('benvenuto') + gz('identificazione in corso'), gz('welcome to the Italian workspace') + gz('verify')));
+  assert.equal(sizes.css, gz('body{}'));
+  assert.equal(measureFirstLoad(dist, sizes, '^it-entry-'), gz('init') + gz('body{}') + gz('benvenuto'));
+  assert.throws(() => measureFirstLoad(dist, sizes, '^missing-'), /Public locale chunk missing/);
+});

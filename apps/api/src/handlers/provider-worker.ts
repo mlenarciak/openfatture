@@ -383,14 +383,14 @@ export async function commitTransmission(
   const others = attempts.filter(entry => entry.attempt.number !== stored.attempt.number).map(entry => entry.attempt);
   const stateOf = (attempt: TransmissionAttempt) => { const derived = deriveTransmission([...others, attempt])!; return { status: derived.status, phase: derived.phase }; };
   const final = steps.at(-1)!.attempt;
-  const record = invoiceRecordSchema.parse({ ...invoice, ...transmissionSummary(deriveTransmission([...others, final])!, [...others, final], invoice.sdi, now), version: invoice.version + 1, updated: now.toISOString() });
+  const record = invoiceRecordSchema.parse({ ...invoice, ...transmissionSummary(deriveTransmission([...others, final])!, [...others, final], invoice, now), version: invoice.version + 1, updated: now.toISOString() });
   const object = eventObject(record);
   const events: EventInput[] = [];
   let previous = stateOf(stored.attempt);
   for (const step of steps) {
     const state = stateOf(step.attempt);
     const message = step.notification?.type === 'outbound.message' ? step.notification.message : undefined;
-    if (message) events.push({ type: 'sdi_notification.received', object: { object: 'sdi_notification', invoice: invoice.id, attempt: step.attempt.number, type: message.type, file_name: message.file_name, sdi_id: message.sdi_id, livemode: scope.mode === 'live' } });
+    if (message) events.push({ type: 'sdi_notification.received', object: { object: 'sdi_notification', invoice: invoice.id, revision: record.revision, version: record.version, attempt: step.attempt.number, type: message.type, file_name: message.file_name, sdi_id: message.sdi_id, livemode: scope.mode === 'live' } });
     events.push(...transitionEvents([previous, state]).map(type => ({ type, object })));
     previous = state;
   }

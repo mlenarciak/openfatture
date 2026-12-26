@@ -14,6 +14,8 @@ import {
   type Account, type AccountRole, type ApiKeyLookup, type Company, type CompanyRole, type FiscalProfileRecord, type Membership,
 } from './entities.js';
 import { ACCOUNT_COMPANY_PREFIX, accountCreationGuardKey, accountPartition, creationIdempotencyKey, MEMBERSHIP_PREFIX, userPartition, type CreationOwner } from './creation-keys.js';
+import { RequestLog } from './request-log.js';
+import { RequestLeases } from './request-leases.js';
 import { keys, readable, type PartitionType } from './keys.js';
 import { ACCOUNT_ID, assertIssued, COMPANY_ID, OBJECT_ID, owns, type AccountScope, type TenantScope } from './scope.js';
 import { readAttempts, transmissionOf, type StoredAttempt } from './transmissions.js';
@@ -28,6 +30,7 @@ export * from './entities.js';
 export * from './guards.js';
 export * from './invoices.js';
 export * from './keys.js';
+export type { RequestLease, StoredResult } from './request-leases.js';
 export * from './outbox.js';
 export * from './scope.js';
 export * from './sdi-binding.js';
@@ -41,18 +44,23 @@ export * from './unit-of-work.js';
 
 /**
  * Reads and writes for a tenant scope. The key-value store stays private: every read goes through the owner check,
- * and every write through a unit of work bound to the scope.
+ * and business writes through a unit of work bound to the scope. Authentication, request leases and
+ * optional diagnostics use separate, limited writers.
  */
 export class Repository {
   readonly #kv: KeyValueStore;
   readonly team: TeamReader;
   readonly credentials: CredentialReader;
+  readonly requests: RequestLeases;
+  readonly requestLog: RequestLog;
   readonly #options: Omit<UnitOfWorkOptions, 'administer' | 'sandbox'>;
   /** Options for every unit of work (clock, IDs); a capability or the sandbox flag is never one of them, only per unit. */
   constructor(kv: KeyValueStore, options: Omit<UnitOfWorkOptions, 'administer' | 'sandbox'> = {}) {
     this.#kv = kv;
     this.team = new TeamReader(kv);
     this.credentials = new CredentialReader(kv);
+    this.requests = new RequestLeases(kv);
+    this.requestLog = new RequestLog(kv);
     const { administer: _ignored, sandbox: _sandbox, ...rest } = options as UnitOfWorkOptions;
     this.#options = rest;
   }
@@ -180,7 +188,15 @@ export class Repository {
     return (await this.companyMember(scope, subject))?.role;
   }
 
+  /** Effective authority always comes from the direct row. Expiry is independent of DynamoDB cleanup. */
   async companyMember(scope: TenantScope, subject: string) {
+    const member = await this.storedCompanyMember(scope, subject);
+    if (member?.access_expires_at && Date.parse(member.access_expires_at) <= (this.#options.clock ?? Date.now)()) return undefined;
+    return member;
+  }
+
+  /** Team administration can still renew or remove a lapsed grant. Never use this for authentication. */
+  async storedCompanyMember(scope: TenantScope, subject: string) {
     const item = await this.read(scope, keys.companyMember(scope, subject));
     const member = item && entityOf(companyMemberSchema, item);
     return member?.subject === subject ? member : undefined;

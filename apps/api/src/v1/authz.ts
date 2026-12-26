@@ -50,6 +50,7 @@ export const AUTHZ_RULES = Object.freeze({
   // Read invoices / received / customers (`*:read`), and the company itself and its profiles.
   // As for customers and products, `invoices:write` includes reading them: a write answers with the invoice (amended in PR-31a).
   'invoices.read': { roles: ALL, keys: { scopes: READ_GRANTS['invoices:read'] } },
+  'received_invoices.review': { roles: WRITERS, keys: { scopes: ['received_invoices:review'] } },
   'received_invoices.read': { roles: ALL, keys: { scopes: ['received_invoices:read'] } },
   // A key's write scope of customers or products includes reading them, as a Stripe restricted key's Write includes
   // Read: a write answers with the object written (amended in PR-28).
@@ -67,7 +68,36 @@ export const AUTHZ_RULES = Object.freeze({
   'invoices.send': { roles: { owner: true, admin: true, member: 'no_approval_required', approver: 'not_own_when_four_eyes' }, keys: { scopes: ['invoices:send'], approval: true } },
   /** Credit and debit notes: a member as for send. */
   'invoices.notes': { roles: { owner: true, admin: true, member: 'no_approval_required', approver: true }, keys: { scopes: ['invoices:send'], approval: true } },
+  'invoice_submissions.preview': { roles: WRITERS, keys: { scopes: ['invoice_submissions:read'] } },
+  'transmissions.acknowledge': { roles: WRITERS, keys: { scopes: ['transmissions:write'] } },
+  'delivery_notes.read': { roles: { ...WRITERS, accountant: true }, keys: { scopes: READ_GRANTS['delivery_notes:read'] } },
+  'delivery_notes.write': { roles: WRITERS, keys: { scopes: ['delivery_notes:write'] } },
+  'delivery_notes.issue': { roles: WRITERS, keys: { scopes: ['delivery_notes:issue'] } },
+  'self_invoices.read': { roles: { ...WRITERS, accountant: true }, keys: { scopes: READ_GRANTS['self_invoices:read'] } },
+  'self_invoices.write': { roles: WRITERS, keys: { scopes: ['self_invoices:write'] } },
+  'recurring_invoices.read': { roles: { ...WRITERS, accountant: true }, keys: { scopes: READ_GRANTS['recurring_invoices:read'] } },
+  'recurring_invoices.write': { roles: WRITERS, keys: { scopes: ['recurring_invoices:write'] } },
+  'quotes.read': { roles: { ...WRITERS, accountant: true }, keys: { scopes: READ_GRANTS['quotes:read'] } },
+  'quotes.write': { roles: WRITERS, keys: { scopes: ['quotes:write'] } },
+  'quotes.decide': { roles: WRITERS, keys: { scopes: ['quotes:decide'] } },
+  'statements.read': { roles: { ...ADMINS, member: true, accountant: true }, keys: { scopes: READ_GRANTS['statements:read'] } },
+  'statements.write': { roles: { ...ADMINS, member: true }, keys: { scopes: ['statements:write'] } },
+  'communications.read': { roles: { ...WRITERS, accountant: true }, keys: { scopes: READ_GRANTS['communications:read'] } },
+  'communications.write': { roles: WRITERS, keys: { scopes: ['communications:write'] } },
+  'collections.read': { roles: { ...WRITERS, accountant: true }, keys: { scopes: READ_GRANTS['collections:read'] } },
   'collections.write': { roles: WRITERS, keys: { scopes: ['collections:write'] } },
+  'invoice_imports.write': { roles: ADMINS, keys: { scopes: ['invoice_imports:write'] } },
+  'receiving_route.history': { roles: ADMINS, keys: 'never' },
+  'receiving_route.observe': { roles: OWNER, keys: 'never' },
+  'historical_credit.review': { roles: OWNER, keys: 'never' },
+  'preservation.policy': { roles: OWNER, keys: 'never' },
+  'preservation.observe': { roles: ADMINS, keys: 'never' },
+  'numbering.propose': { roles: ADMINS, keys: 'never' },
+  'numbering.approve': { roles: OWNER, keys: 'never' },
+  'request_logs.read': { roles: ADMINS, keys: 'never' },
+  'installations.read': { roles: ADMINS, keys: 'never' },
+  'installations.manage': { roles: OWNER, keys: 'never' },
+  'usage.read': { roles: { ...ADMINS, accountant: true }, keys: { scopes: ['usage:read'] } },
   'exports.read': { roles: { owner: true, admin: true, accountant: true }, keys: { scopes: ['exports:read'] } },
   'profile.live.write': { roles: ADMINS, keys: { scopes: ['company:write'] }, live: true, administer: 'company' },
   'profile.test.write': { roles: { owner: true, admin: true, member: true }, keys: { scopes: ['company:write'] } },
@@ -77,6 +107,9 @@ export const AUTHZ_RULES = Object.freeze({
   'company.settings.write': { roles: ADMINS, keys: { scopes: ['company:write'] }, administer: 'company' },
   'members.manage': { roles: { owner: true, admin: 'non_privileged_target' }, keys: 'never', administer: 'company' },
   'api_keys.manage': { roles: ADMINS, keys: 'never', administer: 'company' },
+  'events.read': { roles: ALL, keys: { scopes: ['events:read'] } },
+  'webhooks.read': { roles: ADMINS, keys: { scopes: ['webhooks:write', 'webhooks:replay'] } },
+  'webhooks.replay': { roles: ADMINS, keys: { scopes: ['webhooks:replay'] } },
   'webhooks.manage': { roles: ADMINS, keys: { scopes: ['webhooks:write'] }, administer: 'company' },
   /** An account's companies: account roles, account keys. */
   'companies.read': { roles: {}, accountLevel: true, keys: { scopes: ['companies:read'], account: true } },
@@ -120,12 +153,20 @@ export function authorize(subject: AuthzSubject, action: Action, context: AuthzC
   if (subject.kind === 'person') {
     const allowed = rule.accountLevel ? subject.account_role !== undefined
       : cell(rule.roles[subject.role!], context) || (subject.account_role !== undefined && cell(rule.roles.admin, context));
+    // Existing unrestricted staff need an explicit assignment for bank entries, delivery notes and offer decisions.
+    if ((action.startsWith('self_invoices.') || action.startsWith('recurring_invoices.') || action.startsWith('statements.') || action.startsWith('delivery_notes.') || action === 'quotes.decide') && subject.role === 'member' && !subject.account_role && !subject.scopes) {
+      return { allowed: false, code: 'permission_denied' };
+    }
     // Custom grants can only narrow a person's role. Independent account administration still applies.
     if (subject.scopes && !subject.account_role && (rule.keys === 'never' || !rule.keys.scopes.some(grant => subject.scopes!.includes(grant)))) {
       return { allowed: false, code: 'permission_denied' };
     }
     if (!allowed) return { allowed: false, code: 'permission_denied' };
   } else {
+    // A legacy unrestricted or account-level credential must never redirect another company's notifications.
+    if ((action.startsWith('self_invoices.') || action.startsWith('recurring_invoices.') || action.startsWith('webhooks.') || action.startsWith('collections.') || action.startsWith('communications.') || action.startsWith('quotes.') || action.startsWith('delivery_notes.') || action.startsWith('statements.') || action === 'exports.read' || action === 'usage.read' || action === 'invoice_imports.write') && (subject.owner !== 'company' || subject.agent || subject.scopes === null)) {
+      return { allowed: false, code: 'permission_denied' };
+    }
     const keys = rule.keys;
     if (keys === 'never' || (keys.account && subject.owner !== 'account')) return { allowed: false, code: 'permission_denied' };
     if (subject.scopes !== null && !keys.scopes.some(scope => subject.scopes!.includes(scope))) return { allowed: false, code: 'permission_denied' };

@@ -6,6 +6,8 @@ sidebar:
 ---
 Start with one company, one application and one **test** key. Name the key after the process that uses it, for example `CRM Milano · staging`. A separate key per integration lets you stop or rotate one connection without interrupting the rest.
 
+For a hosted S.r.l. example with PHP, TypeScript or curl, [send a first test invoice](/docs/en/api/first-sale/).
+
 ## Choose who can do what
 
 | Job | Suggested access | What stays separate |
@@ -15,7 +17,12 @@ Start with one company, one application and one **test** key. Name the key after
 | Order system preparing drafts | `invoices:write` and `customers:read` for saved customer IDs | No numbering or submission |
 | Billing specialist issuing approved drafts | `invoices:issue` | Reads invoices and fixes numbers. No draft edits or submission |
 | Dispatch worker | `invoices:send` | Queues a finalized ID without reading the full invoice |
-| Reconciliation or archive | `invoices:read` | No changes. First live XML release needs issuance rights |
+| [Delivery notes](/docs/en/api/delivery-notes/) | `delivery_notes:read`, `delivery_notes:write` or `delivery_notes:issue` | Preparing or numbering a DDT also requires `customers:read`. |
+| [Foreign purchases](/docs/en/api/foreign-purchases/) | `self_invoices:read` or `self_invoices:write` | Also grant `company:read`. No live filing. |
+| [Recurring invoices](/docs/en/api/recurring-invoices/) | `recurring_invoices:read` or `recurring_invoices:write` | Also needs invoice read. To generate drafts add `invoices:write` and `customers:read`. |
+| [Quotes](/docs/en/api/quotes/) | `quotes:read`, `quotes:write` or `quotes:decide` | Separate the decision from preparation. Conversion also requires `invoices:write`. |
+| [Statement import](/docs/en/api/statements/) | `statements:write`, `collections:read`, `invoices:read`, `received_invoices:read` | No cash posting or bank connection |
+| Invoice lookup | `invoices:read` | No changes. First live XML release needs issuance rights |
 | HR service onboarding assistants | Management key with `members:invite` and a narrow grant ceiling | Cannot grant an admin role or use invoice routes |
 | Credentials service | Management key with `keys:create`, `keys:read`, `keys:rotate` | Can rotate its own children. Revocation is a separate right |
 
@@ -50,6 +57,14 @@ You can choose 30, 90 or 365 days, enter a future date in your browser’s local
 **Management** is a separate choice for a company owner. Select the administrative actions first. For invitations, membership changes and delegated keys, set **Maximum permissions to delegate**. For key creation or rotation, also check the permitted environments. The test-only restriction for child keys does not limit a person’s membership to test data.
 
 To replace a secret, open **Details and permissions** to verify the ID, then **Rotate secret**. Set the overlap to zero for a suspected leak. Use **Revoke key** to stop every version. If you lose the response, refresh the list before trying again. A repeated request can return `secret_already_issued`. Rotate the listed key to recover access.
+
+## Investigate a request
+
+Open **Developers → This business → API request log** in the environment where the company key runs. On the server, [trace a request](/docs/en/api/requests/#record-one-api-call) by adding `OpenFatture-Trace: record`. Start with `GET /v1/me` in test mode.
+
+1. Enter the complete response `Request-Id` to look up that call. Alternatively, filter by public key ID (`key_…`) or OpenAPI operation name and optionally HTTP method and status. Continue past empty filtered pages.
+2. Expand a result to inspect the key ID, time, expiry and any idempotent replay. Select **Calls with this key** to look for related failures. The list is limited to the selected business and environment. Entries expire after seven days.
+3. For pilot feedback, review the diagnostic note and copy it if useful. Include the behaviour you expected and a short synthetic example. The email link opens your email app without pre-filling the request details. Never send secrets, personal details, invoice contents or attachments.
 
 ## First key over HTTP
 
@@ -153,7 +168,7 @@ The same management key can call `POST /v1/api_keys` with an operational body su
 | `keys:rotate` | Rotate only this management key’s own children |
 | `keys:revoke` | Revoke **any operational key of this company**, including a key another service created |
 
-A management grant can cover scoped employees. Viewer and accountant roles require all four read grants. Admins, owners, approvers, legacy unscoped employees and inherited account roles are protected. Invitations expire in seven days and need the recipient’s verified mailbox. A separate pilot signup code may be required. See [people and roles](/docs/en/api/requests/).
+A management grant can cover scoped employees. Viewer and accountant roles require all four read grants. Admins, owners, approvers, legacy unscoped employees and inherited account roles are protected. Invitations last up to seven days and need the recipient’s verified mailbox. The optional `access_expires_at` can shorten this window. Acceptance creates an independent human grant that survives key rotation and revocation. Set its deadline before inviting. A separate pilot signup code may be required. See [people and roles](/docs/en/api/requests/).
 
 ## Rotate or offboard
 
@@ -163,3 +178,7 @@ A management grant can cover scoped employees. Viewer and accountant roles requi
 4. Removing a person leaves company keys intact. Review the keys they could access. Revoking a management key disables its children and prevents acceptance of its pending invitations. Review already accepted memberships separately. Human admins can inspect [30 days of company access changes](/docs/en/api/operations/list-access-events/).
 
 On `401` check expiry, revocation and the prefix. On `403` compare the required permission and delegation ceiling. A different tenant’s resource can appear as `404`. Refresh metadata after `412`. See the [error guide](/docs/en/api/errors/) for request IDs and retry guidance.
+
+See [Webhooks and event recovery](/docs/en/api/webhooks/) for `events:read`, `webhooks:write` and `webhooks:replay`.
+
+For an external provider, [connect an app](/docs/en/api/apps/) first and issue each key from that installation. This lets you disable them together.

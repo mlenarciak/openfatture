@@ -225,7 +225,7 @@ for (const locale of ['it', 'en'] as const) {
       // Leaving an unfinished customer asks before discarding the answers.
       page.once('dialog', dialog => dialog.accept());
       // The editor on a wide screen: the form and the live preview side by side, the same validation as on a phone.
-      await page.getByRole('navigation').getByRole('link', { name: words.invoices }).click();
+      await page.getByRole('navigation').getByRole('link', { name: words.invoices, exact: true }).click();
       await page.getByRole('link', { name: words.newInvoice }).click();
       await expect(page.getByRole('heading', { level: 1, name: words.newInvoice })).toBeFocused();
       await expect(page.getByRole('button', { name: locale === 'it' ? 'Vai all’anteprima' : 'Go to the preview' })).toBeHidden();

@@ -19,10 +19,24 @@ describe('workspace rights', () => {
     expect(rightsFor({ role: 'member', scopes: ['invoices:send'] })).toMatchObject({ invoices: false, issue: false, draft: false, send: true });
     expect(rightsFor({ role: 'member', scopes: ['products:write'] })).toMatchObject({ products: true, editProducts: true, invoices: false, customers: false, profile: false });
   });
+  it('allows follow-up only with both invoice read access and the independent review permission', () => {
+    expect(rightsFor({ role: 'member', scopes: ['transmissions:write'] }).acknowledge).toBe(false);
+    expect(rightsFor({ role: 'member', scopes: ['invoices:read'] }).acknowledge).toBe(false);
+    const rights = rightsFor({ role: 'member', scopes: ['invoices:read', 'transmissions:write'] });
+    expect(rights).toMatchObject({ invoices: true, acknowledge: true, draft: false, issue: false, send: false });
+  });
+
   it('keeps accountant and viewer roles read-only, even with unexpected extra scope data', () => {
     for (const role of ['accountant', 'viewer'] as const) {
-      expect(rightsFor({ role, scopes: ['invoices:write'] })).toEqual({
-        invoices: true, profile: true, customers: true, products: true, editProfile: false, editCustomers: false,
+      expect(rightsFor({ role, scopes: ['invoices:write', 'transmissions:write', 'quotes:write', 'quotes:decide', 'recurring_invoices:write', 'self_invoices:write'] })).toEqual({
+        foreign: role === 'accountant', recordForeign: false,
+        deliveries: role === 'accountant', writeDelivery: false, prepareDelivery: false, issueDelivery: false,
+        dispatchDelivery: false, readBilling: role === 'accountant', prepareBilling: false,
+        recurring: role === 'accountant', manageRecurring: false, prepareRecurring: false,
+        quotes: role === 'accountant', prepareQuote: false, decideQuote: false, convertQuote: false,
+        statements: role === 'accountant', importStatements: false, matchStatements: false,
+        communications: role === 'accountant', prepareMessage: false,
+        collections: role === 'accountant', recordCash: false, received: true, reviewPurchases: false, history: role === 'accountant', compare: false, acknowledge: false, invoices: true, profile: true, customers: true, products: true, editProfile: false, editCustomers: false,
         editProducts: false, draft: false, issue: false, send: false, manages: false, owner: false,
       });
     }

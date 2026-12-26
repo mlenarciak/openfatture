@@ -1,0 +1,28 @@
+---
+title: API changelog
+description: Compare this build with the 23 December 2026 API, review migration steps and find the exact method, field or permission.
+sidebar:
+  order: 8
+tableOfContents: false
+---
+import ChangeIndex from '../../../../components/ChangeIndex.astro';
+
+## Since 23 December 2026
+
+This compares the contract in this documentation with the 23 December release. The API date remains `2026-12-01`. Pin it with `OpenFatture-Version`. A build may include operations that are unavailable on an older deployment or require separate activation. Compare the SHA-256 digest of the server’s published [OpenAPI file](/docs/openapi.v1.yaml) with the one below when planning an upgrade.
+
+### Upgrade checklist
+
+1. **Keep one identity per action.** Before creating a draft, credit or debit note, finalizing or sending, save an `Idempotency-Key` and its exact payload. Reuse them only for the same action. Check `Idempotent-Replayed` and read the invoice after an ambiguous response. See [retry handling](/docs/en/api/errors/).
+2. **Update permission handling.** The company and key responses can contain more scope values. Accept unknown fields and enum values when parsing. Grant only recognized permissions that someone approved. Check `access_expires_at` on a team grant and `installation` on a key. [Review team access](/docs/en/api/requests/) and [integration access](/docs/en/api/apps/) separately.
+3. **Check the register before issuing.** New clients should read `numbering_authority`. An older response can omit it. Stop for review if authority is unknown. [Opening a series](/docs/en/api/numbering-openings/) and [comparing an ERP file](/docs/en/api/invoices/) are different operations. External numbering rehearsals are confined to test.
+4. **Follow evidence and sources.** Preserve original references when mapping [quotes](/docs/en/api/quotes/), [delivery notes](/docs/en/api/delivery-notes/), [recurrences](/docs/en/api/recurring-invoices/) and [legacy documents](/docs/en/api/history/). Check the transmission history for final evidence. A successful webhook call does not confirm delivery by SdI.
+5. **Test your integration.** Rehearse a [first sale](/docs/en/api/first-sale/) and recover [missed events](/docs/en/api/webhooks/). Review [test effects](/docs/en/api/testing/) before using an unfamiliar method. The PHP, TypeScript and curl downloads are runnable examples.
+
+### Read the comparison
+
+Search the list by operation ID, field or scope. The JSON file includes every current method and links in both languages. Existing operations with specific changes have migration notes. The other existing operations may still carry shared additions.
+
+Every operation now includes `x-openfatture-testing`. Search for `OpenFatture-Trace` to see which methods document the [optional diagnostics header](/docs/en/api/requests/#record-one-api-call). The header only requests recording for a successfully authenticated company operational key. An absent diagnostic entry cannot tell you whether a write happened.
+
+<ChangeIndex locale="en" />

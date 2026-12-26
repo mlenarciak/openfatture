@@ -9,40 +9,34 @@ import { createHash } from 'node:crypto';
 import type { Key } from '@openfatture/storage';
 import { ACCOUNT_ID, COMPANY_ID, OBJECT_ID } from './ids.js';
 import type { AccountScope, TenantScope } from './scope.js';
+import { identityKeys } from './identity-keys.js';
+import { civilDate, hex, InvalidKeyError, matching, slug, subject } from './key-components.js';
 
-export class InvalidKeyError extends Error { override name = 'InvalidKeyError'; }
+export { consentPartition } from './identity-keys.js';
+export { InvalidKeyError } from './key-components.js';
+
 const PART = /^[^#\p{Cc}\p{Cs}]{1,200}$/u;
-const matching = (pattern: RegExp, what: string) => (value: string | number) => {
-  const text = String(value);
-  if (!pattern.test(text)) throw new InvalidKeyError(`Invalid ${what} ${JSON.stringify(text.slice(0, 40))}`);
-  return text;
-};
 const part = matching(PART, 'key component');
 const id = (value: string, pattern = OBJECT_ID) => { if (typeof value !== 'string' || !pattern.test(value)) throw new InvalidKeyError('Invalid object ID'); return value; };
 const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
-const hex = matching(/^[0-9a-f]{64}$/, 'sha256 hex digest');
-/** A Cognito `sub` (UUID) or an operator-assigned subject. */
-const subject = matching(/^[0-9A-Za-z_-]{1,128}$/, 'subject');
 const year = (value: number) => { if (!Number.isInteger(value) || value < 2000 || value > 2999) throw new InvalidKeyError('Invalid year'); return String(value); };
 /** A document number: a positive integer, written without leading zeros (one spelling per number). */
 const documentNumber = (value: number) => { if (!Number.isSafeInteger(value) || value < 1) throw new InvalidKeyError('Invalid document number'); return String(value); };
-const civilDate = matching(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'date');
 const country = matching(/^[A-Z]{2}$/, 'country code');
 /** A VAT number as FatturaPA's IdCodice: 1–28 upper-case letters or digits, without the country prefix. */
 const vatCode = matching(/^[0-9A-Z]{1,28}$/, 'VAT number');
 const partitaIva = matching(/^\d{11}$/, 'partita IVA');
-const slug = matching(/^[a-z][a-z0-9_]{0,31}$/, 'name');
 const fileNamePrefix = matching(/^[A-Z]{2}[0-9A-Z]{1,28}$/, 'file-name prefix');
 const fileNameProgressive = matching(/^[0-9A-Za-z]{5}$/, 'file-name progressive');
 
 /** Types of the mode partition `CMP#<cmp>#<mode>` addressed by one object ID (§4.5). */
-export const PARTITION_TYPES = ['CUS', 'PRD', 'SER', 'INV', 'SINV', 'RIN', 'COL', 'PAY', 'NTF', 'WE', 'EVT', 'AUD', 'MAIL'] as const;
+export const PARTITION_TYPES = ['CUS', 'PRD', 'SER', 'INV', 'SINV', 'FPUR', 'REQ', 'ERP', 'RIN', 'COL', 'PAY', 'STM', 'RCR', 'QTE', 'DDT', 'DBI', 'NTF', 'WE', 'INS', 'PUR', 'IMP', 'EXP', 'EVT', 'AUD', 'MAIL'] as const;
 export type PartitionType = typeof PARTITION_TYPES[number];
 /** GSI1 lists (§4.5 AP2–AP7). */
 export const LIST_TYPES = ['INV', 'SINV', 'RIN', 'COL', 'PAY', 'CUS'] as const;
 export type ListType = typeof LIST_TYPES[number];
 /** GSI2 queues (AP17–AP19), sharded 0–3; operator queues (AP20) are not sharded. */
-export type WorkQueue = 'DUE' | 'OPEN' | 'UNDISP';
+export type WorkQueue = 'DUE' | 'OPEN' | 'UNDISP' | 'RECUR' | 'WHALERT';
 export const WORK_SHARDS = 4;
 
 const account = (scope: AccountScope | TenantScope) => `ACC#${id(scope.account, ACCOUNT_ID)}`;
@@ -50,11 +44,6 @@ const company = (scope: TenantScope) => `CMP#${id(scope.company, COMPANY_ID)}`;
 /** The mode partition of a company: `CMP#<cmp>#<mode>`. */
 export const partition = (scope: TenantScope) => `${company(scope)}#${scope.mode}`;
 const idempotencyPartition = (scope: TenantScope) => `IDEMP#${id(scope.company, COMPANY_ID)}#${scope.mode}`;
-/**
- * The legal-acceptance partition of a user (PR-24): `CONSENT#<sub>`, not `USER#<sub>`, so IAM can fence the pre-sign-up
- * trigger's writes to this prefix (`dynamodb:LeadingKeys`) away from the memberships.
- */
-export const consentPartition = (sub: string) => `CONSENT#${subject(sub)}`;
 
 /** A non-negative integer, zero-padded so that string order is numeric order. */
 function padded(value: number, width: number) {
@@ -79,6 +68,60 @@ export const keys = Object.freeze({
   // User partition: memberships in both directions are written in one transaction with MEMBER# (§4.5)
   membership: (sub: string, of: AccountScope | TenantScope): Key => ({ pk: `USER#${subject(sub)}`, sk: `MEMBERSHIP#${'company' in of ? company(of) : account(of)}` }),
   // Mode partition
+  creditLink: (scope: TenantScope, source: string, note: string): Key => ({ pk: partition(scope), sk: ['CLINK', id(source), id(note)].join('#') }),
+  communication: (scope: TenantScope, invoice: string, kind: string, message: string): Key =>
+    ({ pk: partition(scope), sk: ['ICOM', id(invoice), slug(kind), id(message)].join('#') }),
+  communicationDay: (scope: TenantScope, invoice: string, kind: string, day: string): Key =>
+    ({ pk: partition(scope), sk: ['CDAY', id(invoice), slug(kind), civilDate(day)].join('#') }),
+  communicationQuota: (scope: TenantScope, day: string): Key => ({ pk: partition(scope), sk: 'CQUOTA#' + civilDate(day) }),
+  communicationBlock: (scope: TenantScope, recipient: string): Key => ({ pk: partition(scope), sk: 'CBLOCK#' + sha256(recipient.toLowerCase()) }),
+  communicationRetry: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: 'CRETRY#' + hex(digest) }),
+  testMail: (scope: TenantScope, kind: string, message: string): Key => ({ pk: partition(scope), sk: ['TM', slug(kind), id(message)].join('#') }),
+  statementEntry: (scope: TenantScope, movement: string, version: number): Key =>
+    ({ pk: partition(scope), sk: ['STENTRY', id(movement), padded(version, 12)].join('#') }),
+  statementRelease: (scope: TenantScope, movement: string, version: number): Key =>
+    ({ pk: partition(scope), sk: ['STREL', id(movement), padded(version, 12)].join('#') }),
+  statementCash: (scope: TenantScope, payment: string): Key => ({ pk: partition(scope), sk: 'STCASH#' + id(payment) }),
+  statementByPayment: (scope: TenantScope, payment: string, version: number): Key =>
+    ({ pk: partition(scope), sk: ['STPAY', id(payment), padded(version, 12)].join('#') }),
+  deliveryBillingReference: (scope: TenantScope, fingerprint: string): Key => ({ pk: partition(scope), sk: 'DBREF#' + hex(fingerprint) }),
+  deliveryBillingLink: (scope: TenantScope, note: string, billing: string): Key =>
+    ({ pk: partition(scope), sk: `DBLINK#${id(note)}#${id(billing)}` }),
+  deliveryNoteReference: (scope: TenantScope, fingerprint: string): Key => ({ pk: partition(scope), sk: 'DREF#' + hex(fingerprint) }),
+  deliveryNoteCounter: (scope: TenantScope, fiscalYear: number): Key => ({ pk: partition(scope), sk: 'DSEQ#' + year(fiscalYear) }),
+  deliveryNoteNumber: (scope: TenantScope, fingerprint: string): Key => ({ pk: partition(scope), sk: 'DNUM#' + hex(fingerprint) }),
+  deliveryNoteAction: (scope: TenantScope, note: string, version: number): Key =>
+    ({ pk: partition(scope), sk: `DSTEP#${id(note)}#${padded(version, 9)}` }),
+  submissionReference: (scope: TenantScope, reference: string): Key => ({ pk: partition(scope), sk: 'ERPREF#' + hex(reference) }),
+  submissionSource: (scope: TenantScope, sha256: string): Key => ({ pk: partition(scope), sk: 'ERPFILE#' + hex(sha256) }),
+  submissionCorrection: (scope: TenantScope, first: string): Key => ({ pk: partition(scope), sk: 'ERPNEXT#' + id(first) }),
+  selfTrialCounter: (scope: TenantScope, period: number): Key => ({ pk: partition(scope), sk: 'AFTESTSEQ#' + year(period) }),
+  selfTrialNumber: (scope: TenantScope, period: number, sequence: number): Key =>
+    ({ pk: partition(scope), sk: ['AFTESTNUM', year(period), documentNumber(sequence)].join('#') }),
+  selfTrialHistory: (scope: TenantScope, draft: string): Key => ({ pk: partition(scope), sk: 'AFTEST#' + id(draft) }),
+  selfTrialFile: (scope: TenantScope, draft: string, attempt: number): Key =>
+    ({ pk: partition(scope), sk: ['AFTESTXML', id(draft), documentNumber(attempt)].join('#') }),
+  foreignPurchaseDocument: (scope: TenantScope, fingerprint: string): Key => ({ pk: partition(scope), sk: 'FPDOC#' + hex(fingerprint) }),
+  foreignPurchaseFile: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: 'FPFILE#' + hex(digest) }),
+  webhookAlerts: (scope: TenantScope, sub: string): Key => ({ pk: partition(scope), sk: 'WAS#' + sha256(subject(sub)) }),
+  recurrenceReference: (scope: TenantScope, fingerprint: string): Key => ({ pk: partition(scope), sk: 'RCREF#' + hex(fingerprint) }),
+  recurrenceSource: (scope: TenantScope, invoice: string): Key => ({ pk: partition(scope), sk: 'RCSRC#' + id(invoice) }),
+  recurrenceDate: (scope: TenantScope, invoice: string, date: string): Key =>
+    ({ pk: partition(scope), sk: 'RCDATE#' + id(invoice) + '#' + part(date) }),
+  recurrenceStep: (scope: TenantScope, schedule: string, version: number): Key =>
+    ({ pk: partition(scope), sk: 'RCSTEP#' + id(schedule) + '#' + String(version).padStart(10, '0') }),
+  quoteReference: (scope: TenantScope, fingerprint: string): Key => ({ pk: partition(scope), sk: 'QREF#' + hex(fingerprint) }),
+  statementReference: (scope: TenantScope, fingerprint: string): Key => ({ pk: partition(scope), sk: 'STMREF#' + hex(fingerprint) }),
+  paymentByVersion: (scope: TenantScope, document: string, version: number): Key =>
+    ({ pk: partition(scope), sk: ['CPAY', id(document), padded(version, 12)].join('#') }),
+  paymentReference: (scope: TenantScope, reference: string): Key => ({ pk: partition(scope), sk: 'CREF#' + sha256(part(reference)) }),
+  paymentReversal: (scope: TenantScope, payment: string): Key => ({ pk: partition(scope), sk: 'CREV#' + id(payment) }),
+  collectionChange: (scope: TenantScope, document: string, version: number): Key =>
+    ({ pk: partition(scope), sk: ['CHOLD', id(document), padded(version, 12)].join('#') }),
+  installationReference: (scope: TenantScope, reference: string): Key => ({ pk: partition(scope), sk: 'INSREF#' + sha256(part(reference)) }),
+  usage: (scope: TenantScope, period: string, created: string, resource: string): Key => ({
+    pk: partition(scope), sk: ['USG', part(period), part(created), id(resource)].join('#'),
+  }),
   entity: (scope: TenantScope, type: PartitionType, objectId: string): Key => ({ pk: partition(scope), sk: `${type}#${id(objectId)}` }),
   /** AP11: the attempts of one invoice, in order (the attempt number is zero-padded to sort). */
   transmission: (scope: TenantScope, invoice: string, attempt: number): Key => ({ pk: partition(scope), sk: `TX#${id(invoice)}#${padded(attempt, 4)}` }),
@@ -87,6 +130,39 @@ export const keys = Object.freeze({
   job: (scope: TenantScope, kind: string, jobId: string): Key => ({ pk: partition(scope), sk: `JOB#${slug(kind)}#${id(jobId)}` }),
   /** `series` is the numbering series' ID (`ser_…`). */
   seriesCounter: (scope: TenantScope, series: string, fiscalYear: number): Key => ({ pk: partition(scope), sk: `SERCTR#${id(series)}#${year(fiscalYear)}` }),
+  routeHead: (scope: TenantScope): Key => ({ pk: partition(scope), sk: 'ROUTE' }),
+  routeObservation: (scope: TenantScope, version: number): Key => ({ pk: partition(scope), sk: 'ROBS#' + padded(version, 10) }),
+  numberingOpening: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'NOP#' + id(value) }),
+  numberingRequest: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: 'NREQ#' + hex(digest) }),
+  // An import belongs to an immutable historical journal. It cannot appear in INV, RIN, TX or JOB.
+  statementExport: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'STEXP#' + id(value) }),
+  statementExportClaim: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: 'STXCLAIM#' + hex(digest) }),
+  periodExport: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'PEX#' + id(value) }),
+  preservationHead: (scope: TenantScope): Key => ({ pk: partition(scope), sk: 'PVHEAD' }),
+  preservationAt: (scope: TenantScope, sequence: number): Key => ({ pk: partition(scope), sk: 'PVREC#' + padded(sequence, 12) }),
+  preservationItem: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'PVDOC#' + id(value) }),
+  preservationCommand: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'PVREQ#' + hex(value) }),
+  periodClaim: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: 'PCLAIM#' + hex(digest) }),
+  historicalCreditPool: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'HCPOOL#' + hex(value) }),
+  historicalCreditHead: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'HCHEAD#' + hex(value) }),
+  historicalCreditAt: (scope: TenantScope, value: string, version: number): Key =>
+    ({ pk: partition(scope), sk: 'HCREVIEW#' + hex(value) + '#' + padded(version, 12) }),
+  historicalCreditCommand: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'HCCMD#' + hex(value) }),
+  historyHead: (scope: TenantScope): Key => ({ pk: partition(scope), sk: 'HHEAD' }),
+  historyAt: (scope: TenantScope, sequence: number): Key => ({ pk: partition(scope), sk: `HSEQ#${padded(sequence, 12)}` }),
+  historyClaim: (scope: TenantScope, kind: 'source' | 'reference' | 'sdi' | 'document' | 'request', digest: string): Key =>
+    ({ pk: partition(scope), sk: `HCLAIM#${slug(kind)}#${hex(digest)}` }),
+  purchaseReview: (scope: TenantScope, delivery: string, index: number): Key =>
+    ({ pk: partition(scope), sk: `PREV#${id(delivery)}#${padded(index, 3)}` }),
+  purchaseDecision: (scope: TenantScope, delivery: string, review: string): Key =>
+    ({ pk: partition(scope), sk: `PDEC#${id(delivery)}#${id(review)}` }),
+  customerNotice: (scope: TenantScope, invoice: string, attempt: number, version: number): Key =>
+    ({ pk: partition(scope), sk: `MCNOTE#${id(invoice)}#${padded(attempt, 4)}#${padded(version, 12)}` }),
+  customerNoticeHead: (scope: TenantScope, invoice: string, attempt: number): Key =>
+    ({ pk: partition(scope), sk: `MCHEAD#${id(invoice)}#${padded(attempt, 4)}` }),
+  purchaseClassification: (scope: TenantScope, purchase: string, version: number): Key =>
+    ({ pk: partition(scope), sk: `PCAT#${id(purchase)}#${padded(version, 12)}` }),
+  purchaseClaim: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: `PUNQ#${hex(digest)}` }),
   purchaseCounter: (scope: TenantScope, fiscalYear: number): Key => ({ pk: partition(scope), sk: `RINCTR#${year(fiscalYear)}` }),
   sandboxClock: (scope: TenantScope): Key => {
     if (scope.mode !== 'test') throw new InvalidKeyError('The sandbox clock exists in test mode only');
@@ -100,14 +176,23 @@ export const keys = Object.freeze({
   customerVat: (scope: TenantScope, countryCode: string, vat: string, customer: string): Key => ({ pk: partition(scope), sk: `XCV#${country(countryCode)}${vatCode(vat)}#${id(customer)}` }),
   idempotency: (scope: TenantScope, method: string, path: string, idempotencyKey: string): Key => ({ pk: `${idempotencyPartition(scope)}#${sha256(`${method} ${path} ${idempotencyKey}`)}`, sk: 'IDEMP' }),
   // Global items: read and written by workers and the auth layer only (§5.1)
+  // Channel operators only. No account, tenant, file name, VAT number or API route can select a case.
+  incomingCases: (channel: string) => `SDICASE#${hex(channel)}`,
+  incomingCaseFilter: (day: string) => `CASE#${civilDate(day)}#`,
+  incomingCaseBacklog: 'OPEN#',
+  incomingCaseHistory: (day: string, arrival: string) => `LOG#${civilDate(day)}#${hex(arrival)}#`,
+  incomingCase: (channel: string, day: string, arrival: string): Key =>
+    ({ pk: `SDICASE#${hex(channel)}`, sk: `CASE#${civilDate(day)}#${hex(arrival)}` }),
+  incomingCaseOpen: (channel: string, day: string, arrival: string): Key =>
+    ({ pk: `SDICASE#${hex(channel)}`, sk: `OPEN#${civilDate(day)}#${hex(arrival)}` }),
+  incomingCaseEntry: (channel: string, day: string, arrival: string, version: number): Key =>
+    ({ pk: `SDICASE#${hex(channel)}`, sk: `LOG#${civilDate(day)}#${hex(arrival)}#${padded(version, 12)}` }),
   apiKeyLookup: (secretSha256: string): Key => ({ pk: `APIKEY#${hex(secretSha256)}`, sk: 'KEY' }),
   /** One verified company per partita IVA (SEC-01): eleven digits, without the `IT` prefix. */
   vatClaim: (vatNumber: string): Key => ({ pk: `VATCLAIM#IT${partitaIva(vatNumber)}`, sk: 'CLAIM' }),
   /** FISC-11: the transmitter's `<country><id>`, then the 5-character progressive. */
   fileName: (prefix: string, chars: string): Key => ({ pk: `FNAME#${fileNamePrefix(prefix)}#${fileNameProgressive(chars)}`, sk: 'USED' }),
-  inviteCode: (codeSha256: string): Key => ({ pk: `INVCODE#${hex(codeSha256)}`, sk: 'CODE' }),
-  /** One acceptance of a legal text (PR-24): `<document>#<version>`, the version being the text's publication date. */
-  consent: (sub: string, document: string, version: string): Key => ({ pk: consentPartition(sub), sk: `${slug(document)}#${civilDate(version)}` }),
+  ...identityKeys,
   pointer: (kind: 'PREF' | 'SDIID' | 'ROUTE', provider: string, env: string, value: string): Key => ({ pk: `${kind}#${slug(provider)}#${slug(env)}#${part(value)}`, sk: 'PTR' }),
   providerEvent: (provider: string, env: string, dedupeKey: string): Key => ({ pk: `PEVT#${slug(provider)}#${slug(env)}#${part(dedupeKey)}`, sk: 'PEVT' }),
   rateBucket: (bucket: string): Key => ({ pk: `RATE#${part(bucket)}`, sk: 'STATE' }),
@@ -180,3 +265,68 @@ export function writeZone(scope: TenantScope, key: Key): WriteZone {
   if ((key.pk.startsWith('FNAME#') && key.sk === 'USED') || (key.pk.startsWith('VATCLAIM#') && key.sk === 'CLAIM')) return 'guard';
   throw new InvalidKeyError('This item is outside the scope of the unit of work');
 }
+
+/** Stable table queries also work immediately after a review, without waiting for an index refresh. */
+/** Access reports read the same primary rows as runtime authorization. */
+const accessPrefixes = { members: 'MEMBER#', invitations: 'INVITE#', keys: 'KEY#', installations: 'INS#', webhooks: 'WE#' };
+export type AccessSource = keyof typeof accessPrefixes;
+export function accessQuery(scope: AccountScope | TenantScope, source: AccessSource) {
+  if (!Object.hasOwn(accessPrefixes, source) || (!('company' in scope) && source !== 'members' && source !== 'keys')) {
+    throw new InvalidKeyError('Invalid access list');
+  }
+  const pk = !('company' in scope) ? account(scope)
+    : source === 'installations' || source === 'webhooks' ? partition(scope) : company(scope);
+  return { pk, sk: { prefix: accessPrefixes[source] }, order: 'asc' as const };
+}
+
+/** Only primary, scoped rows can contribute to a period. No global, GSI or outbox scans. */
+export const BOOK_PREFIXES = ['INV', 'TX', 'CREDIT', 'CLINK', 'RIN', 'PREV', 'PUR', 'PCAT', 'COL', 'PAY', 'CHOLD'] as const;
+export type BookPrefix = typeof BOOK_PREFIXES[number];
+export const booksQuery = (scope: TenantScope, prefix: BookPrefix) => {
+  if (!BOOK_PREFIXES.includes(prefix)) throw new InvalidKeyError('Invalid journal');
+  return { pk: partition(scope), sk: { prefix: prefix + '#' }, order: 'asc' as const };
+};
+export const routeObservations = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'ROBS#' }, order: 'desc' as const });
+export const openingQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'NOP#' }, order: 'desc' as const });
+export const importedRecordsQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'IMP#' }, order: 'asc' as const });
+export const historicalCreditQuery = (scope: TenantScope, value: string) =>
+  ({ pk: partition(scope), sk: { prefix: 'HCREVIEW#' + hex(value) + '#' }, order: 'desc' as const });
+export const preservationQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'PVREC#' }, order: 'desc' as const });
+export const STATEMENT_PREFIXES = ['STM', 'STMREF', 'STENTRY', 'STREL', 'STPAY', 'STCASH', 'PAY', 'CREV'] as const;
+export type StatementPrefix = typeof STATEMENT_PREFIXES[number];
+export const statementBooksQuery = (scope: TenantScope, prefix: StatementPrefix) => {
+  if (!STATEMENT_PREFIXES.includes(prefix)) throw new InvalidKeyError('Invalid statement journal');
+  return { pk: partition(scope), sk: { prefix: prefix + '#' }, order: 'asc' as const };
+};
+export const statementExportQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'STEXP#' }, order: 'desc' as const });
+export const periodQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'PEX#' }, order: 'desc' as const });
+export const creditLinksQuery = (scope: TenantScope, document: string) =>
+  ({ pk: partition(scope), sk: { prefix: 'CLINK#' + id(document) + '#' }, order: 'asc' as const });
+export const communicationQuery = (scope: TenantScope, kind: string, invoice?: string) =>
+  ({ pk: partition(scope), sk: { prefix: (invoice ? 'ICOM#' + id(invoice) : 'TM') + '#' + slug(kind) + '#' }, order: 'desc' as const });
+export const statementActivityQuery = (scope: TenantScope, source: 'movement' | 'payment', object: string) =>
+  ({ pk: partition(scope), sk: { prefix: (source === 'movement' ? 'STENTRY#' : 'STPAY#') + id(object) + '#' }, order: 'desc' as const });
+export const deliveryBillingsFor = (scope: TenantScope, note: string) =>
+  ({ pk: partition(scope), sk: { prefix: `DBLINK#${id(note)}#` }, order: 'desc' as const });
+export const deliveryNoteQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'DDT#' }, order: 'desc' as const });
+export const requestLogQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'REQ#' }, order: 'desc' as const });
+export const submissionQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'ERP#' }, order: 'desc' as const });
+export const foreignPurchaseQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'FPUR#' }, order: 'desc' as const });
+export const recurringQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'RCR#' }, order: 'desc' as const });
+export const quoteQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'QTE#' }, order: 'desc' as const });
+export const statementQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'STM#' }, order: 'desc' as const });
+export const paymentQuery = (scope: TenantScope, document: string) =>
+  ({ pk: partition(scope), sk: { prefix: 'CPAY#' + id(document) + '#' }, order: 'desc' as const });
+export const installationQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'INS#' }, order: 'desc' as const });
+export const usageQuery = (scope: TenantScope, period: string) => ({
+  pk: partition(scope), sk: { prefix: 'USG#' + part(period) + '#' }, order: 'asc' as const,
+});
+export const purchaseQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'PUR#' }, order: 'desc' as const });
+export const currentPurchaseReviews = (scope: TenantScope, delivery: string) =>
+  ({ pk: partition(scope), sk: { prefix: `PREV#${id(delivery)}#` }, order: 'asc' as const });
+export const customerNoticeQuery = (scope: TenantScope, invoice: string, attempt: number) =>
+  ({ pk: partition(scope), sk: { prefix: `MCNOTE#${id(invoice)}#${padded(attempt, 4)}#` }, order: 'desc' as const });
+export const classificationQuery = (scope: TenantScope, purchase: string) =>
+  ({ pk: partition(scope), sk: { prefix: `PCAT#${id(purchase)}#` }, order: 'desc' as const });
+export const decisionQuery = (scope: TenantScope, delivery: string) =>
+  ({ pk: partition(scope), sk: { prefix: `PDEC#${id(delivery)}#` }, order: 'desc' as const });

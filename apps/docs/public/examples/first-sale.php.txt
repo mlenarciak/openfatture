@@ -1,0 +1,129 @@
+<?php
+// PHP 8.1+ CLI with HTTPS streams. No Composer packages. Download outside your web root.
+declare(strict_types=1);
+
+final class CheckFailed extends RuntimeException {}
+function checkResult(bool $condition, string $problem): void {
+    if (!$condition) {
+        throw new CheckFailed($problem);
+    }
+}
+
+function httpsRequest(string $url, array $options): array {
+    $stream = @fopen($url, 'rb', false, stream_context_create($options));
+    checkResult(is_resource($stream), 'Network error. Inspect the invoice and reuse the same reference.');
+    try {
+        $raw = stream_get_contents($stream, 1048577);
+        $info = stream_get_meta_data($stream);
+    } finally {
+        fclose($stream);
+    }
+    checkResult(!$info['timed_out'] && is_string($raw) && strlen($raw) <= 1048576, 'Response interrupted or too large');
+    $headers = $info['wrapper_data'] ?? [];
+    checkResult((bool)preg_match('~^HTTP/\S+\s+(\d{3})\b~', $headers[0] ?? '', $matches), 'Invalid HTTP response');
+    $status = (int)$matches[1];
+    if ($status < 200 || $status >= 300) {
+        $request = '';
+        foreach ($headers as $header) {
+            if (preg_match('/^x-request-id:\s*(req_[0-9A-Z]{26})$/iD', $header, $match)) {
+                $request = ' ' . $match[1];
+            }
+        }
+        throw new CheckFailed('HTTP ' . $status . $request);
+    }
+    return json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
+}
+
+function firstSale(string $key, string $company, string $reference, callable $transport, string $outcome = 'RC'): array {
+    $expected = ['RC' => 'delivered', 'MC' => 'not_delivered', 'NS' => 'rejected'];
+    checkResult(isset($expected[$outcome]), 'OF_OUTCOME must be RC, MC or NS');
+    checkResult((bool)preg_match('/^of_test_[a-zA-Z0-9]{38}$/D', $key), 'Set OPENFATTURE_API_KEY to a company test key');
+    checkResult((bool)preg_match('/^cmp_[0-9A-HJKMNP-TV-Z]{26}$/D', $company), 'Set OF_COMPANY');
+    checkResult((bool)preg_match('/^demo-[a-zA-Z0-9-]{6,48}$/D', $reference), 'Set OF_REFERENCE to a stable demo-… value');
+
+    $api = static function (string $path, ?array $body = null, ?string $action = null) use ($key, $company, $reference, $transport): array {
+        $headers = [
+            'Authorization: Bearer ' . $key, 'OpenFatture-Version: 2026-12-01',
+            'OpenFatture-Company: ' . $company, 'OpenFatture-Mode: test', 'Accept: application/json',
+        ];
+        $http = ['method' => $body === null ? 'GET' : 'POST', 'timeout' => 20, 'ignore_errors' => true,
+                 'follow_location' => 0, 'max_redirects' => 0];
+        if ($body !== null) {
+            $headers[] = 'Content-Type: application/json';
+            $http['content'] = json_encode($body, JSON_THROW_ON_ERROR);
+        }
+        if ($action !== null) $headers[] = 'Idempotency-Key: ' . $reference . '-' . $action;
+        if ($action === 'send') $headers[] = 'If-Match: "1"';
+        $http['header'] = $headers;
+        return $transport('https://api.openfatture.com/v1' . $path, [
+            'http' => $http, 'ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'allow_self_signed' => false],
+        ]);
+    };
+    $credential = $api('/me')['credential'] ?? [];
+    $grants = $credential['scopes'] ?? null;
+    $required = ['company:read', 'invoices:write', 'invoices:issue', 'invoices:send'];
+    checkResult(($credential['type'] ?? null) === 'api_key' && ($credential['kind'] ?? null) === 'operational'
+        && ($credential['agent'] ?? null) === false && ($credential['livemode'] ?? null) === false
+        && ($credential['company'] ?? null) === $company && is_array($grants)
+        && !array_diff($required, $grants) && !array_diff($grants, [...$required, 'invoices:read']), 'Check key scope and company');
+    $business = $api('/company');
+    checkResult(($business['id'] ?? null) === $company && ($business['sandbox_only'] ?? null) === true, 'Select a sandbox-only company');
+    $settings = $api('/company/profile?mode=test');
+    $profile = $settings['profile'] ?? [];
+    checkResult(($settings['livemode'] ?? null) === false && ($settings['company'] ?? null) === $company
+        && ($profile['segment'] ?? null) === 'societa' && ($profile['legal_form'] ?? null) === 'srl'
+        && ($profile['tax_regime'] ?? null) === 'RF01', 'Select the SRL developer preset');
+
+    $input = [
+        'client_reference_id' => $reference, 'expected_total' => '122.00',
+        'customer' => ['type' => 'it_business', 'name' => 'Cliente Sintetico S.r.l.', 'vat_number' => '12352081991',
+            'address' => ['street' => 'Via degli Esempi', 'street_number' => '3', 'postal_code' => '20100', 'city' => 'Milano', 'province' => 'MI'],
+            'delivery' => ['recipient_code' => 'RC00000']],
+        'lines' => [['description' => 'Servizio di prova ' . $outcome, 'unit_price' => '100.00', 'vat' => ['rate' => '22.00']]],
+    ];
+    $preview = $api('/invoices/preview', $input);
+    $hash = $preview['review_hash'] ?? '';
+    $totals = $preview['totals'] ?? [];
+    checkResult(($preview['object'] ?? null) === 'invoice_preview' && ($preview['livemode'] ?? null) === false
+        && ($totals['taxable'] ?? null) === '100.00' && ($totals['vat'] ?? null) === '22.00'
+        && ($totals['document_total'] ?? null) === '122.00' && ($totals['amount_payable'] ?? null) === '122.00'
+        && preg_match('/^[a-f0-9]{64}$/D', $hash), 'Review the preview');
+    $invoice = $api('/invoices', $input, 'draft');
+    $id = $invoice['id'] ?? '';
+    checkResult((bool)preg_match('/^inv_[0-9A-HJKMNP-TV-Z]{26}$/D', $id), 'Check invoice ID');
+    $path = '/invoices/' . $id;
+    $confirm = static function (array $doc) use ($id, $reference) {
+        checkResult(($doc['object'] ?? null) === 'invoice' && ($doc['id'] ?? null) === $id && ($doc['livemode'] ?? null) === false
+            && ($doc['client_reference_id'] ?? null) === $reference
+            && ($doc['totals']['document_total'] ?? null) === '122.00', 'Check the saved invoice');
+    };
+    $confirm($invoice);
+    if (($invoice['status'] ?? null) === 'draft') {
+        checkResult(($invoice['version'] ?? null) === 1 && ($invoice['review_hash'] ?? null) === $hash, 'Draft changed. Check the workspace');
+        $sent = $api($path . '/send', ['finalize' => true, 'expected_review_hash' => $hash, 'expected_total' => '122.00',
+            'test_scenario' => $outcome === 'NS' ? ['outcome' => 'NS', 'errors' => ['00423']] : ['outcome' => $outcome]], 'send');
+        checkResult(($sent['invoice'] ?? null) === $id && ($sent['livemode'] ?? null) === false
+            && ($sent['status'] ?? null) === 'submitting', 'Check submission in the workspace');
+    }
+    // A replay can return an invoice in a later state. Never queue another send.
+    for ($n = 0; $n < 10; ++$n) {
+        $invoice = $api($path);
+        $confirm($invoice);
+        $status = $invoice['status'] ?? '';
+        if (!in_array($status, ['submitting', 'submitted'], true)) break;
+        if ($n < 9) sleep(1);
+    }
+    $number = $invoice['number'] ?? null;
+    checkResult(is_string($number) && in_array($status, ['submitting', 'submitted', $expected[$outcome]], true), 'Review the outcome in the workspace');
+    return compact('reference', 'id', 'number', 'outcome', 'status') + ['total' => '122.00', 'livemode' => false];
+}
+
+if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
+    try {
+        echo json_encode(firstSale((string)getenv('OPENFATTURE_API_KEY'), (string)getenv('OF_COMPANY'),
+            (string)getenv('OF_REFERENCE'), 'httpsRequest', getenv('OF_OUTCOME') === false ? 'RC' : (string)getenv('OF_OUTCOME')), JSON_THROW_ON_ERROR), PHP_EOL;
+    } catch (Throwable $e) {
+        fwrite(STDERR, ($e instanceof CheckFailed ? $e->getMessage() : 'Request interrupted. Check the workspace and reuse the same reference.') . PHP_EOL);
+        exit(1);
+    }
+}

@@ -8,6 +8,9 @@ import { operationRegimes, supportsOperationRegimes, type InvoiceCriticalProfile
 import { invoiceIssue, type InvoiceIssue } from './issues.js';
 import type { Invoice, InvoiceDocumentType, LineVat } from './model.js';
 
+/** Only these document types can carry an additional operation regime. */
+export const operationDocumentTypes: readonly InvoiceDocumentType[] = ['TD01', 'TD04', 'TD05'];
+
 /** The legacy renderer can still take a minimal issuer for an ordinary document. */
 export type RegimeProfile = Pick<InvoiceCriticalProfile, 'tax_regime' | 'ordinario'>
   & Partial<Pick<InvoiceCriticalProfile, 'segment' | 'legal_form' | 'activity_kind' | 'identity' | 'rea'>>;
@@ -65,7 +68,7 @@ export function checkOperationRegime(
   }
   // In particular, do not treat a travel deposit as an ordinary TD02 advance. See DPR 633/1972,
   // art. 74-ter c. 7 and TU IVA art. 141 on timing. Self-billed commissions need a different flow.
-  if (!['TD01', 'TD04', 'TD05'].includes(documentType)) fail('operation_regime.document_type', '/document_type', { operation_regime: operation });
+  if (!operationDocumentTypes.includes(documentType)) fail('operation_regime.document_type', '/document_type', { operation_regime: operation });
 
   const allowed: readonly Natura[] = operation === 'RF11' ? ['N5', 'N2.2', 'N3.6', 'N1'] : ['N4'];
   const natures = new Set<Natura>();

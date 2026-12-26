@@ -295,8 +295,8 @@ describe('/v1 helpers', () => {
     for (const [code, entry] of Object.entries(PROBLEM_CATALOG)) {
       expect(code).toMatch(/^[a-z][a-z_]+$/);
       for (const text of [entry.title, entry.detail]) { expect(text.en.length).toBeGreaterThan(0); expect(text.it.length).toBeGreaterThan(0); expect(text.it).not.toBe(text.en); }
-      // A concurrent change (409) can succeed when sent again: the PATCH re-applies to the new state.
-      expect(entry.retryable).toBe(entry.status >= 500 || entry.status === 429 || code === 'request_blocked' || code === 'concurrent_modification');
+      // Retry a concurrent PATCH against the new state. Retry a busy action using the very same key and payload.
+      expect(entry.retryable).toBe(entry.status >= 500 || entry.status === 429 || code === 'request_blocked' || code === 'concurrent_modification' || code === 'idempotency_request_in_progress');
     }
     expect(PROBLEM_CATALOG.live_mode_not_activated.status).toBe(403);
     expect(PROBLEM_CATALOG.provider_unavailable.status).toBe(503);

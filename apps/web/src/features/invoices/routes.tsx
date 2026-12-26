@@ -3,11 +3,11 @@
  * `/fatture` (the list), `/fatture/nuova` and `/fatture/:id` (the editor for a draft, else the invoice with its
  * status timeline), `/clienti`. The real workspace only mounts its explicitly scoped routes.
  */
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from '@tanstack/react-router';
 import { useQuery, type Query } from '@tanstack/react-query';
 import { DirectSession, useBilling } from './billing';
-import { ordinary } from './direct-action';
+import { directDocument, limitedDraft } from './direct-action';
 import { FilePlus2, LoaderCircle, RefreshCw } from 'lucide-react';
 import { unwrap } from '@/api/v1-client';
 import { errorMessage, getI18n, useI18n } from '@/i18n';
@@ -26,6 +26,12 @@ import { TextField } from '@/components/form-fields';
 import { Pager, usePages } from './pagination';
 import { canCopy, IN_FLIGHT, nextListRefresh, STATUSES, statusLabel, type Invoice, type InvoiceListItem, type Status } from './model';
 import { euro } from './money';
+
+const Deliveries = lazy(() => import('./deliveries'));
+const Foreign = lazy(() => import('./foreign'));
+const Recurring = lazy(() => import('./recurring'));
+const Quotes = lazy(() => import('./quotes'));
+const Balances = lazy(() => import('./balances'));
 
 /** A page's title: the page names the tab after it (WCAG 2.4.2), marked as a test in test mode; InvoiceRoutes moves focus to it on a new page. */
 export function PageTitle({ children, text }: { children: ReactNode; text: string }) {
@@ -54,10 +60,12 @@ export function Pending() {
 export function InvoiceRoutes({ company, path }: { company: string; path: string }) {
   const rights = useRights();
   const root = useRef<HTMLDivElement>(null);
-  const [area, id] = path.split('/').filter(Boolean);
-  const page = area === 'ricevute' ? 'received' : area === 'catalogo' ? 'products' : area === 'profilo' ? 'profile' : area === 'clienti' ? 'customers' : id ? 'invoice' : 'list';
+  const [area, item, sub] = path.split('/').filter(Boolean);
+  const schedules = area === 'fatture' && item === 'ricorrenti';
+  const id = schedules ? sub : item;
+  const page = area === 'estero' ? 'foreign' : schedules ? 'recurring' : area === 'ddt' ? 'deliveries' : area === 'preventivi' ? 'quotes' : area === 'scadenziario' ? 'balances' : area === 'ricevute' ? 'received' : area === 'catalogo' ? 'products' : area === 'profilo' ? 'profile' : area === 'clienti' ? 'customers' : id ? 'invoice' : 'list';
   const shown = useRef<string>(undefined);
-  const current = page === 'invoice' ? `invoice:${id}` : page;
+  const current = page === 'foreign' ? 'foreign:' + (id ?? 'list') : schedules ? 'recurring:' + (id ?? 'list') : page === 'deliveries' ? 'delivery:' + (id ?? 'list') : page === 'quotes' ? 'quotes:' + (id ?? 'list') : page === 'invoice' ? `invoice:${id}` : page;
   useEffect(() => {
     const previous = shown.current;
     shown.current = current;
@@ -66,7 +74,12 @@ export function InvoiceRoutes({ company, path }: { company: string; path: string
     root.current?.querySelector<HTMLElement>('h1')?.focus();
   }, [current]);
   return <div ref={root} className="invoice-workspace" data-page={page}>
-    {page === 'received' ? <ReceivedFiles company={company} />
+    {page === 'foreign' ? <Suspense fallback={<Pending />}><Foreign key={company + '/' + current} company={company} id={id} /></Suspense>
+      : page === 'recurring' ? <Suspense fallback={<Pending />}><Recurring key={company + '/' + current} company={company} id={id} /></Suspense>
+      : page === 'deliveries' ? <Suspense fallback={<Pending />}><Deliveries key={company + '/' + current} company={company} id={id} /></Suspense>
+      : page === 'quotes' ? <Suspense fallback={<Pending />}><Quotes key={company + '/' + current} company={company} id={id} /></Suspense>
+      : page === 'balances' ? <Suspense fallback={<Pending />}><Balances company={company} /></Suspense>
+      : page === 'received' ? <ReceivedFiles company={company} />
       : page === 'profile' ? <ProfilePage company={company} writable={rights.editProfile} invoices={rights.invoices} />
       : page === 'products' ? <CataloguePage company={company} />
         : page === 'customers' ? <CustomersPage company={company} writable={rights.editCustomers} />
@@ -98,7 +111,7 @@ function InvoiceRoute({ company, id, writable }: { company: string; id?: string;
 function InvoiceScreen({ company, id, writable }: { company: string; id?: string; writable: boolean }) {
   const rights = useRights();
   const { t } = useI18n();
-  const { api, live, keys, invoiceAt } = useBilling(company);
+  const { api, live, session, keys, invoiceAt } = useBilling(company);
   // Practice copy actions do not cross into live mode.
   const source = useLocation({ select: value => live ? undefined : value.state.copyInvoice });
   const readId = id ?? source;
@@ -145,13 +158,24 @@ function InvoiceScreen({ company, id, writable }: { company: string; id?: string
   if (invoice.error && !invoice.data) return <div ref={root}><PageTitle text={t('invoices.page.loading')}>{t('invoices.page.loading')}</PageTitle><Failure error={invoice.error} retry={() => void invoice.refetch()} /></div>;
   if (!id && invoice.data && !canCopy(invoice.data)) return <PageTitle text={t('invoices.tools.unsupported')}>{t('invoices.tools.unsupported')}</PageTitle>;
   const refresh = invoice.fetchStatus === 'paused' ? t('invoices.explain.offline') : invoice.error ? t('invoices.explain.retrying') : undefined;
-  const editable = writable && (!invoice.data?.origin_invoice || rights.send);
-  return <div ref={root}>{id && invoice.data && (!editable || invoice.data.status !== 'draft' || (live && !ordinary(invoice.data))) ? <InvoiceDetail key={invoice.data.id + '/' + String(editing)} company={company} invoice={invoice.data} refresh={refresh} /> : <Editor key={mine} company={company} source={id ? undefined : invoice.data} invoice={id ? invoice.data : undefined} onCreated={created => { if (mine === generation.current) adopted.current = created; }} />}</div>;
+  const editable = writable && (!invoice.data?.origin_deliveries || rights.customers) && (!invoice.data?.origin_invoice || rights.send) &&
+    (!invoice.data?.origin_import || (rights.manages && rights.send));
+  const supported = !live || !invoice.data || (session?.opened.fiscal ? directDocument(invoice.data, session.opened.fiscal) : limitedDraft(invoice.data));
+  return <div ref={root}>{id && invoice.data && (!editable || invoice.data.status !== 'draft' || !supported) ? <InvoiceDetail key={invoice.data.id + '/' + String(editing)} company={company} invoice={invoice.data} refresh={refresh} /> : <Editor key={mine} company={company} source={id ? undefined : invoice.data} invoice={id ? invoice.data : undefined} onCreated={created => { if (mine === generation.current) adopted.current = created; }} />}</div>;
 }
+
+const History = lazy(() => import('./history'));
+const CompareXml = lazy(() => import('./compare-xml'));
+const TestMail = lazy(async () => ({ default: (await import('./activity')).TestMail }));
+const Exceptions = lazy(() => import('./exceptions'));
 
 function InvoiceList({ company, writable }: { company: string; writable: boolean }) {
   const { api, live, keys, check } = useBilling(company);
   const target = live ? '/reale/fatture/$id' : '/fatture/$id';
+  const { compare, history, communications, recurring } = useRights();
+  const fromStudio = useLocation({ select: item => item.state.workspaceCompany === company && item.state.reviewQueue === 'transmission_exception_summary' });
+  const [tool, setTool] = useState<'exceptions' | 'compare' | 'history' | 'mailbox' | undefined>(fromStudio ? 'exceptions' : undefined);
+  const toggle = (name: typeof tool) => setTool(tool === name ? undefined : name);
   const { t, locale, date } = useI18n();
   const [status, setStatus] = useState<Status | ''>('');
   const [from, setFrom] = useState('');
@@ -199,6 +223,13 @@ function InvoiceList({ company, writable }: { company: string; writable: boolean
   return <div className="invoice-page">
     <div className="page-heading"><PageTitle text={title}>{title}</PageTitle>
       <div className="flex flex-wrap gap-2">
+        <Button variant="outline" aria-expanded={tool === 'exceptions'} onClick={() => toggle('exceptions')}>{t('exceptions.title')}</Button>
+        {!live && communications && <Button variant="outline" aria-expanded={tool === 'mailbox'} onClick={() => toggle('mailbox')}>{t('activity.mailbox')}</Button>}
+        {recurring && <Button variant="outline" asChild><Link to={live ? '/reale/fatture/ricorrenti' : '/fatture/ricorrenti'} state={{ workspaceCompany: company }}>
+          {t('recurring.title')}
+        </Link></Button>}
+        {history && <Button variant="outline" aria-expanded={tool === 'history'} onClick={() => toggle('history')}>{t('archive.title')}</Button>}
+        {compare && <Button variant="outline" aria-expanded={tool === 'compare'} onClick={() => toggle('compare')}>{t('files.compare')}</Button>}
         {live && <Button variant="outline" disabled={invalid || list.isFetching} onClick={() => void list.refetch()}>
           <RefreshCw aria-hidden="true" size={16} />{t('received.refresh')}
         </Button>}
@@ -206,6 +237,10 @@ function InvoiceList({ company, writable }: { company: string; writable: boolean
       </div>
     </div>
     <p className="onboarding-lead">{t(live ? 'direct.list' : 'invoices.list.lead')}</p>
+    {!live && communications && tool === 'mailbox' && <Suspense fallback={<Pending />}><TestMail key={company} company={company} /></Suspense>}
+    {history && tool === 'history' && <Suspense fallback={<Pending />}><History key={company + live} company={company} /></Suspense>}
+    {compare && tool === 'compare' && <Suspense fallback={<Pending />}><CompareXml key={company + live} company={company} /></Suspense>}
+    {tool === 'exceptions' && <Suspense fallback={<Pending />}><Exceptions key={company + live} company={company} /></Suspense>}
     {live ? <details className="invoice-filter-panel">
       <summary>{t(filtered ? 'direct.filtersActive' : 'direct.filters')}</summary>
       {filters}

@@ -3,6 +3,7 @@ import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import type { Locale } from '@openfatture/domain/codes';
 import { LOCALES } from '../../../../code-lists';
 import { downloadUrl, groupName, mediaTypes, operationHref, operations, typeOf, version, type Operation } from '../../../../api-contract';
+import { describeTest } from '../../../../api-testing';
 import { tip } from '../../../../api-tips';
 import ApiConstraints from '../../../../components/ApiConstraints.astro';
 import ApiBody from '../../../../components/ApiBody.astro';
@@ -16,8 +17,10 @@ const { locale, op } = Astro.props;
 const it = locale === 'it';
 const base = '/docs/' + locale + '/api/';
 const note = tip(op.id, locale);
+const trial = describeTest(op, locale);
 const related = operations.filter(entry => entry.group === op.group && entry.id !== op.id);
-const condition = ['OpenFatture-Company', 'OpenFatture-Mode', 'Idempotency-Key'];
+const condition = ['OpenFatture-Company', 'OpenFatture-Mode'];
+if (op.id === 'createCompany') condition.push('Idempotency-Key');
 const inputs = { path: it ? 'percorso' : 'path', query: 'query', header: it ? 'intestazione' : 'header' };
 const auth = op.auth.length ? op.auth.join(' / ') : op.group === 'Session'
   ? (it ? 'Accesso PKCE' : 'PKCE sign-in')
@@ -39,7 +42,11 @@ const auth = op.auth.length ? op.auth.join(' / ') : op.group === 'Session'
         <dt>{it ? 'Permessi API' : 'API scopes'}</dt>
         <dd>{op['x-openfatture-scopes']!.map(scope => <code>{scope}</code>)}</dd>
       </div>}
+      <div><dt>{it ? 'Effetto in test' : 'Effect in test'}</dt>
+        <dd><a href={base + 'testing/#' + op.id}>{trial.effect}</a> · {trial.scope}</dd>
+      </div>
     </dl>
+    <p data-test-exercise>{trial.note}</p>
     <p><a href={base + 'requests/'}>{it ? 'Sessione, modalità e permessi' : 'Session, mode and permissions'}</a>
       {' · '}<a href={base + 'keys/'}>{it ? 'Chiavi e deleghe' : 'Keys and delegation'}</a>
       {' · '}<a href={downloadUrl} download="openapi.v1.yaml">{it ? 'Scarica OpenAPI' : 'Download OpenAPI'}</a></p>

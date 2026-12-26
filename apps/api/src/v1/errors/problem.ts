@@ -3,6 +3,11 @@ import { z } from 'zod';
 import { safeRequestPath } from '../key-url.js';
 import { fill, PROBLEM_CATALOG, problemType, type Locale, type ProblemCode } from './catalog.js';
 
+// The error formatter is also type-checked without the HTTP router by the docs build.
+declare module 'fastify' {
+  interface FastifyRequest { locale?: Locale }
+}
+
 /** One entry of `errors[]`: a JSON Pointer into the body, or the name of a path, query or header parameter. */
 export interface ProblemItem { pointer?: string; invoice_pointer?: string; parameter?: string; code: string; detail: string; sdi_code?: string; fatturapa_path?: string; source_url?: string }
 

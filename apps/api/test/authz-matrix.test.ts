@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { InjectOptions } from 'fastify';
-import { COMPANY_ROLES, type AccountRole, type CompanyRole, type Mode } from '../src/repo/index.js';
+import { accountScope, membershipItems, tenantScope, COMPANY_ROLES, type AccountRole, type CompanyRole, type Mode } from '../src/repo/index.js';
 import { ACTIONS, authorize, requireLiveActivated, type Action, type AuthzContext, type AuthzSubject } from '../src/v1/authz.js';
 import { createSyntheticIdentifiers } from '@openfatture/domain';
 import { handle } from '@openfatture/fatturapa-worker/handler';
-import { harness, pathF } from './support/companies.js';
+import { harness, NOW, pathF } from './support/companies.js';
 
 // The authorization matrix of plan §5.2, written out here as the oracle, independently of src/v1/authz.ts. Every
 // action is checked for every role, account role, mode, key kind, scope set and condition; the routes that exist are
@@ -26,6 +26,7 @@ interface Row {
 }
 const ROWS: Record<Action, Row> = {
   'invoices.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'invoices:read', alsoKey: 'invoices:write', thirdKey: 'invoices:issue' },
+  'received_invoices.review': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'received_invoices:review' },
   'received_invoices.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'received_invoices:read' },
   'customers.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'customers:read', alsoKey: 'customers:write' },
   'company.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'company:read', alsoKey: 'company:write' },
@@ -37,7 +38,36 @@ const ROWS: Record<Action, Row> = {
   'invoices.finalize': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'invoices:issue' },
   'invoices.send': { roles: ['y', 'y', 'no_approval', 'not_own_4eyes', 'n', 'n'], key: 'invoices:send', approval: true },
   'invoices.notes': { roles: ['y', 'y', 'no_approval', 'y', 'n', 'n'], key: 'invoices:send', approval: true },
+  'invoice_submissions.preview': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'invoice_submissions:read' },
+  'transmissions.acknowledge': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'transmissions:write' },
+  'delivery_notes.read': { roles: ['y', 'y', 'n', 'y', 'y', 'n'], key: 'delivery_notes:read', alsoKey: 'delivery_notes:write', thirdKey: 'delivery_notes:issue' },
+  'delivery_notes.write': { roles: ['y', 'y', 'n', 'y', 'n', 'n'], key: 'delivery_notes:write' },
+  'delivery_notes.issue': { roles: ['y', 'y', 'n', 'y', 'n', 'n'], key: 'delivery_notes:issue' },
+  'self_invoices.read': { roles: ['y', 'y', 'n', 'y', 'y', 'n'], key: 'self_invoices:read', alsoKey: 'self_invoices:write' },
+  'self_invoices.write': { roles: ['y', 'y', 'n', 'y', 'n', 'n'], key: 'self_invoices:write' },
+  'recurring_invoices.read': { roles: ['y', 'y', 'n', 'y', 'y', 'n'], key: 'recurring_invoices:read', alsoKey: 'recurring_invoices:write' },
+  'recurring_invoices.write': { roles: ['y', 'y', 'n', 'y', 'n', 'n'], key: 'recurring_invoices:write' },
+  'quotes.read': { roles: ['y', 'y', 'y', 'y', 'y', 'n'], key: 'quotes:read', alsoKey: 'quotes:write', thirdKey: 'quotes:decide' },
+  'quotes.write': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'quotes:write' },
+  'quotes.decide': { roles: ['y', 'y', 'n', 'y', 'n', 'n'], key: 'quotes:decide' },
+  'statements.read': { roles: ['y', 'y', 'n', 'n', 'y', 'n'], key: 'statements:read', alsoKey: 'statements:write' },
+  'statements.write': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'statements:write' },
+  'communications.read': { roles: ['y', 'y', 'y', 'y', 'y', 'n'], key: 'communications:read', alsoKey: 'communications:write' },
+  'communications.write': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'communications:write' },
+  'collections.read': { roles: ['y', 'y', 'y', 'y', 'y', 'n'], key: 'collections:read', alsoKey: 'collections:write' },
   'collections.write': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'collections:write' },
+  'invoice_imports.write': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'invoice_imports:write' },
+  'receiving_route.history': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'never' },
+  'receiving_route.observe': { roles: ['y', 'n', 'n', 'n', 'n', 'n'], key: 'never' },
+  'historical_credit.review': { roles: ['y', 'n', 'n', 'n', 'n', 'n'], key: 'never' },
+  'preservation.policy': { roles: ['y', 'n', 'n', 'n', 'n', 'n'], key: 'never' },
+  'preservation.observe': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'never' },
+  'numbering.propose': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'never' },
+  'numbering.approve': { roles: ['y', 'n', 'n', 'n', 'n', 'n'], key: 'never' },
+  'request_logs.read': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'never' },
+  'installations.read': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'never' },
+  'installations.manage': { roles: ['y', 'n', 'n', 'n', 'n', 'n'], key: 'never' },
+  'usage.read': { roles: ['y', 'y', 'n', 'n', 'y', 'n'], key: 'usage:read' },
   'exports.read': { roles: ['y', 'y', 'n', 'n', 'y', 'n'], key: 'exports:read' },
   'profile.live.write': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'company:write', live: true },
   'profile.test.write': { roles: ['y', 'y', 'y', 'n', 'n', 'n'], key: 'company:write' },
@@ -45,6 +75,9 @@ const ROWS: Record<Action, Row> = {
   'company.settings.write': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'company:write' },
   'members.manage': { roles: ['y', 'non_privileged_target', 'n', 'n', 'n', 'n'], key: 'never' },
   'api_keys.manage': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'never' },
+  'events.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'events:read' },
+  'webhooks.read': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'webhooks:write', alsoKey: 'webhooks:replay' },
+  'webhooks.replay': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'webhooks:replay' },
   'webhooks.manage': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'webhooks:write' },
   'companies.read': { roles: 'account', key: 'companies:read', accountKey: true },
   'companies.create': { roles: 'account', key: 'companies:write', accountKey: true },
@@ -76,6 +109,8 @@ function expected(action: Action, subject: AuthzSubject, context: AuthzContext):
       : (subject.role !== undefined && mark(row.roles[COMPANY_ROLES.indexOf(subject.role)]!, context)) || (subject.account_role !== undefined && mark(row.roles[1]!, context));
     if (!allowed) return 'permission_denied';
   } else {
+    if (['self_invoices.read', 'self_invoices.write', 'recurring_invoices.read', 'recurring_invoices.write', 'delivery_notes.read', 'delivery_notes.write', 'delivery_notes.issue', 'quotes.read', 'quotes.write', 'quotes.decide', 'statements.read', 'statements.write', 'communications.read', 'communications.write', 'collections.read', 'collections.write', 'exports.read', 'usage.read', 'invoice_imports.write', 'webhooks.read', 'webhooks.manage', 'webhooks.replay'].includes(action) &&
+      (subject.owner === 'account' || subject.agent || !subject.scopes)) return 'permission_denied';
     if (row.key === 'never' || (row.accountKey && subject.owner !== 'account')) return 'permission_denied';
     if (subject.scopes !== null && !subject.scopes.includes(row.key) && !(row.alsoKey && subject.scopes.includes(row.alsoKey)) && !(row.thirdKey && subject.scopes.includes(row.thirdKey))) return 'permission_denied';
   }
@@ -184,7 +219,8 @@ describe('the matrix over HTTP, for the routes that exist', () => {
   const apps: Array<ReturnType<typeof harness>> = [];
   afterEach(async () => { await Promise.all(apps.splice(0).map(entry => entry.app.close())); });
 
-  it.each(CASES)('%s', async (_name, action, route) => {
+  // A fresh store per route and principal class keeps updates in one class out of the next.
+  async function scenario(route: Route) {
     const h = harness(undefined, { worker: handle });
     apps.push(h);
     const company = await h.create('owner-0');
@@ -200,11 +236,24 @@ describe('the matrix over HTTP, for the routes that exist', () => {
       return id;
     };
     const statusOf = (outcome: Expected) => outcome === 'allowed' || outcome === 'approval' ? route.ok : 403;
+    return { h, company, seed, finalized, statusOf };
+  }
+
+  it.each(CASES)('%s with people', async (_name, action, route) => {
+    const { h, company, seed, finalized, statusOf } = await scenario(route);
     // People: one per company role, and an account admin without a company role. An account-level route does not find
     // an account its caller holds no role in (404, never 403).
     const persons: Array<{ sub: string; subject: AuthzSubject }> = COMPANY_ROLES.filter(role => role !== 'owner').map(role => ({ sub: `as-${role}`, subject: { kind: 'person', mode: route.mode, role } }));
     for (const { sub, subject } of persons) await h.join(company, sub, (subject as { role: CompanyRole }).role);
     persons.push({ sub: 'owner-0', subject: { kind: 'person', mode: route.mode, role: 'owner', account_role: 'account_owner' } });
+    const admin = 'portfolio-admin';
+    const scope = tenantScope({ account: company.account, company: company.id, mode: 'live' });
+    const unit = h.repository.unitOfWork(scope, { type: 'user', subject: 'owner-0' }, { administer: 'account' });
+    for (const row of membershipItems(accountScope(company.account), admin, 'account_admin', NOW.toISOString())) unit.put(row);
+    await unit.commit({ event: { type: 'company.updated', object: { object: 'company', id: company.id } },
+      audit: { action: 'account.member.add', target: admin } });
+    expect(await h.repository.companyMember(scope, admin)).toBeUndefined();
+    persons.push({ sub: admin, subject: { kind: 'person', mode: route.mode, account_role: 'account_admin' } });
     for (const { sub, subject } of persons) {
       const response = await h.call(await route.request({ company, seed, finalized, headers: mode => h.as(sub, { 'openfatture-company': company.id, 'openfatture-mode': mode }) }));
       const want = expected(action, subject, {});
@@ -212,11 +261,15 @@ describe('the matrix over HTTP, for the routes that exist', () => {
       expect(`${sub}: ${response.statusCode}`, response.body).toBe(`${sub}: ${status}`);
       if (status === 403) expect(response.json().code).toBe(want);
     }
+  });
+
+  for (const owner of ['company', 'account'] as const) it.each(CASES)(`%s with ${owner} keys`, async (_name, action, route) => {
+    const { h, company, seed, finalized, statusOf } = await scenario(route);
     // Keys of the route's mode: company and account keys, with the action's scope (or the write scope that includes
     // it), another scope, or unrestricted.
     // Invoice routes also try the read scope and the send scope alone (PR-31b: neither may finalize, reopen or void).
     const invoiceScopes = /^(invoices|drafts)\./.test(action) ? [['invoices:read'], ['invoices:send']] : [];
-    for (const owner of ['company', 'account'] as const) for (const scopes of [null, [ROWS[action].key], ...(ROWS[action].alsoKey ? [[ROWS[action].alsoKey!]] : []), ...(ROWS[action].thirdKey ? [[ROWS[action].thirdKey!]] : []), ['exports:read'], ...invoiceScopes]) {
+    for (const scopes of [null, [ROWS[action].key], ...(ROWS[action].alsoKey ? [[ROWS[action].alsoKey!]] : []), ...(ROWS[action].thirdKey ? [[ROWS[action].thirdKey!]] : []), ['exports:read'], ...invoiceScopes]) {
       const secret = h.key({ account: company.account, ...(owner === 'company' ? { company: company.id } : {}) }, route.mode, scopes);
       const response = await h.call(await route.request({ company, seed, finalized, headers: () => h.as(secret, owner === 'account' ? { 'openfatture-company': company.id } : {}) }));
       const want = expected(action, { kind: 'key', mode: route.mode, owner, scopes, agent: false }, {});

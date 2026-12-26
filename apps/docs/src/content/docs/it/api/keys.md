@@ -6,6 +6,8 @@ sidebar:
 ---
 Inizia con una sola attività, un’applicazione e una chiave di **test**. Dai alla chiave un nome che indichi dove viene usata, per esempio `CRM Milano · collaudo`. Con una chiave per ogni integrazione puoi interrompere o aggiornare una connessione senza fermare le altre.
 
+Per provare una S.r.l. online con PHP, TypeScript o curl [invia la prima fattura di prova](/docs/it/api/first-sale/).
+
 ## Scegli i permessi
 
 | Compito | Accesso consigliato | Limite |
@@ -15,7 +17,12 @@ Inizia con una sola attività, un’applicazione e una chiave di **test**. Dai a
 | Gestionale che prepara bozze | `invoices:write` e `customers:read` per usare gli ID dei clienti salvati | Nessuna numerazione o invio |
 | Addetto che finalizza le bozze | `invoices:issue` | Legge e assegna numeri. Non modifica bozze e non invia |
 | Servizio di invio | `invoices:send` | Mette in coda un ID finalizzato senza leggere l’intera fattura |
-| Riconciliazione o archivio | `invoices:read` | Nessuna modifica. Il primo download dell’XML live richiede il permesso di emissione |
+| [DDT](/docs/it/api/delivery-notes/) | `delivery_notes:read`, `delivery_notes:write` o `delivery_notes:issue` | Per preparare o numerare un DDT serve anche `customers:read`. |
+| [Acquisti esteri](/docs/it/api/foreign-purchases/) | `self_invoices:read` o `self_invoices:write` | Serve anche `company:read`. Nessun invio allo SdI. |
+| [Fatture ricorrenti](/docs/it/api/recurring-invoices/) | `recurring_invoices:read` o `recurring_invoices:write` | Serve la lettura delle fatture. Per generare bozze aggiungi `invoices:write` e `customers:read`. |
+| [Preventivi](/docs/it/api/quotes/) | `quotes:read`, `quotes:write` o `quotes:decide` | Separa esito e preparazione. Per convertire serve anche `invoices:write`. |
+| [Importazione movimenti](/docs/it/api/statements/) | `statements:write`, `collections:read`, `invoices:read`, `received_invoices:read` | Non registra pagamenti e non si collega alla banca |
+| Consultazione fatture | `invoices:read` | Nessuna modifica. Il primo download dell’XML live richiede il permesso di emissione |
 | Ufficio che invita collaboratori | Chiave di gestione con `members:invite` e permessi delegabili limitati | Non può nominare amministratori né usare le API delle fatture |
 | Servizio che distribuisce credenziali | Chiave di gestione con `keys:create`, `keys:read`, `keys:rotate` | Rigenera solo le chiavi che ha emesso. La revoca è un permesso separato |
 
@@ -50,6 +57,14 @@ Puoi scegliere 30, 90 o 365 giorni, indicare una data futura secondo l’ora loc
 Un titolare dell’attività può scegliere anche **Gestione**. Seleziona prima le operazioni amministrative. Per inviti, modifiche agli accessi e chiavi delegate, imposta i **Permessi massimi delegabili**. Per creare o ruotare chiavi verifica anche gli ambienti consentiti. Limitare al test le chiavi delegate non limita al test l’accesso delle persone.
 
 Per sostituire un segreto, apri **Dettagli e permessi** e verifica l’ID. Scegli **Ruota segreto** e imposta zero ore di sovrapposizione se sospetti una perdita. Usa **Revoca chiave** per bloccare ogni versione. Se perdi la risposta, aggiorna l’elenco prima di riprovare. Una richiesta ripetuta può restituire `secret_already_issued`. Ruota il segreto della chiave elencata per ripristinare l’accesso.
+
+## Controllare una richiesta
+
+Apri **Sviluppatori → Questa attività → Registro chiamate API** nell’ambiente in cui usi la chiave aziendale. Sul server [registra una chiamata](/docs/it/api/requests/#registra-una-chiamata-api) aggiungendo `OpenFatture-Trace: record`. Inizia con `GET /v1/me` in test.
+
+1. Inserisci il `Request-Id` completo della risposta per cercare quella chiamata. In alternativa filtra per ID pubblico della chiave (`key_…`) o nome dell’operazione OpenAPI e, se serve, per metodo e stato HTTP. Continua anche dopo una pagina senza risultati.
+2. Apri una voce per vedere l’ID della chiave, l’orario, la scadenza e l’eventuale ripetizione idempotente. Seleziona **Chiamate con questa chiave** per cercare errori correlati. Il registro riguarda solo l’attività e l’ambiente selezionati. Le voci scadono dopo sette giorni.
+3. Per scrivere al team del progetto pilota, controlla la nota diagnostica e copiala se utile. Descrivi cosa ti aspettavi con un breve esempio di fantasia. Il collegamento apre l’app di posta senza inserire i dati della richiesta. Non inviare segreti, dati personali, contenuti delle fatture o allegati.
 
 ## Prima chiave via HTTP
 
@@ -153,7 +168,7 @@ La stessa chiave di gestione può chiamare `POST /v1/api_keys` con un corpo oper
 | `keys:rotate` | Rigenerare solo le chiavi emesse da questa chiave di gestione |
 | `keys:revoke` | Revocare **qualsiasi chiave operativa di questa attività**, anche se emessa da un altro servizio |
 
-La delega può includere collaboratori con permessi espliciti. I ruoli di lettore e commercialista richiedono tutti e quattro i permessi di lettura. Sono protetti titolari, amministratori, approvatori, vecchi ruoli senza permessi espliciti e ruoli ereditati dall’account. L’invito dura sette giorni e richiede l’email verificata del destinatario. Durante il progetto pilota può servire un codice di registrazione separato. Leggi la [guida ai ruoli](/docs/it/api/requests/).
+La delega può includere collaboratori con permessi espliciti. I ruoli di lettore e commercialista richiedono tutti e quattro i permessi di lettura. Sono protetti titolari, amministratori, approvatori, vecchi ruoli senza permessi espliciti e ruoli ereditati dall’account. L’invito dura fino a sette giorni e richiede l’email verificata del destinatario. Con `access_expires_at` puoi abbreviare il termine. Dopo l’accettazione, l’accesso della persona resta valido anche se sostituisci o revochi la chiave. Scegli la scadenza quando inviti la persona. Durante il progetto pilota può servire un codice di registrazione separato. Leggi la [guida ai ruoli](/docs/it/api/requests/).
 
 ## Rotazione e revoca
 
@@ -163,3 +178,7 @@ La delega può includere collaboratori con permessi espliciti. I ruoli di lettor
 4. La rimozione di una persona lascia attive le chiavi aziendali. Rivedi le chiavi che poteva usare. La revoca della chiave di gestione disabilita le chiavi derivate e impedisce di accettare i suoi inviti in sospeso. Verifica a parte i membri già entrati. Gli amministratori possono consultare le [modifiche degli ultimi 30 giorni](/docs/it/api/operations/list-access-events/).
 
 Con `401` controlla scadenza, revoca e prefisso. Con `403` verifica permessi e delega. Per una risorsa di un’altra azienda puoi ricevere `404`. Dopo un `412` aggiorna i metadati. La [guida agli errori](/docs/it/api/errors/) spiega come usare gli ID delle richieste e quando riprovare.
+
+Consulta [Webhook e recupero degli eventi](/docs/it/api/webhooks/) per configurare `events:read`, `webhooks:write` e `webhooks:replay`.
+
+Per i fornitori esterni, [collega un’app](/docs/it/api/apps/) e crea ogni chiave dal relativo pannello. Potrai revocarle tutte insieme.

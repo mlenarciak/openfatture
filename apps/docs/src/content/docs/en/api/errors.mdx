@@ -25,6 +25,8 @@ Check the HTTP status and `Content-Type` before parsing a response. A `/v1` erro
 
 Branch on `code` and `status`. Show `detail` in the user’s language. The gateway may respond in English. The `type` URL opens a page in both languages. For an unknown code show a generic message and keep the `request_id`. Support needs only the method, route without personal data, time, status, code and request ID. Leave out tokens, IBANs, XML, signed URLs and full payloads.
 
+For diagnostics on one company key call you can [record the request ID and HTTP outcome](/docs/en/api/requests/#record-one-api-call). An HTTP success alone does not establish delivery by SdI.
+
 ### Field errors and simulated outcomes
 
 - For `422 validation_failed` inspect `errors[]`. The `pointer` field identifies a location in the JSON such as `/lines/0/unit_price`. Its item code, for example `total_mismatch`, is separate from the top-level code.
@@ -38,10 +40,11 @@ Use the [SdI rejection reference](/docs/en/reference/scarti/) to identify fields
 | Operation | Protection to use |
 | --- | --- |
 | `POST /v1/companies` | Keep an `Idempotency-Key` of 1 to 255 characters such as a UUID together with the body. The same key and body within 72 hours return the company with `201` and `Idempotent-Replayed: true`. A changed body gives `422 idempotency_key_reused`. |
-| Create a customer or invoice | Use a stable `client_reference_id` in the body. On `409 duplicate_client_reference` or a lost response, look up the reference in the same company, mode and collection. Compare the record before reusing its ID. |
+| Create an invoice or linked note, finalize or send | Keep one `Idempotency-Key`, body and original `If-Match` per action. [Retry safely](/docs/en/api/invoices/) within 72 hours. On `409 idempotency_request_in_progress` respect `Retry-After`. |
+| Look up a customer or invoice | Use a stable `client_reference_id` in the body. On `409 duplicate_client_reference` or a lost response, look up the reference in the same company, mode and collection. Compare the record before reusing its ID. |
 | Create a product | Neither creation safeguard applies. Check saved items before repeating an uncertain request. |
 | Edit a profile or invoice | Send the latest quoted `ETag` in `If-Match`. On `412 precondition_failed` reread, compare and reapply the change against the new version. |
-| Finalize, reopen, void or send | Keep the version, ID and confirmed total. If the response is lost, reread the document and attempts before deciding whether another action is needed. |
+| Reopen, void or write without an idempotency key | Keep the version, ID and confirmed total. If the response is lost, reread the document and attempts before deciding whether another action is needed. |
 
 Do not assume `Idempotency-Key` protects every POST. Check the parameters of the individual [operation](/docs/en/api/reference/). If an expected record is missing from a list, allow for brief index lag. Avoid changing the external reference just to get past a conflict.
 

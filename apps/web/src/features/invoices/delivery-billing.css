@@ -1,0 +1,32 @@
+.join-ddt { width: min(100%, 55rem); }
+.join-form, .join-form fieldset, .join-candidates, .join-history, .join-line, .join-assignment, .join-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+  list-style: none;
+}
+.join-line { grid-template-columns: minmax(0, 1.65fr) minmax(10rem, 1fr); align-items: start; }
+.join-candidates li, .join-assignment > div, .join-entry a {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .45rem;
+}
+.join-candidates li, .join-line, .join-assignment, .join-entry:not(:first-child) {
+  border-top: 1px solid var(--border);
+  padding-top: .9rem;
+}
+.join-line p, .join-assignment span:last-child, .join-entry p { font-size: .85rem; color: var(--muted-foreground); }
+.join-line p { margin-block-start: .55rem; }
+.join-entry a { justify-self: start; }
+.join-entry, .join-assignment { gap: .42rem; }
+.join-entry p { font-variant-numeric: tabular-nums; }
+.join-form .text-field { min-width: 0; }
+@media (max-width: 560px) {
+  .join-line { grid-template-columns: minmax(0, 1fr); }
+}

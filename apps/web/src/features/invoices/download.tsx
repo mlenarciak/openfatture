@@ -14,7 +14,7 @@ type Link = components['schemas']['InvoicePdfLink'];
 type File = { name: string; url: URL } | { name: string; blob: Blob };
 
 /** A signed link is a short-lived credential. Keep it out of the query cache, markup and errors. */
-function Attachment({ label, description, fetchFile, failure, compact }: {
+export function Attachment({ label, description, fetchFile, failure, compact }: {
   label: string; description?: string; fetchFile: (signal: AbortSignal) => Promise<File | undefined>; failure: MessageKey; compact?: boolean;
 }) {
   const { t } = useI18n();
@@ -56,14 +56,15 @@ export function PrivateDownload({ company, file }: { company: string; file: SdIF
   const { t } = useI18n();
   const { api, session } = useBilling(company);
   if (!session) return null;
-  const label = t(file.kind === 'received' ? 'received.file' : 'received.notice');
+  const label = t(file.kind === 'received' ? 'received.file' : file.kind === 'receipt' ? 'received.notice' :
+    file.attempt.state === 'rejected' ? 'proof.rejected' : 'proof.original');
   const name = file.kind === 'received' ? file.row.file_name : file.name;
   return <Attachment label={label} description={label + ' · ' + name} failure="received.failure" fetchFile={async signal => {
     await assertCurrent(session, signal);
     const link = file.kind === 'received'
       ? await unwrap(api.GET('/v1/received_invoices/{id}/xml', { params: { path: { id: file.row.id } }, signal }))
       : await unwrap(api.GET('/v1/invoices/{id}/transmissions/{attempt}/files/{kind}', {
-        params: { path: { id: file.attempt.invoice, attempt: file.attempt.number, kind: 'receipt' } }, signal,
+        params: { path: { id: file.attempt.invoice, attempt: file.attempt.number, kind: file.kind } }, signal,
       }));
     const url = archiveUrl(company, file, link, Date.now());
     if (url) return { url, name };

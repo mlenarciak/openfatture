@@ -1,8 +1,14 @@
+import { fenceNumber, historyConflict } from './numbering-history.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { requireReview } from './invoice-review.js';
-import { checkAdjustment, creditReservation, fenceOriginal, issuerFingerprint, requireOriginal } from './invoice-notes.js';
+import { guardBilling } from './delivery-billing-store.js';
+import { requireReview, reviewHash } from './invoice-review.js';
+import type { WriteOp } from '@openfatture/storage';
+import { once, retryHeader } from './invoice-idempotency.js';
+import { guardHistorical } from './historical-credit-source.js';
+import { transition } from './historical-credit-pool.js';
+import { lineOrigins, checkAdjustment, creditReservation, fenceOriginal, issuerFingerprint, requireOriginal } from './invoice-notes.js';
 import { MAX_REGISTER_SEQUENCE, requireExpectedDocument } from './numbering.js';
 import { decimalToUnits, invoiceToInput, todayInRome, type DeriveResult, type Invoice, type SeriesContext } from '@openfatture/domain';
 import { TransactionConflictError, when, type Key } from '@openfatture/storage';
@@ -35,6 +41,7 @@ export interface LifecycleHelpers {
   derivedParts(result: DeriveResult & { invoice: Invoice }, raw: unknown): Pick<InvoiceRecord, 'document' | 'defaults' | 'warnings'>;
   fits(record: InvoiceRecord, scope: TenantScope, locale: Locale): void;
   matches(request: FastifyRequest, record: InvoiceRecord): void;
+  staleness(access: CompanyAccess, record: InvoiceRecord): Promise<boolean>;
   tagged(reply: FastifyReply, record: InvoiceRecord, locale: Locale): FastifyReply;
 }
 export interface LifecycleOptions extends InvoiceOptions {
@@ -47,6 +54,7 @@ export interface LifecycleOptions extends InvoiceOptions {
 /** ARCH-05 step 5: a finalize whose number another one took first tries again, at most this many times in all. */
 export const FINALIZE_ATTEMPTS = 5;
 /** These optimistic checks apply only to the current request and never set the allocated number. */
+export type FinalizeMarker = (record: InvoiceRecord) => WriteOp | undefined;
 export type FinalizeChecks = z.output<typeof finalizeRequestSchema>;
 /** No new attempt starts after this long, so a finalize ends well within the API Lambda's 29-second timeout. */
 const FINALIZE_BUDGET_MS = 12_000;
@@ -124,7 +132,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
    * series and year read consistently; render and validate it with that number in the fatturapa worker; store the
    * canonical render; commit the invoice, the counter and the number guard in one transaction.
    */
-  async function finalizeOnce(access: CompanyAccess, request: FastifyRequest, locale: Locale, checks: FinalizeChecks = {}) {
+  async function finalizeOnce(access: CompanyAccess, request: FastifyRequest, locale: Locale, checks: FinalizeChecks = {}, marker?: FinalizeMarker) {
     const scope = access.scope;
     const current = await read(scope, (request.params as { id: string }).id);
     matches(request, current);
@@ -140,8 +148,9 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     const fail = (result: DeriveResult) => { if (!result.invoice || result.errors.length > 0) throw invalid(result.errors, locale, checked, result.invoice); return result as DeriveResult & { invoice: Invoice }; };
     const dated = fail(deriveInput(checked, derive, customer));
     const original = current.origin_invoice ? requireOriginal(await read(scope, current.origin_invoice), derive.profile) : undefined;
+    if (original && current.origin_lines) lineOrigins(original, dated.invoice, locale, current.origin_lines);
     if (original) checkAdjustment(original, dated.invoice, documentOf(current).type === 'credit_note' ? 'credit_note' : 'debit_note', locale);
-    const refused = await refusals(scope, input, dated.invoice, locale, !!original);
+    const refused = await refusals(scope, input, dated.invoice, locale, !!original || !!current.origin_import);
     if (refused.length > 0) throw new ProblemError('validation_failed', { errors: refused });
     // A reopened invoice keeps its series, year and number (FISC-09); a new one takes the series it names, or the default.
     const held = current.numbering;
@@ -152,6 +161,11 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     // A strongly consistent read: the number the transaction below takes only if nobody took it meanwhile.
     const counterItem = await repository.read(scope, counterKey(scope, series.id, year));
     const counter = counterItem ? counterSchema.parse(counterItem) : undefined;
+    if (counter?.opening_pending) throw new ProblemError('numbering_review_pending');
+    if (counter?.opening_not_before && dated.invoice.date < counter.opening_not_before) {
+      throw new ProblemError('validation_failed', { errors: [{ pointer: '/date', code: 'numbering.before_opening',
+        detail: locale === 'it' ? 'La data precede il passaggio approvato.' : 'The invoice predates the approved handover.' }] });
+    }
     // FISC-01: a year without a counter starts at the series' first number only from the year the company was created
     // here, whose counter sign-up seeds with the next number it was given. An earlier year's numbers were given
     // elsewhere: starting it at 1 would issue numbers already used.
@@ -164,12 +178,13 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     const context: SeriesContext = held || counter?.last_date === undefined ? { year } : { year, last_finalized_date: counter.last_date as SeriesContext['last_finalized_date'] };
     const result = fail(deriveInput(checked, derive, customer, context));
     const sequence = held?.sequence ?? counter?.next ?? series.start ?? 1;
-    if (!held && series.not_before && sequence > MAX_REGISTER_SEQUENCE) {
+    if (!held && (series.not_before || counter?.opening_id) && sequence > MAX_REGISTER_SEQUENCE) {
       throw new ProblemError('validation_failed', { errors: [{ pointer: '/series', code: 'numbering.exhausted',
         detail: locale === 'it' ? 'Progressivi esauriti per questo sezionale e anno.' : 'This series has no numbers left for the year.' }] });
     }
     const number = held?.number ?? formatNumber(series, sequence, year);
     requireExpectedDocument(checks, number, result.invoice.date, locale);
+    if (current.origin_deliveries) requireReview(reviewHash(documentOf(current), current.livemode), result.invoice, current.livemode, locale);
     requireReview(checks.expected_review_hash, result.invoice, access.mode === 'live', locale);
     const check = await renderCheck(worker, { invoice: result.invoice, profile: derive.profile, number, mode: access.mode, adapter: derive.adapter, locale, now });
     if (!check.valid || check.xml === undefined) throw new ProblemError('validation_failed', { errors: [...check.errors, ...check.issues].slice(0, MAX_PROBLEM_ITEMS).map(issue => problemItem(issue, locale, input, result.invoice)) });
@@ -193,13 +208,16 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
       fenceOriginal(unit, scope, original);
       await creditReservation(repository, unit, scope, record, locale, original);
     }
+    await guardBilling(storage, unit, access, record, { profile: derive.profile });
+    const historicalReview = await guardHistorical(repository, artifacts, scope, unit, current, record, derive.profileVersion, 'finalize');
     unit.put(invoiceItem(scope, record), { when: when.eq('version', current.version), label: 'version' });
     const numberOps = held ? counterDateOps(scope, held, counter, result.invoice.date) : takeNumberOps(scope, { series: series.id, year, sequence, id: current.id, read: counter, date: result.invoice.date });
     if (numberOps.length) unit.include(numberOps, 'number');
+    fenceNumber(unit, scope, derive.profile.identity.vat_number, year, number);
     // A floating date fixed today moves the customer index entry; the reference guard stays.
     const { others } = invoiceIndexOps(scope, current, record);
     if (others.length) unit.include(others, 'index');
-    await unit.commit({ event: { type: 'invoice.finalized', object: eventObject(record) }, audit: { action: 'invoice.finalize', target: record.id, details: { number, series: numbering.series_code, year, revision: record.revision, sha256: stored.sha256 } } });
+    await unit.commit({ idempotency: marker?.(record), event: { type: 'invoice.finalized', object: eventObject(record) }, audit: { action: 'invoice.finalize', target: record.id, details: { number, series: numbering.series_code, year, revision: record.revision, sha256: stored.sha256, ...(historicalReview ? { review_sha256: historicalReview } : {}) } } }).catch(historyConflict);
     return { record, warnings: [...result.warnings, ...check.warnings].map(issue => notice(issue, locale, input, result.invoice)) };
   }
 
@@ -207,7 +225,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     schema: {
       operationId: 'finalizeInvoice', summary: 'Finalize an invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Finalizza una fattura' } },
       description: 'Numbers a draft and fixes it (ARCH-05): it is derived again as of today (a draft without a fixed date takes today\'s), given the next number of its series and year, rendered as FatturaPA and validated in the fatturapa worker, and its canonical XML is stored. The number, the series counter and the invoice commit together: two finalizes never take one number and leave no gap. It is derived with the company\'s profile as it is now: when the draft says `derivation_stale`, the finalized totals differ from the draft\'s. The date is fixed from then on (`date_source: input`). A date earlier than the last finalized one of the series is allowed with a `numbering.date_order` warning; a date in another year than the number\'s (`numbering.date_other_year`), in the future (`date.in_future`), or in a year before the company was created here (`numbering.year_not_open`: its numbers were given elsewhere) is `422`, like every derivation or file error; the problem lists the first 20 errors (`validate` says whether there are more). A reopened draft keeps its number. An optional `expected_total` is checked in that derivation: a different total is `422` (`total_mismatch`, with the computed total and its parts) and nothing is numbered. In live mode the company must have activated live mode (`403 live_mode_not_activated`). When other finalizes keep taking the number, the answer after five attempts is `503 service_unavailable`: retry. Owners, admins, members and approvers, or keys with `invoices:issue`.',
-      security, 'x-openfatture-scopes': ['invoices:issue'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 200: ['ETag'] }, headers: ifMatchHeaders, params: idParams,
+      security, 'x-openfatture-scopes': ['invoices:issue'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 200: ['ETag', 'Idempotent-Replayed'] }, headers: ifMatchHeaders.extend(retryHeader), params: idParams,
       // No body at all is fine (Fastify passes `null` for an empty POST): the check is optional.
       body: finalizeRequestSchema.nullish(), 'x-openfatture-optional-body': true,
       response: { 200: json('The finalized invoice, with its warnings.', invoiceSchema), ...problemResponses },
@@ -216,17 +234,26 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     const access = await authorized(request, 'invoices.finalize');
     requireLiveActivated(access.company, access.mode);
     const locale = request.locale!;
-    const { record, warnings } = await finalizeWithRetries(access, request, locale, request.body ?? {});
-    tagged(reply, record, locale);
-    return present(record, locale, { warnings });
+    return once(repository, now, request, access, `/v1/invoices/${request.params.id}/finalize`, async lease => {
+      const { record, warnings } = await finalizeWithRetries(access, request, locale, request.body ?? {},
+        item => lease?.finish({ status: 200, resource_id: item.id, version: item.version }, now().getTime()));
+      tagged(reply, record, locale);
+      return present(record, locale, { warnings });
+    }, async entry => {
+      if (entry.status !== 200 || entry.resource_id !== request.params.id) throw new ProblemError('service_unavailable');
+      const record = await read(access.scope, entry.resource_id);
+      const stale = await helpers.staleness(access, record);
+      tagged(reply, record, locale).header('Idempotent-Replayed', 'true');
+      return present(record, locale, { stale });
+    });
   });
 
   /** ARCH-05 step 5: attempts until one takes a number, at most five, never one that could outlast the API's 29 seconds. */
-  async function finalizeWithRetries(access: CompanyAccess, request: FastifyRequest, locale: Locale, checks: FinalizeChecks = {}) {
+  async function finalizeWithRetries(access: CompanyAccess, request: FastifyRequest, locale: Locale, checks: FinalizeChecks = {}, marker?: FinalizeMarker) {
     const started = performance.now();
     for (let attempt = 1; ; attempt++) {
       try {
-        return await finalizeOnce(access, request, locale, checks);
+        return await finalizeOnce(access, request, locale, checks, marker);
       } catch (error) {
         // Another finalize took the number, or another write changed the draft: read everything again.
         const retry = (error instanceof UnitOfWorkConflict && (error.labels.includes('number') || error.labels.includes('version'))) || error instanceof TransactionConflictError;
@@ -268,7 +295,9 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
       const record = invoiceRecordSchema.parse({ ...rest, status: 'draft', revision: current.revision + 1, version: current.version + 1, updated: now().toISOString() });
       const unit = unitOf(access);
       unit.put(invoiceItem(access.scope, record), { when: when.eq('version', current.version), label: 'version' });
+      await guardBilling(storage, unit, access, current, {});
       await creditReservation(repository, unit, access.scope, current, locale);
+      if (current.origin_import) await transition(repository, unit, access.scope, current, record);
       await unit.commit({ event: { type: 'invoice.reopened', object: eventObject(record) }, audit: { action: 'invoice.reopen', target: record.id, details: { number: current.numbering!.number, revision: record.revision, ...(reason ? { reason } : {}), ...(current.exported_at ? { exported_at: current.exported_at } : {}) } } });
       tagged(reply, record, locale);
       return present(record, locale);
@@ -278,7 +307,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
   api.post('/invoices/:id/void', {
     schema: {
       operationId: 'voidInvoice', summary: 'Void an invoice and release its number', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Annulla una fattura e libera il numero' } },
-      description: 'Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (a gap would remain: reopen it to correct it instead). The series counter goes back by one in the same transaction, so the next finalize takes the number again. A live invoice whose XML was downloaded may have been sent to SdI by hand, so its number counts as issued and it cannot be voided, even after a reopen: `409 invoice_exported`; one that was sent to SdI, even if rejected and reopened, is never voided either (`409 invoice_sent`). A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:issue`.',
+      description: 'For a DDT consolidation this also needs delivery_notes:write and releases the reserved quantities. Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (a gap would remain: reopen it to correct it instead). The series counter goes back by one in the same transaction, so the next finalize takes the number again. A live invoice whose XML was downloaded may have been sent to SdI by hand, so its number counts as issued and it cannot be voided, even after a reopen: `409 invoice_exported`; one that was sent to SdI, even if rejected and reopened, is never voided either (`409 invoice_sent`). A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:issue`.',
       security, 'x-openfatture-scopes': ['invoices:issue'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 200: ['ETag'] }, headers: ifMatchHeaders, params: idParams,
       response: { 200: json('The voided invoice.', invoiceSchema), ...problemResponses },
     },
@@ -305,6 +334,8 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
       const unit = unitOf(access);
       unit.put(invoiceItem(access.scope, record), { when: when.eq('version', current.version), label: 'version' });
       if (current.status !== 'draft') await creditReservation(repository, unit, access.scope, current, locale);
+      if (current.origin_import) await transition(repository, unit, access.scope, current, record);
+      await guardBilling(storage, unit, access, current, { release: 'invoice_voided', at: stamp });
       unit.include(release.counter, 'highest');
       unit.include(release.guard, 'number_guard');
       await unit.commit({ event: { type: 'invoice.voided', object: eventObject(record) }, audit: { action: 'invoice.void', target: record.id, details: { number: numbering.number, series: numbering.series_code, year: numbering.year, sequence: numbering.sequence } } });
@@ -349,8 +380,11 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
         const stamp = now().toISOString();
         const marked = invoiceRecordSchema.parse({ ...current, exported_at: current.exported_at ?? stamp, artifacts: { canonical: { ...artifact, downloaded_at: stamp } }, updated: stamp, version: current.version + 1 });
         const unit = unitOf(access);
+        await guardBilling(storage, unit, access, current, {});
+        const historicalReview = current.origin_import && (current.status === 'finalized' || current.status === 'transmission_failed')
+          ? await guardHistorical(repository, artifacts, access.scope, unit, current, current, (await scopeOf(access)).profileVersion, 'export') : undefined;
         unit.put(invoiceItem(access.scope, marked), { when: when.eq('version', current.version), label: 'version' });
-        await unit.commit({ event: { type: 'invoice.updated', object: eventObject(marked) }, audit: { action: 'invoice.export', target: marked.id, details: { artifact: 'canonical', number: current.numbering.number, sha256: artifact.sha256 } } });
+        await unit.commit({ event: { type: 'invoice.updated', object: eventObject(marked) }, audit: { action: 'invoice.export', target: marked.id, details: { artifact: 'canonical', number: current.numbering.number, sha256: artifact.sha256, ...(historicalReview ? { review_sha256: historicalReview } : {}) } } }).catch(historyConflict);
       }
       return { url, xml, name };
     });

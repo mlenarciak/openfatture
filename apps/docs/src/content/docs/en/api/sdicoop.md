@@ -4,8 +4,9 @@ description: Check the activation boundary, reconcile a send, retrieve signed ev
 sidebar:
   order: 6
 fiscal: true
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-23
 sources:
+  - https://agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10
   - https://www1.agenziaentrate.gov.it/web_app_entrate/fatturazione_elettronica.html
   - https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.4.pdf
   - https://www.fatturapa.gov.it/it/news/Fatturazione-elettronica-pubblicate-le-nuove-specifiche/
@@ -46,7 +47,7 @@ For each signed form, verify the exact configured inbox origin. POST multipart f
 
 ## From test mode to your first live invoice
 
-The owner of a personal RF19 business can use this workflow once the operator activates the direct channel for that VAT number.
+The owner can use this workflow once the operator activates the direct channel for the VAT number. It covers the personal RF19 flow. For an activated S.r.l. or S.r.l.s., follow the [company guide](/docs/en/guides/srl/) for series, advances, additional regimes and adjustments.
 
 1. If you have more than one business, choose which one to invoice from. After activation, **Home** shows the yearly summary and recent invoices. Check the business and VAT number next to **SdI sending enabled**. The app checks your access each time you sign in.
 2. Compare the year, series and next number with the last invoice issued, including invoices from any previous service. Resolve any uncertainty before numbering. Create the live customer and draft for a genuine transaction. Practice customers, numbers and invoices stay separate.
@@ -62,6 +63,45 @@ The same business opens with **SdI sending enabled** when you sign back in. Prac
 **Awaiting outcome** means SdI has received the file. Delivery to the customer still needs confirmation. **Invoices** updates while the visible page has pending submissions and checks again when you return. Select **Refresh** to check immediately or **Filter invoices** to search by date or status. Open an invoice for the attempt history and any delivery, non-delivery or rejection notice.
 
 If the profile changes, return to verification. If the response is lost, reopen the same invoice and check the outcome before retrying. Avoid a duplicate send or a manual upload of the same XML.
+
+## Review a stalled or uncertain transmission
+
+In **Invoices → Follow-up** inspect the file, SdI ID, current attempt and elapsed time. The queue includes rejections, provider refusals, evidence conflicts and unknown outcomes. Pending submission enters the queue after 30 minutes from the scheduled time or current phase. A submitted attempt enters it after five days pending an outcome. These are operational reminders. An overdue record alone does not establish a failure.
+
+1. With invoice read permission, list `GET /v1/transmission_exceptions`. Filter by `invoice=inv_…` or `reason=unknown_outcome`. Follow `next_cursor` even if a page is empty. The query also covers invoices issued before the queue existed.
+2. Open `GET /v1/transmission_exceptions/{id}` and compare `attempt_state` with `invoice_status` and `fiscal_issuance`. Inspect the invoice’s transmission history for earlier attempts or conflicting evidence. A direct attempt with `receipt_link_available: true` has an authenticated receipt route under `/v1/invoices/{invoice}/transmissions/{attempt}/files/receipt`.
+3. Choose **Take responsibility** or send `POST /v1/transmission_exceptions/{id}/acknowledge` with both versions from that read, for example `{"invoice_version":4,"attempt_version":2}`. An integration needs `transmissions:write` and invoice read access. The same caller can safely repeat the request for unchanged evidence. On `409` retrieve the current record before acting.
+4. An acknowledged case stays in the queue. An acknowledgment leaves the attempt, alarms and fiscal status untouched. A later receipt can clear it or introduce new evidence requiring review. An old link still reports the attempt and its last acknowledgment. Subscribe to `transmission_exception.acknowledged` for ownership changes and `invoice.*` outcomes individually in [Webhooks](/docs/en/api/webhooks/).
+
+For an ambiguous handoff, check the original identifier and receipt before taking any further action. Neither acknowledgment nor webhook replay resends an invoice.
+
+## Tell the customer about an MC
+
+An MC means the issued invoice is available in the customer’s reserved area. Inform the customer promptly outside SdI. A direct copy can accompany the explanation. Follow the [Agenzia delle Entrate instructions for failed delivery](https://agenziaentrate.gov.it/portale/documents/20143/4838631/Schema-provvedimento-FE_testo%2Bcoordinato-def.pdf/f4d6c274-8719-aaa2-64b9-75b324f0111a#page=4). Keep the evidence of this separate contact. Avoid sending the invoice to SdI again.
+
+In **Invoices → Follow-up**, `customer_notice` marks an outstanding contact. Acknowledgment assigns the work. Preparing a [courtesy copy](/docs/en/api/communications/) leaves it outstanding. After informing the buyer, record the contact against that exact attempt.
+
+Open **Customer contact after non-delivery** on the invoice. Check the attempt and SdI identifier, choose the channel and date, then select your privately retained proof. The browser computes SHA‑256 on your device. Only the digest accompanies the declaration. Confirm after informing the buyer. To correct a mistaken report, pick a reason and withdraw it. Both entries stay in the history and the case reopens. If the connection drops, reload the history before trying again.
+
+1. With `invoices:read` and `communications:read`, [read the journal](/docs/en/api/operations/list-customer-notices/) at `GET /v1/invoices/{id}/transmissions/{attempt}/customer_notices`. Use the numeric attempt. Check `sdi_id`, availability date, company, invoice and mode. Contact history is newest first. Follow all cursors.
+2. With `invoices:read`, `communications:write` and `transmissions:write`, [POST to the same path](/docs/en/api/operations/record-customer-notice/) only for `status: "needed"`. Copy `version`, `previous_sha256` and `review_sha256` from the latest header. Use a date between the availability date and today in Rome. Replace both example hashes. The evidence digest is for the contact record held privately. Neither the invoice nor the SdI receipt shows that the customer was informed.
+
+```json
+{
+  "action": "record",
+  "method": "pec",
+  "notified_on": "2026-12-07",
+  "availability_explained": true,
+  "evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "version": 0,
+  "previous_sha256": null,
+  "review_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "reason": null
+}
+```
+
+3. The first write returns 201. An identical retry by the same caller at that position returns 200. For 409, refresh and check the contact history before making a decision. A report clears this contact task and leaves `not_delivered` in the invoice and monthly report. `reported` is a first-party declaration. OpenFatture sends no message and does not verify delivery.
+4. To correct a mistake, read the current header, set `action` to `withdraw`, `method`, `notified_on` and `evidence_sha256` to `null`, `availability_explained` to `false` and `reason` to `wrong_recipient`, `not_reached` or `incorrect_record`. This reopens the task and retains the original declaration. If `status` is `unavailable`, review the receipt with the operator before any further action. A conflicting notification always takes priority.
 
 ## Before the first send
 
@@ -114,6 +154,12 @@ See the [Revenue Agency guide to checks and delivery](https://www1.agenziaentrat
 
 ## Download the exact sent file or receipt
 
+Open **Attempt times and evidence** on the relevant attempt. After a rejection, use **Download rejected XML** for that attempt and **Download submitted XML** for the corrected RC or MC attempt. Each notification stays with its own file. These controls read the archive without performing a canonical XML export that can bind the number.
+
+Each attempt in `GET /v1/invoices/{id}/transmissions` includes `evidence`. This separates the start of direct handoff (`dispatch_started_at`), provider acceptance (`provider_accepted_at`), observation of the SdI acknowledgment (`sdi_acknowledged_at`) and observation of the outcome (`outcome_observed_at`). A `null` time was never observed or recorded. This can happen on older attempts or when the outcome arrives before the synchronous reply. Use `delivered_at` or `available_at` separately for delivery or availability.
+
+`evidence.files` describes the matched live archive pair. Compare each file’s name, type, byte count and SHA-256 digest. If the pair is missing or these differ, review the attempt before using the files. Object availability is checked when requesting a link.
+
 After a verified RC, MC or NS use [GET /v1/invoices/{id}/transmissions/{attempt}/files/{kind}](/docs/en/api/operations/download-transmission-file/). Use the numeric attempt number. Choose `invoice` for the transmitted bytes or `receipt` for the signed outcome. Check `artifact`, which marks rejected invoice bytes as `rejected`. The prepared XML can differ from the canonical export in its transmitter fields.
 
 The response contains a private, five-minute `url` and `sha256`. Download with a separate GET without credentials. Keep the link and file contents out of logs. Request a fresh link on expiry and compare the digest before importing. A file can return `404` while awaiting a verified outcome.
@@ -125,6 +171,20 @@ With **SdI sending enabled**, choose **Supplier invoices**. The list shows files
 For a notice about an invoice you sent, open **Invoices**, select that invoice and find the corresponding transmission attempt. **Download SdI notice** appears for a confirmed delivery, failed delivery or rejection with a matching signed notice. It retrieves the notice attached to that attempt. It cannot issue or resend a document.
 
 The browser checks the selected owner and business on each download. If access changes, check the selected business and sign in again. Keep the downloaded files private.
+
+## Verify where supplier invoices go
+
+Open **Supplier invoices → Where supplier invoices arrive**. In the active workspace the owner can select the result and date, choose the saved proof (up to 10 MiB) and submit its digest. The file stays on the device. **Previous portal checks** shows who recorded each observation and when.
+
+Check the [receiving route](/docs/en/api/operations/retrieve-receiving-route/) before switching providers. Send both the company and mode with a session, or use a scoped non-agent operational key with `company:read` and `received_invoices:read`. Treat the response as private.
+
+1. Compare `profile_vat_number` with the buyer. Test mode returns `simulation` and hides all production observations, evidence and codes.
+2. In production, `ready` means an active verified buyer claim and a configured channel. Check `effective_vat_number`, `recipient_code`, `verified_at`, `activated_at` (activation or latest resumption) and `activation_evidence_recorded`. The code identifies a shared channel. These checks do not prove delivery, uninterrupted service or portal registration.
+3. Independently check the address for the same VAT number in **Fatture e Corrispettivi**. SdI uses a registered delivery address where present. See the [Agenzia’s technical routing rules](https://agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10#page=27). Keep the previous inbox and receipt channel monitored during migration.
+
+A direct owner in a live session can [record an observation](/docs/en/api/operations/record-receiving-registration/). Use `registered` only for an exact match, `elsewhere` for a different address and `none` for no registration. Always echo the expected OpenFatture code and current `route_token`. Supply `portal_reviewed: true`, VAT number, the date checked in Rome and the lowercase SHA-256 of your locally retained proof. Keep the file, the other provider’s address and portal credentials out of the request. This entry never changes the registration or the routing of any document.
+
+`unknown` means no observation yet. `stale` calls for a new check, for example after suspension and resumption. An owner or administrator can [review previous entries](/docs/en/api/operations/list-receiving-registrations/). Repeat the identical latest request after a lost response. On `409 receiving_route_changed`, read the route again and compare the latest observation before recording another.
 
 ## Read incoming invoices without writing
 
@@ -185,3 +245,5 @@ if (file) {
 | `409 invoice_exported` | Check the manual delivery history before doing anything else. |
 | `409 transmission_in_progress` or `409 transmission_awaiting_operator` | Read the attempt and wait for reconciliation. Never create a replacement to bypass the hold. |
 | `410 artifact_unavailable` | Request operator assistance with the evidence reference. |
+
+For metadata, individual invoice bodies, simulation and purchase approval, see [Review supplier invoices](/docs/en/api/purchases/).

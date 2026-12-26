@@ -12,15 +12,15 @@ const row = {
 const bucket = 'synthetic-archive';
 const host = bucket + '.s3.eu-south-1.amazonaws.com';
 const receipt = 'IT01234567897_A_RC_001.xml';
-const archiveUrl = (artifact: 'received' | 'receipt', name: string, company = COMPANY.id) => {
+const archiveUrl = (artifact: 'received' | 'receipt' | 'fiscal_original' | 'rejected', name: string, company = COMPANY.id, digest = row.sha256) => {
   const now = new Date();
   const url = presignGet({
-    bucket, key: 'sdi/' + (artifact === 'received' ? 'received' : 'receipts') + '/' + company + '/' + row.sha256 + '.xml',
+    bucket, key: 'sdi/' + (artifact === 'receipt' ? 'receipts' : artifact === 'fiscal_original' ? 'issued' : artifact) + '/' + company + '/' + digest + '.xml',
     region: 'eu-south-1', credentials: { accessKeyId: 'test', secretAccessKey: 'fixture' }, expiresIn: 300, now,
     query: { 'response-content-disposition': 'attachment; filename="' + name + '"',
       'response-content-type': 'application/octet-stream', 'response-cache-control': 'private, no-store' },
   });
-  return { object: 'artifact_link', url, file_name: name, artifact, sha256: row.sha256, expires_at: new Date(+now + 300_000).toISOString() };
+  return { object: 'artifact_link', url, file_name: name, artifact, sha256: digest, expires_at: new Date(+now + 300_000).toISOString() };
 };
 
 async function setup(page: Page, en = false) {
@@ -87,7 +87,7 @@ for (const locale of ['it', 'en'] as const) {
     const button = page.getByRole('button', { name: en ? /Download XML/ : /Scarica XML/ });
     await expect(button).toBeVisible();
     await expect(page.locator('.received-files time')).toHaveText(/21.*00:15/);
-    await page.locator('.received-files summary').click();
+    await page.getByText(en ? 'SHA-256 checksum' : 'Impronta SHA-256', { exact: true }).click();
     await expect(page.getByText(row.sha256)).toBeVisible();
     await expect(page.getByText(/003333/)).toBeVisible();
     await fits(page);
@@ -244,3 +244,63 @@ for (const en of [false, true]) {
     await accessible(page, 'PDF downloads in the live invoice list');
   });
 }
+
+for (const locale of ['it', 'en'] as const) test(locale + ' live workspace distinguishes a rejected file from a corrected submission and detects a swapped download', async ({ page }) => {
+  const en = locale === 'en';
+  const { enter, live, record, reads, files } = await setup(page, en);
+  const item = seedInvoice(live, 'delivered');
+  const prefix = '/v1/invoices/' + item.id + '/transmissions';
+  const records = (['NS', 'RC'] as const).map((type, i) => {
+    const stem = 'IT01234567897_TST0' + i;
+    const invoice = { artifact: i ? 'fiscal_original' as const : 'rejected' as const, file_name: stem + '.xml', sha256: (i ? 'e' : 'f').repeat(64), bytes: 3900 };
+    const receipt = { artifact: 'receipt' as const, file_name: stem + '_' + type + '_001.xml', sha256: (i ? 'b' : 'c').repeat(64), bytes: 5200 };
+    return {
+      object: 'transmission', number: i + 1, livemode: true, adapter: 'sdi-direct', invoice: item.id, sdi_id: '1234' + i,
+      state: i ? 'delivered' : 'rejected', errors: [], issues: [], file_name: invoice.file_name,
+      prepared: { sha256: invoice.sha256, bytes: invoice.bytes }, created: '2026-12-01T10:01:00Z',
+      notifications: [{ type, file_name: receipt.file_name }], operator_alarm: false, hash_mismatch: false,
+      evidence: { dispatch_started_at: '2026-12-01T10:03:00Z', provider_accepted_at: null,
+        sdi_acknowledged_at: i ? '2026-12-01T10:04:00Z' : null,
+        outcome_observed_at: '2026-12-01T10:05:00Z', files: { invoice, receipt } },
+    };
+  });
+  let swapped = false;
+  await page.route('**/v1/invoices/' + item.id + '/transmissions**', async r => {
+    const path = record(r).pathname;
+    if (path === prefix) return r.fulfill({ json: { object: 'list', data: records, has_more: false, next_cursor: null } });
+    const kind = path.endsWith('invoice') ? 'invoice' : 'receipt';
+    const selected = records[path.includes('/1/files/') ? 0 : 1]!.evidence.files[kind];
+    return r.fulfill({ json: archiveUrl(selected.artifact, selected.file_name, COMPANY.id, swapped ? 'd'.repeat(64) : selected.sha256) });
+  });
+  await enter();
+  await page.locator('.invoice-row').first().click();
+  await page.setViewportSize({ width: 360, height: 800 });
+  const panels = page.locator('.attempt-evidence');
+  await expect(panels).toHaveCount(2);
+  for (const i of [0, 1]) {
+    const current = panels.nth(i);
+    const pair = records[i]!.evidence.files;
+    await current.locator('summary').click();
+    await expect(current).toContainText(pair.invoice.sha256);
+    await expect(current).toContainText(pair.receipt.sha256);
+    await expect(current.locator('time')).toHaveCount(i ? 4 : 3);
+    await expect(current.getByRole('button').first()).toContainText(i ? en ? 'submitted' : 'trasmesso' : en ? 'rejected' : 'rifiutato');
+    for (const [index, kind] of [[0, 'invoice'], [1, 'receipt']] as const) {
+      const download = page.waitForEvent('download');
+      await current.getByRole('button').nth(index).click();
+      const result = await download;
+      expect(result.suggestedFilename()).toBe(pair[kind].file_name);
+      await result.delete();
+      expect(reads.at(-1)).toBe(prefix + '/' + (i + 1) + '/files/' + kind);
+    }
+  }
+  expect(files.map(path => path.split('/')[2])).toEqual(['rejected','receipts','issued','receipts']);
+  await fits(page);
+  await inLanguage(page, locale, 'archived files');
+  await accessible(page, 'archived files');
+  swapped = true;
+  await panels.last().getByRole('button').last().click();
+  await expect(panels.last().getByRole('alert')).toBeVisible();
+  expect(files).toHaveLength(4);
+  expect(reads.some(path => path.endsWith('/xml'))).toBe(false);
+});

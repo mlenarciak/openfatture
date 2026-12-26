@@ -1,0 +1,31 @@
+.statement-panel[open] > summary { margin-bottom: 1rem; }
+.bank-work, .bank-import, .bank-preview, .bank-result, .bank-ledger, .bank-rows, .bank-row, .bank-summary {
+  display: grid; min-width: 0; gap: .85rem; overflow-wrap: anywhere;
+}
+.bank-work :is(h3,p,dl,dd) { margin: 0; }
+.bank-work h3 { font-weight: 600; font-size: 1.05rem; }
+.bank-work button { white-space: normal; height: auto; min-height: 2.5rem; text-align: start; justify-self: start; }
+.bank-picker { display: grid; align-content: end; gap: .35rem; }
+.bank-work code { white-space: normal; }
+.bank-import, .bank-row, .bank-result { border: 1px solid var(--border); border-radius: .65rem; padding: clamp(.65rem,2vw,1.1rem); }
+.bank-preview, .bank-result { padding: .85rem; background: var(--muted); border-radius: .55rem; }
+.bank-inputs { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(14rem,100%),1fr)); gap: .75rem; min-width: 0; }
+.bank-ledger .bank-inputs > div:last-child { align-self: end; }
+.bank-lines { display: grid; padding: 0; list-style: none; gap: .5rem; max-height: 19rem; overflow-y: auto; }
+.bank-lines li, .bank-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .2rem .75rem; }
+.bank-state { color: var(--text-accent); font-weight: 600; }
+.bank-origin { font-size: .9rem; }
+.bank-origin dt { color: var(--muted-foreground); margin-top: .5rem; }
+.bank-work .cash-sums { display: flex; flex-wrap: wrap; gap: .45rem 1rem; }
+.bank-work .cash-sums > div { flex: 1 1 4.5rem; min-width: min-content; max-width: 100%; overflow-wrap: normal; }
+.bank-work .cash-sums dt { font-size: .875rem; color: var(--muted-foreground); }
+.bank-detail, .bank-journal, .bank-pick, .bank-facts, .bank-choice, .bank-note {
+  display: grid; min-width: 0; gap: .75rem; overflow-wrap: anywhere;
+}
+.bank-detail, .bank-pick, .bank-note { border-block-start: 1px solid var(--border); padding-block-start: .8rem; }
+.bank-facts, .bank-note { gap: .4rem; }
+.bank-choice, .bank-confirm { min-width: 0; background: var(--muted); border-radius: .5rem; padding: clamp(.65rem,1.2vw,.9rem); }
+.bank-confirm > fieldset > .cash-sums > div { flex-basis: 6rem; }
+.bank-journal, .bank-confirm { font-size: .9375rem; }
+.bank-source { display: grid; min-width: 0; gap: .65rem; }
+.bank-source .bank-summary { padding: .6rem; border-inline-start: .2rem solid var(--border); }

@@ -10,6 +10,29 @@ Per una società con più attività [prova gli esempi per le S.r.l.](/docs/it/gu
 
 Per le aziende abilitate leggi [fatture e ricevute live via SdICoop](/docs/it/api/sdicoop/) prima di esportare il file.
 
+## Recuperare una risposta persa
+
+Prima di ogni `POST /v1/invoices`, `/v1/invoice_imports/{id}/credit_note`, `/{id}/credit_note`, `/{id}/debit_note`, `/{id}/finalize` o `/{id}/send`, genera una `Idempotency-Key` casuale (da 1 a 255 caratteri). Salvala insieme alla richiesta. L’intestazione è facoltativa. Usa una chiave diversa per ogni nuova operazione e un `client_reference_id` stabile per identificare il documento nel gestionale.
+
+Se cade la connessione durante la numerazione e la messa in coda, ripeti la richiesta con la versione **originale**. Per l’esempio usa una chiave di test e una bozza della stessa azienda.
+
+```sh
+# Genera una sola volta e conserva il valore prima della chiamata.
+action_id=$(node -p 'crypto.randomUUID()')
+# In caso di timeout ripeti solo il comando curl.
+curl -i -X POST "https://api.openfatture.com/v1/invoices/$INVOICE_ID/send" \
+  -H "Authorization: Bearer $TEST_KEY" \
+  -H "Idempotency-Key: $action_id" -H 'If-Match: "1"' \
+  -H 'Content-Type: application/json' -d '{"finalize":true,"expected_total":"122.00"}'
+```
+
+Ripeti con lo stesso ID di chiave API o utente, azienda, modalità, fattura, operazione, JSON e `If-Match`. Il servizio ricontrolla i permessi. Per 72 ore dal completamento, una ripetizione restituisce `Idempotent-Replayed: true` e lo stato HTTP originale. Creazione e finalizzazione restituiscono il documento attuale e il relativo ETag. Una bozza eliminata restituisce `404`. L’invio restituisce la conferma originale di messa in coda anche a consegna conclusa. Per l’esito attuale consulta la fattura e i tentativi di trasmissione.
+
+- Con `409 idempotency_request_in_progress` rispetta `Retry-After` e ripeti senza modifiche. Se l’elaborazione si interrompe, la prenotazione scade entro 60 secondi.
+- Con `422 idempotency_key_reused` confronta il corpo e la versione salvati prima di proseguire. Una nuova chiave identifica una nuova operazione.
+- Se il servizio ha già assegnato il numero, può mettere in coda solo quella versione. Dopo una riapertura o modifica serve una nuova verifica. Con `412` rileggi documento e tentativi.
+- Dopo 72 ore o se hai perso la chiave, verifica riferimento, numero e tentativi di trasmissione prima di decidere come procedere. Sospendi gli invii con esito incerto.
+
 ## Un solo input per tre controlli
 
 Sostituisci `cus_…` con l’ID del cliente e scegli un riferimento esterno libero. Un cliente incorporato nel corpo resta sul documento e non richiede un salvataggio in rubrica. Usa importi decimali e lascia al profilo le voci calcolate.
@@ -53,6 +76,8 @@ Una differenza produce `422` con `invoice.review_changed` prima di numerare o ac
 
 ## Proseguire la numerazione di un sezionale
 
+Per un sezionale annuale già gestito da Aruba usa il [passaggio con approvazione del titolare](/docs/it/api/numbering-openings/). Il progressivo resta sospeso durante il controllo delle prove.
+
 Riconcilia ogni numero assegnato nel sistema precedente, compresi gli invii manuali, i file in attesa di esito e gli scarti. Blocca tutte le procedure che numerano documenti nel vecchio sezionale. Distingui il **prossimo progressivo libero** dal contatore dei file trasmessi.
 
 Il titolare, un amministratore o una chiave con `company:write` apre il sezionale una sola volta con [POST /v1/numbering_series](/docs/it/api/operations/create-numbering-series/). In questo esempio l’ultimo numero è `212/01` del 3 dicembre e il passaggio avviene il giorno seguente.
@@ -65,7 +90,13 @@ Scegli l’anno in corso in Italia o quello successivo. Mantieni il codice come 
 
 Con [GET /v1/numbering_series](/docs/it/api/operations/list-numbering-series/) usa `invoices:read` o `invoices:write` e, se serve, il parametro `year`. I contatori di test e produzione sono indipendenti. Il valore `next_number` è indicativo. Se perdi la risposta o ricevi `409 numbering_series_exists`, verifica il sezionale esistente prima di proseguire. Codice, formato e condizioni di apertura non si possono sovrascrivere.
 
-Se il gestionale ha già assegnato il numero, invia `expected_number`, `expected_date` e `expected_total` alla finalizzazione e all’invio. Per esempio, `{"expected_number":"213/01","expected_date":"2026-12-04","expected_total":"122.00"}` richiede che tutti e tre i valori coincidano. Una differenza produce `422` prima di assegnare un nuovo numero o accodare un invio. Prima di riprovare, verifica quale sistema sta numerando i documenti.
+### Scegli chi assegna il numero
+
+Ogni sezionale ha un solo responsabile della numerazione (`numbering_authority`), anche negli anni successivi. I sezionali esistenti e tutti quelli in produzione usano `openfatture`. Usa un sezionale ordinario quando OpenFatture assegna il numero. Se il gestionale propone il numero successivo, invia `expected_number`, `expected_date` e `expected_total` alla finalizzazione e all’invio. Per esempio, `{"expected_number":"213/01","expected_date":"2026-12-04","expected_total":"122.00"}` richiede che tutti e tre i valori coincidano. Una differenza produce `422` prima di assegnare un nuovo numero o accodare un invio. Prima di riprovare, verifica quale sistema sta numerando i documenti.
+
+Se il gestionale assegna già i numeri, usa un sezionale separato. In modalità test il titolare può aprirlo da **Profilo → Sezionali di prova**. Scegli **Il mio gestionale** e conferma il codice. Con la sessione del titolare invia a `POST /v1/numbering_series` l’anno corrente a Roma e un codice libero, per esempio `{"code":"ERP","year":2026,"next_invoice_number":1,"numbering_authority":"erp","confirm_external_writer":true}`. Un amministratore o una chiave non può scegliere questa opzione. La scelta resta fissa per il sezionale.
+
+Per questi sezionali `next_number` indica il numero atteso nel file esterno. Non puoi usarli per le normali bozze, per finalizzare una fattura o per trasferire la numerazione a OpenFatture. Il [confronto XML](#confronta-un-file-numerato-dal-gestionale) mostra chi numera, include la scelta nell’impronta di verifica e lascia libero il numero. Per i file effettivi del gestionale continua con il fornitore attuale fino alla riconciliazione e all’approvazione del passaggio.
 
 ## Simula e osserva
 
@@ -97,6 +128,8 @@ Consulta le [prove con il simulatore](/docs/it/api/sandbox/) e la [guida agli sc
 Se il cliente in rubrica o il profilo cambiano durante la generazione dell’XML, la finalizzazione ripete il calcolo e controlla di nuovo i dati approvati prima di assegnare un numero. Una fattura riaperta mantiene il sezionale originario anche con `series: null`. Il salvataggio rifiuta un altro sezionale. Con `finalize: true`, una modifica concorrente dopo la numerazione può dare `412`. Rileggi la fattura prima di proseguire. Potrebbe avere già un numero.
 
 ## Rettifica una fattura emessa
+
+Per una vendita importata segui la [verifica dello storico](/docs/it/api/history/) e usa l’operazione dedicata alla bozza. L’originale non ha un ID fattura di OpenFatture.
 
 Leggi l’originale e conserva il suo `ETag`. Scegli [credit_note](/docs/it/api/operations/create-credit-note/) per ridurre l’importo o [debit_note](/docs/it/api/operations/create-debit-note/) per aumentarlo. Per entrambe le operazioni una chiave aziendale deve avere `invoices:write` e `invoices:send`. Per finalizzare occorre il permesso di emissione. Correggi uno scarto (NS) sulla stessa fattura.
 
@@ -176,3 +209,91 @@ In [GET /v1/meta/codes/{list}](/docs/it/api/operations/retrieve-code-list/) part
 [GET /v1/invoices](/docs/it/api/operations/list-invoices/) elenca i documenti senza le righe. Usa `status`, `type`, `series`, `customer` e le date inclusive `date_from` e `date_to`. La ricerca per `client_reference_id` esclude `customer` e `cursor`.
 
 [GET /v1/invoices/summary?year=2026](/docs/it/api/operations/summarize-invoices/) espone `by_status`, `document_total` e `revenue_effect`. Il secondo totale tiene conto del segno delle note di credito. Gli importi includono le fatture numerate anche dopo uno scarto o un tentativo fallito ed escludono bozze e annullate. Non misurano i pagamenti. Se `complete` è falso, il calcolo ha raggiunto il limite di tempo o di pagine e copre solo i documenti più recenti. Per una riconciliazione completa scorri tutte le pagine e tieni conto del ritardo di aggiornamento dell’indice.
+
+## Confronta un file numerato dal gestionale
+
+In **Fatture → Confronta XML** scegli il file e, se serve, il sezionale. **Verifica file** carica il documento per un solo confronto. Il sistema scarta l’originale, senza riservare numeri o creare invii. L’[operazione di confronto](/docs/it/api/operations/preview-invoice-submission/) richiede sia `invoices:read` sia `invoice_submissions:read`. Se usi una sessione seleziona attività e ambiente corretti. Nei test usa solo documenti fittizi.
+
+Usa un FPR12 nazionale senza firma, con un corpo TD01 in euro. Invia uno solo tra `xml` (UTF-8) e `xml_base64` (byte originali in base64 standard con padding, su una riga). Il limite del JSON è 5,5 MiB. Mantieni i file entro 4 MiB. Nel [pilota locale](/docs/it/api/quickstart/) imposta `COMPANY_ID` e usa un XML fittizio con i dati indipendenti del suo registro. Se non hai verificato l’invio vedrai `filing_unverified` in entrambe le risposte.
+
+```js
+import { readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+
+const xml = await readFile('./invoice.xml')
+const url = 'http://127.0.0.1:3001/v1/invoice_submissions/preview'
+async function compare(expected) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer demo', 'OpenFatture-Mode': 'test',
+      'OpenFatture-Company': process.env.COMPANY_ID,
+      'OpenFatture-Version': '2026-12-01', 'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      xml_base64: xml.toString('base64'), series: 'FV',
+      filing_status: 'unverified', expected,
+    }),
+  })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.json()
+}
+const snapshot = {
+  source_sha256: createHash('sha256').update(xml).digest('hex'),
+  number: '1', date: '2026-12-01', document_total: '1878.80',
+}
+const first = await compare(snapshot)
+const again = await compare({ ...snapshot, review_sha256: first.review_sha256 })
+console.log(again.matches, again.findings, again.issue_codes)
+```
+
+- HTTP 200 indica che il rapporto è pronto. `valid` riguarda la validazione. `matches` richiede anche il superamento del confronto. Leggi `findings` e `issue_codes`. Il file rimane invariato. `number_reserved` e `dispatch_allowed` sono sempre falsi.
+- Verifica `number_taken`, `number_mismatch`, `year_not_open`, `series_not_found` e `date_rollback` nel registro di riferimento. Mantieni gli zeri iniziali di `number`. Confronta cedente, regime, cliente, riepiloghi e totale. Con `expected.buyer_vat_number` puoi indicare la partita IVA attesa del cliente. Servono verifiche a parte per ruoli di emissione non supportati, clienti esteri, firme, archivi, più corpi o totali da riconciliare.
+- Conserva entrambe le impronte SHA-256 nel gestionale con accesso riservato. `source_changed` rileva byte diversi. `review_changed` può anche derivare da variazioni di profilo, data, schema, dichiarazione di invio o registro. Ripeti il controllo con i dati aggiornati. Un altro operatore può ancora occupare il numero.
+- Controlla l’invio con il gestore precedente. Indica `submitted` se c’è già stato un invio e `not_submitted` solo dopo averlo escluso. Il confronto non autorizza l’invio. Durante il passaggio usa un solo sistema di numerazione. Evita di ricreare un documento già emesso.
+
+Prima di scegliere un’operazione [controlla tipo documento, regime, ruolo e ambiente](/docs/it/api/invoice-support/).
+
+## Prova un file numerato dal gestionale
+
+Usa un’azienda di **test**, un sezionale dedicato `erp` e una TD01 italiana di fantasia in euro con un solo corpo e un cliente con partita IVA italiana. Inserisci `DOCUMENTO DI PROVA - NON VALIDO AI FINI FISCALI` nella prima `Causale`. Non trasmettere mai il file. La prova aggiorna solo il sezionale di test. Non crea fatture, pagamenti, registrazioni contabili, invii in coda o ricevute effettive dello SdI.
+
+1. Confronta l’originale con `POST /v1/invoice_submissions/preview`. Invia sezionale e XML originale. Indica `not_submitted` in `filing_status` solo dopo aver escluso qualsiasi invio effettivo. Controlla `matches`, `test_marker` e `numbering_authority`.
+2. [Simula l’esito](/docs/it/api/operations/simulate-invoice-submission/) con gli stessi byte e la stessa dichiarazione, un `client_reference_id` stabile e un `outcome` tra `RC`, `MC` e `NS`. In `expected` inserisci le due impronte SHA-256 del confronto e i valori del gestionale per numero esatto, data, totale documento e partita IVA del cliente. Usa una sessione autorizzata oppure una chiave aziendale di prova non assegnata a un agente, con `invoices:read` e `invoice_submissions:read` per leggere e anche `invoices:issue` per la simulazione.
+3. Conserva l’ID `ers_`. Se perdi la risposta, ripeti **la stessa richiesta con la stessa identità**. Una richiesta già registrata restituisce `200` e l’esito originale. Un nuovo tentativo restituisce `201`. Due richieste simultanee non possono occupare lo stesso numero. Con `409` verifica se sono cambiati lo storico, il profilo, il giorno o il sezionale.
+4. Per correggere uno scarto simulato `NS` modifica l’XML e ripeti entrambe le chiamate indicando in `corrects` l’ID dell’ultimo tentativo scartato. Mantieni azienda, fornitore, cliente, data, numero e riferimento. Una sola correzione può riprendere il numero anche dopo altre fatture. Gli esiti `RC` e `MC` chiudono la prova.
+
+[Cerca i tentativi](/docs/it/api/operations/list-invoice-submission-simulations/) per riferimento privo di dati personali o per sezionale. Segui `next_cursor` anche dopo una pagina vuota. [Leggi un tentativo](/docs/it/api/operations/retrieve-invoice-submission-simulation/) e [scarica il file](/docs/it/api/operations/download-invoice-submission-simulation/). Decodifica `content_base64`, controlla `bytes` e confronta l’impronta SHA-256 con `source_sha256` e `simulated_file_sha256`. I byte sono identici e una sola copia rappresenta sia l’originale sia il file simulato. Le copie di lavoro in modalità test scadono dopo 90 giorni. Conserva un originale separato. Se il file manca, la risposta è `410`.
+
+### Lavora dal browser
+
+In **Fatture → Confronta XML** scegli un file di fantasia e il sezionale del gestionale. Controlla gli invii precedenti ed esegui il confronto. Con il permesso di emissione puoi simulare l’esito di un documento di prova conforme. Inserisci numero esatto e totale dal gestionale, oltre a un riferimento stabile senza dati del cliente. Verifica data e cliente prima di registrare l’esito.
+
+Da **Storico prove del gestionale** recuperi un file precedente senza caricarlo di nuovo. Il browser verifica il tentativo e l’XML prima dello scaricamento. Per correggere l’ultimo scarto scegli **Correggi file di prova** e confronta il nuovo XML. Sezionale e riferimento rimangono fissi. In produzione il confronto non mostra i comandi di simulazione.
+
+### Esegui l’esempio per Node
+
+[Scarica erp-submission.mjs](/docs/examples/erp-submission.mjs) e usa Node 22 o successivo, senza pacchetti aggiuntivi. Imposta `OF_ORIGIN` con l’origine dell’API, `OF_COMPANY` con l’ID dell’azienda di prova e `OF_API_KEY` tramite il gestore locale dei segreti. Lo script accetta l’origine del servizio e HTTP su `127.0.0.1`. Scrivi i dati verificati separatamente in un file privato `review.json`. Sostituisci l’ID dell’azienda e i valori di esempio con quelli del tuo caso di fantasia.
+
+```json
+{
+  "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD",
+  "synthetic": true,
+  "not_submitted": true,
+  "series": "ERP",
+  "client_reference_id": "sample-7",
+  "number": "7/ERP",
+  "date": "2026-12-01",
+  "buyer_vat_number": "73635221994",
+  "document_total": "1878.80",
+  "outcome": "NS"
+}
+```
+
+```sh
+node erp-submission.mjs compare invoice.xml review.json
+# Controlla il risultato e usa il valore di confirmation.
+node erp-submission.mjs rehearse invoice.xml review.json "$CONFIRMATION"
+```
+
+La conferma locale lega il file, l’azienda, il confronto e l’esito scelto. Dopo la simulazione lo script scarica e confronta i byte salvati. Riusa la stessa conferma per ripetere una richiesta. Per provare una correzione aggiungi `corrects` al JSON, aggiorna il file e l’esito e ottieni una nuova conferma.

@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
 import type { CustomMessageTriggerEvent, PreSignUpTriggerEvent } from 'aws-lambda';
 import { describe, expect, it, vi } from 'vitest';
@@ -9,6 +11,7 @@ import { isDisposableDomain, noActivationLinks, preSignUp, signUpConsents, signU
 import type { ConsentRecord } from '../src/repo/consents.js';
 import { consumeInviteCodeUpdate, dynamoInviteCodes, INVITE_CODE_CLIENT_CONFIG, inviteCodeItem } from '../src/repo/invite-codes.js';
 import { keys } from '../src/repo/keys.js';
+import { identityKeys } from '../src/repo/identity-keys.js';
 
 // Synthetic addresses on reserved (example.*) and listed disposable domains only.
 const NOW = new Date('2026-12-07T10:00:00Z');
@@ -103,6 +106,20 @@ describe('invite codes', () => {
 });
 
 describe('pre-sign-up trigger', () => {
+  it('uses the same invitation and consent keys without bundling application storage or billing code', async () => {
+    expect(Object.keys(identityKeys).sort()).toEqual(['consent', 'inviteCode']);
+    expect(keys.inviteCode).toBe(identityKeys.inviteCode);
+    expect(keys.consent).toBe(identityKeys.consent);
+    const result = await build({
+      entryPoints: [fileURLToPath(new URL('../src/identity/pre-sign-up.ts', import.meta.url))],
+      platform: 'node', target: 'node24', format: 'cjs', bundle: true, minify: true, write: false, metafile: true,
+    });
+    const inputs = Object.keys(result.metafile.inputs).map(name => name.replaceAll('\\', '/'));
+    const repoFiles = inputs.filter(name => name.includes('src/repo/')).map(name => name.split('src/repo/').at(-1)).sort();
+    expect(repoFiles).toEqual(['consents.ts', 'identity-keys.ts', 'invite-codes.ts', 'key-components.ts']);
+    expect(inputs.some(name => name.includes('/src/v1/'))).toBe(false);
+  });
+
   it('refuses a sign-up without a code, in the user locale or in both languages', async () => {
     const { deps: d } = deps();
     expect((await rejection(preSignUp(signUp({ locale: 'it-IT' }), d))).message).toBe(`[invite_required] ${SIGN_UP_REJECTIONS.invite_required.it}`);

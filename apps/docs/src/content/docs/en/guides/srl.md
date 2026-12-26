@@ -87,15 +87,55 @@ RF18 means “Other”. This workflow requires N4. Use NB1 only when insurance t
 }
 ```
 
+## Check a deferred delivery before billing
+
+For goods supplied to one buyer in one month, first confirm the transaction and the invoice date with your accountant. See the [Agenzia guide for TD24](https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf#page=26). For a three-line TD24 dated 7 December 2026 replace `cus_…` with your test customer and use this request in the [preview](/docs/en/api/operations/preview-invoice/).
+
+```json
+{
+  "customer": "cus_…",
+  "document_type": "TD24",
+  "date": "2026-12-07",
+  "lines": [
+    { "description": "Quaderno", "quantity": "10", "unit_price": "1.50", "vat": { "rate": "22.00" } },
+    { "description": "Penna", "quantity": "10", "unit_price": "0.50", "vat": { "rate": "22.00" } },
+    { "description": "Album", "quantity": "10", "unit_price": "2.00", "vat": { "rate": "22.00" } }
+  ],
+  "references": {
+    "delivery_notes": [
+      { "number": "A/101", "date": "2026-12-01", "lines": [1, 2] },
+      { "number": "A/102", "date": "2026-12-07", "lines": [3] }
+    ]
+  }
+}
+```
+
+Give every invoice line exactly once. Use ascending one-based line numbers for each DDT. This check supports up to 20 distinct delivery notes dated in the same month, no later than the invoice, without automatically added lines. A single DDT that covers the whole invoice still needs the complete list in JSON. The XML omits that redundant list as specified by [FatturaPA, section 2.1.8](https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.3/Rappresentazione-tabellare-fattura-ordinaria.pdf#page=4).
+
+The preview and XML checks consume no quantities. Supplying this block directly to create or patch a draft returns `422`. The free-form `fatturapa_overrides.DatiDDT` path remains disabled. A documented service without a DDT is a separate case.
+
 ## Before switching
 
 1. Have the accountant confirm the classification, dates, stamp treatment and [document codes](https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf#page=6). The software supports a limited set of combinations. Hold unsupported cases separately, including self-billing with reversed roles.
 2. Reconcile the register, submissions, receipts and archive. Confirm the first free number of each [annual series](/docs/en/api/invoices/). Disable manual sends on the old channel for new documents too. Continue checking prior submissions there.
 3. Rehearse in **Test**. For operational use verify the [mandate, activation and SdI receipts](/docs/en/api/sdicoop/). Register the incoming address only after verifying reception. Access to originals alone does not provide statutory preservation.
 
+## Issue as the activated company
+
+An owner of an S.r.l. or S.r.l.s. with an active, verified direct mandate can open the company in the hosted workspace. The personal RF19 upload flow cannot activate a company. The operator must first check the business and the authority to issue and receive. The app checks the company, live profile and binding evidence on entry. The supplier receipt address has a separate [registration check](/docs/en/api/sdicoop/).
+
+1. Confirm the VAT number under **SdI sending enabled**. In **Fiscal profile**, review the REA details, bank account, activities, year, dates and next number for each series. For an existing register, use the [handover review](/docs/en/api/invoices/) after the previous writer stops. Opening another series is permanent. A test register has no effect on a live register.
+2. Start a genuine draft. Select TD01 or, for an ordinary advance, TD02. Review the customer's route, VAT, stamp treatment, series and total. RF11 and RF18 are available only when enabled in the live profile. The editor cannot release a TD24 or send to a public administration.
+3. **Finalize…** shows the precise number for review. **Assign number** checks the profile, current version, document, date, total and expected number. If another user has taken it, close the dialog and check the new number. **Review and send…** is a separate decision about the frozen document. If an answer is lost, check its attempts in **Invoices** before taking any other action.
+4. To adjust a confirmed sale, open it and choose **Adjust this invoice** for a linked TD04 or TD05 draft. For an earlier sale, use [History](/docs/en/api/history/) to reconcile the original first. Confirm the reference, amounts and reason for each correction.
+
+### Split the work
+
+After activation, [invite the team](/docs/en/guides/team-e-studio/) and give each person the minimum access for their task. A colleague selects **Open production workspace** for your business and sees the permitted sections. Review the saved draft, issuer, number and amount before finalizing. Reopen the numbered sale and check the destination before sending. Keep the two actions separate when different people approve and dispatch.
+
 ## Check live records after cutover
 
-In a hosted session select the company on Home, choose **Check live SdI records** and confirm the company ID. Sandbox companies have no monitor. The workspace stays in Test. A live read starts only when you request it.
+When you have access to the monitor, select the company on Home, choose **Check live SdI records** and confirm the company ID. Sandbox companies have no monitor. The workspace stays in Test. A live read starts only when you request it.
 
 - In **Outgoing invoices** enter the exact `client_reference_id` assigned by your billing system and choose **Check live status**. Use an opaque reference without personal data or secrets. Check the document number, total, status and fiscal issuance separately. If a record is missing, pending or marked for review, reconcile it with your billing system before considering another submission. Approvals remain in the originating system.
 - In **Supplier files** choose **Load received files** to list up to ten verified files at a time, newest first. Match each SdI identifier and receipt time (Rome) against your register. One file may contain several invoices. Use **Next** or **Previous** to change pages.

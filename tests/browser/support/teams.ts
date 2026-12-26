@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
-import { expect, test as base, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test as base, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
 import { chooseLanguage, type Locale } from './language';
 import { consentStatus } from './session';
 
@@ -39,13 +39,14 @@ function fixture(request: APIRequestContext, api: string, company: string) {
       await route.fulfill({ response });
     });
     await page.goto(origin);
-    await expect(page.locator('.company-heading, .onboarding')).toBeVisible();
+    // A cold Vite graph, session and consent reads can outlast the interaction timeout under concurrent builds.
+    await expect(page.locator('.company-heading, .onboarding')).toBeVisible({ timeout: 15_000 });
     return log;
   }
   return { post, sandbox, join, browser, api, company };
 }
 
-export async function withLocalApi(name: 'teams' | 'personal', use: (api: string, company: string) => Promise<void>, ...args: string[]) {
+export async function withLocalApi(name: 'teams' | 'personal' | 'activity', context: BrowserContext, use: (api: string, company: string) => Promise<void>, ...args: string[]) {
   const server = spawn(process.execPath, ['--import', 'tsx', 'tests/browser/support/' + name + '-api.ts', ...args], { stdio: ['ignore', 'pipe', 'inherit'] });
   const output = createInterface({ input: server.stdout });
   try {
@@ -53,6 +54,10 @@ export async function withLocalApi(name: 'teams' | 'personal', use: (api: string
     const { api, company } = JSON.parse(line) as { api: string; company: string };
     expect(api).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     await use(api, company);
+    // A passing assertion can leave a detail panel loading. Finish each active route.fetch while
+    // Fastify is still reachable, including routes in additional tabs opened by this test.
+    await Promise.all(context.pages().map(page => page.unrouteAll({ behavior: 'wait' })));
+    await context.unrouteAll({ behavior: 'wait' });
   } finally {
     output.close();
     if (server.exitCode === null && server.signalCode === null) {
@@ -63,9 +68,10 @@ export async function withLocalApi(name: 'teams' | 'personal', use: (api: string
   }
 }
 
-export const test = base.extend<{ team: ReturnType<typeof fixture> }>({
-  team: async ({ request }, use) => {
-    await withLocalApi('teams', (api, company) => use(fixture(request, api, company)));
+export type Team = ReturnType<typeof fixture>;
+export const test = base.extend<{ team: Team }>({
+  team: async ({ request, context }, use) => {
+    await withLocalApi('teams', context, (api, company) => use(fixture(request, api, company)));
   },
 });
 

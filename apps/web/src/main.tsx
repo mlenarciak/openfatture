@@ -4,17 +4,21 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createRootRoute, createRoute, createRouter, useLocation } from '@tanstack/react-router';
 import { getConfig, isLocalPilot, isPublicDemo, loadConfig, subscribeAuth, authenticated, useAuthenticated } from './auth';
 import { legalDocumentAt, LEGAL_PATHS } from './features/legal/documents';
-import { initI18n, subscribeLocale, useI18n } from './i18n';
-import { AuthErrorScreen, PublicEntry, PublicPage } from './public-entry';
+import { initI18n, openWorkspace, subscribeLocale, useI18n } from './i18n';
+import { AuthErrorScreen, PublicEntry, PublicPage, WorkspaceUnavailable } from './public-entry';
 import './styles.css';
 
 /** Shown only when no catalogue can be downloaded (the network is gone), so it carries both languages. */
 const BOOT_FAILURE = 'Openfatture non si è caricato: controlla la connessione e ricarica la pagina. · Openfatture did not load: check your connection and reload the page.';
 
-export const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 20_000, retry: 1, refetchOnWindowFocus: false } } });
 // Public visitors load the entry screens first; the workspace shell and its features load on entry.
 const screens = () => import('./app/workspace-screens');
-const AppShell = lazy(() => screens().then(module => ({ default: module.AppShell })));
+const AppShell = lazy(async () => {
+  try {
+    const [module] = await Promise.all([screens(), openWorkspace()]);
+    return { default: module.AppShell };
+  } catch { return { default: WorkspaceUnavailable }; }
+});
 const Overview = lazy(() => screens().then(module => ({ default: module.Overview })));
 const Documents = lazy(() => screens().then(module => ({ default: module.Documents })));
 const Clients = lazy(() => screens().then(module => ({ default: module.Clients })));
@@ -24,7 +28,12 @@ const Connections = lazy(() => screens().then(module => ({ default: module.Conne
 const LegalDocumentPage = lazy(() => import('./features/legal/legal-page').then(module => ({ default: module.LegalDocumentPage })));
 // Sign-up (PR-30) and, for a Cognito session, the legal acceptance, onboarding and the company home load on use.
 const SignUpPage = lazy(() => import('./features/signup/signup-page').then(module => ({ default: module.SignUpPage })));
-const SignedIn = lazy(() => import('./app/signed-in').then(module => ({ default: module.SignedIn })));
+const SignedIn = lazy(async () => {
+  try {
+    const [module] = await Promise.all([import('./app/signed-in'), openWorkspace()]);
+    return { default: module.SignedIn };
+  } catch { return { default: WorkspaceUnavailable }; }
+});
 function EntryShell() {
   const { t } = useI18n();
   const signedIn = useAuthenticated();
@@ -54,13 +63,32 @@ const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: '/signup', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/onboarding/$step', component: () => null }),
   // The invoice workspace (PR-40), rendered by SignedIn.
+  createRoute({ getParentRoute: () => rootRoute, path: '/ddt', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/ddt/$id', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/preventivi', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/preventivi/$id', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/fatture', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/fatture/ricorrenti', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/fatture/ricorrenti/$id', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/fatture/$id', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/clienti', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/profilo', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/attivazione', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/reale/ddt', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/reale/ddt/$id', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/reale/preventivi', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/reale/preventivi/$id', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/reale/fatture', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/reale/fatture/ricorrenti', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/reale/fatture/ricorrenti/$id', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/reale/fatture/$id', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/scadenziario', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/reale/scadenziario', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/estero', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/estero/$id', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/reale/estero', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/reale/estero/$id', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/ricevute', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/reale/ricevute', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/reale/clienti', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/reale/catalogo', component: () => null }),
@@ -75,24 +103,34 @@ const routes = [
   // Rendered by EntryShell around the router's outlet; registered so that they are not unknown routes.
   ...Object.values(LEGAL_PATHS).map(path => createRoute({ getParentRoute: () => rootRoute, path, component: () => null })),
 ];
-const router = createRouter({ routeTree: rootRoute.addChildren(routes), defaultNotFoundComponent: NotFound });
-declare module '@tanstack/react-router' { interface Register { router: typeof router } interface HistoryState { workspaceCompany?: string; copyInvoice?: string } }
+const buildRouter = () => createRouter({ routeTree: rootRoute.addChildren(routes), defaultNotFoundComponent: NotFound });
+declare module '@tanstack/react-router' { interface Register { router: ReturnType<typeof buildRouter> } interface HistoryState { workspaceCompany?: string; firstSale?: boolean; copyInvoice?: string; reviewQueue?: 'purchase_inbox_summary' | 'transmission_exception_summary' } }
 
-// The browser demo writes its copy (activity labels, channel descriptions, bulk-request details) when it answers, in
-// the current language: refetch after a switch. Legacy `/api` text needs only the re-render `useI18n()` triggers: the
-// screens write it in the page's language from ids, structured fields and error codes (see apps/web/README.md).
-subscribeLocale(() => void queryClient.invalidateQueries());
-// A session that ends (signed out here or in another tab, or refused on refresh) leaves no data of it on screen.
-subscribeAuth(() => { if (!authenticated()) queryClient.clear(); });
+// Vite can evaluate the entry with different timestamped URLs on a cold start. A module-local flag is
+// insufficient. Claim the actual container before starting the router, subscriptions or asynchronous reads.
+function mount(container: HTMLElement) {
+  if (container.hasAttribute('data-openfatture-mounted')) return;
+  container.setAttribute('data-openfatture-mounted', '');
+  const router = buildRouter();
+  const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 20_000, retry: 1, refetchOnWindowFocus: false } } });
+  // The browser demo writes its copy (activity labels, channel descriptions, bulk-request details) when it answers, in
+  // the current language: refetch after a switch. Legacy `/api` text needs only the re-render `useI18n()` triggers: the
+  // screens write it in the page's language from ids, structured fields and error codes (see apps/web/README.md).
+  subscribeLocale(() => void queryClient.invalidateQueries());
+  // A session that ends (signed out here or in another tab, or refused on refresh) leaves no data of it on screen.
+  subscribeAuth(() => { if (!authenticated()) queryClient.clear(); });
 
-const root = createRoot(document.getElementById('root')!);
-// The catalogue and config.json load in parallel; nothing renders before both settle, so a visitor never sees the
-// page change language after it appears. An error screen re-reads its message in the loaded language.
-const i18nReady = initI18n();
-Promise.all([i18nReady, loadConfig()])
-  .then(() => root.render(<StrictMode><QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider></StrictMode>))
-  .catch(async (error: Error) => {
-    try { await i18nReady; }
-    catch { document.getElementById('root')!.textContent = BOOT_FAILURE; return; }
-    root.render(<AuthErrorScreen error={error} />);
-  });
+  const root = createRoot(container);
+  // The catalogue and config.json load in parallel; nothing renders before both settle, so a visitor never sees the
+  // page change language after it appears. An error screen re-reads its message in the loaded language.
+  const i18nReady = initI18n(true);
+  Promise.all([i18nReady, loadConfig()])
+    .then(() => root.render(<StrictMode><QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider></StrictMode>))
+    .catch(async (error: Error) => {
+      try { await i18nReady; }
+      catch { container.textContent = BOOT_FAILURE; return; }
+      root.render(<AuthErrorScreen error={error} />);
+    });
+}
+
+mount(document.getElementById('root')!);

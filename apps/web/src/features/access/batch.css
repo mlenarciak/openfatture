@@ -1,0 +1,17 @@
+.teams-batch, .teams-batch form, .teams-batch fieldset, .batch-summary, .batch-companies > div { display: grid; min-width: 0; gap: 16px; }
+.teams-batch { max-width: 44rem; }
+.teams-batch h2, .batch-summary h3, .batch-companies legend { font-weight: 600; }
+.teams-batch fieldset { border: 0; padding: 0; }
+.teams-batch .check-field { margin: 0; }
+.batch-companies legend { margin-bottom: 12px; }
+.batch-companies > div { max-height: 16rem; padding: 12px; overflow: auto; border: 1px solid var(--border); }
+.batch-companies code, .batch-summary li code { display: block; color: var(--muted-foreground); }
+.batch-summary { gap: 6px; border-top: 1px solid var(--border); padding-top: 14px; }
+.batch-summary li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 14px; padding-block: 8px; }
+.batch-summary li > span { color: var(--muted-foreground); }
+.batch-summary li:is([data-outcome=in_app], [data-outcome=submitted]) > span { color: var(--text-accent); font-weight: 600; }
+.batch-summary li:is([data-outcome=uncertain], [data-outcome=denied], [data-outcome=failed]) > span { color: var(--destructive); font-weight: 600; }
+@media (max-width: 640px) {
+  .batch-summary li { grid-template-columns: 1fr; gap: 2px; }
+  .teams-batch .access-actions { justify-content: flex-start; }
+}

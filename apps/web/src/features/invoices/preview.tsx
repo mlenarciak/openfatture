@@ -4,6 +4,9 @@
  * stamp duty, the wording the regime requires, and the advisories. The editor shows it live (`POST /v1/invoices/preview`),
  * the invoice page as stored. "Controlla il file" renders and validates the FatturaPA file (`POST /v1/invoices/validate`).
  */
+import { deliveryRefs } from './delivery-links';
+import type { Schedule } from './recurrence-model';
+import type { Quote } from './quote-model';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { CheckCircle2, CircleDashed, FileCode2, LoaderCircle, XCircle } from 'lucide-react';
@@ -16,7 +19,7 @@ import { docLabel, regimeLabel } from './vat-model';
 import { formatAmount, euro } from './money';
 import { METHODS, type Invoice, type Preview, type Validation } from './model';
 
-type Document = Preview | Invoice;
+type Document = Preview | Invoice | Quote['offer'] | Schedule['template'];
 /** The VAT natures of a forfettario's invoices (Italy, EU), named in words. */
 const NATURES: Record<string, 'n21' | 'n22'> = { 'N2.1': 'n21', 'N2.2': 'n22' };
 const natureKey = (nature: string, regime: string) => (nature === 'N2.2' && regime === 'RF19' ? 'invoices.document.nature.n22rf19' : `invoices.document.nature.${NATURES[nature]!}` as const);
@@ -26,12 +29,13 @@ const partyName = (party: Document['customer_details']) => ('name' in party ? pa
 /** The reasons the derivation gave for a value (its `defaults_applied` at `pointer`), in the page's language. */
 function Reasons({ document, pointers, context }: { document: Document; pointers: string[]; context: string }) {
   const { t } = useI18n();
+  if (!('defaults_applied' in document)) return null;
   const reasons = document.defaults_applied.filter(entry => pointers.some(pointer => entry.pointer === pointer || entry.pointer.startsWith(`${pointer}/`)));
   if (!reasons.length) return null;
   return <Why summary={t('invoices.document.why')} context={context}><ul>{reasons.map((entry, index) => <li key={index}>{entry.explanation}</li>)}</ul></Why>;
 }
 
-export function DocumentView({ document }: { document: Document }) {
+export function DocumentView({ document, quote }: { document: Document; quote?: boolean }) {
   const { t, locale, date } = useI18n();
   const forfettario = document.tax_regime === 'RF19';
   const { totals, stamp_duty: stamp, payment } = document;
@@ -40,14 +44,18 @@ export function DocumentView({ document }: { document: Document }) {
   const total = (key: MessageKey, value: string, strong = false) => <><dt>{t(key)}</dt><dd className="money">{strong ? <strong>{euro(value, locale)}</strong> : euro(value, locale)}</dd></>;
   return <div className="invoice-document">
     <dl className="document-head">
-      {(!forfettario || document.document_type !== 'TD01') && <>
+      {!quote && (!forfettario || document.document_type !== 'TD01') && <>
         <dt>{t('invoices.document.type')}</dt><dd>{t(docLabel(document.document_type))}</dd>
         <dt>{t('invoices.document.regime')}</dt><dd>{t(regimeLabel(document.tax_regime))}</dd>
         {document.series && <><dt>{t('srl.series.current')}</dt><dd>{document.series}</dd></>}
       </>}
       {document.related_document && <><dt>{t('srl.doc.original')}</dt><dd>{document.related_document.number} · {date(document.related_document.date, 'numeric')}</dd></>}
       <dt>{t('invoices.document.customer')}</dt><dd>{partyName(document.customer_details)}</dd>
-      <dt>{t('invoices.document.date')}</dt><dd>{document.date_source === 'today' ? t('invoices.document.dateToday', { date: date(document.date, 'long') }) : date(document.date, 'long')}</dd>
+      <dt>{t(quote ? 'quote.date' : 'invoices.document.date')}</dt><dd>{!quote && document.date_source === 'today' ? t('invoices.document.dateToday', { date: date(document.date, 'long') }) : date(document.date, 'long')}</dd>
+      {document.document_type === 'TD24' && deliveryRefs(document.references?.delivery_notes).map((ddt, index) =>
+        <Fragment key={index}><dt>{t('assignments.reference')}</dt>
+          <dd className="delivery-reference">{ddt.number} · {date(ddt.date, 'numeric')} · {t('assignments.lines', { list: ddt.lines.join(', ') })}</dd>
+        </Fragment>)}
     </dl>
     <h3>{t('invoices.document.lines')}</h3>
     <ul className="document-lines">
@@ -79,18 +87,18 @@ export function DocumentView({ document }: { document: Document }) {
       {forfettario ? <><dt>{t('invoices.totals.vat')}</dt><dd>{t('invoices.totals.noVat')}</dd></> : total('invoices.totals.vat', totals.vat)}
       {total('invoices.totals.document', totals.document_total)}
       {!zero(totals.withholding) && total('invoices.totals.withholding', `-${totals.withholding}`)}
-      {total('invoices.totals.payable', totals.amount_payable, true)}
+      {total(quote ? 'quote.net' : 'invoices.totals.payable', totals.amount_payable, true)}
     </dl>
     {payment && <dl className="document-head payment-details">
       {payment.method && <><dt>{t('invoices.tools.method')}</dt><dd>{method ? t(`invoices.editor.payment.methods.${method}`) : payment.method}</dd></>}
-      {payment.iban && <><dt>{t('onboarding.f.invoicing.iban.label')}</dt><dd>{payment.iban}</dd></>}
+      {!quote && payment.iban && <><dt>{t('onboarding.f.invoicing.iban.label')}</dt><dd>{payment.iban}</dd></>}
       {payment.due_date && <><dt>{t('invoices.editor.payment.due')}</dt><dd>{date(payment.due_date, 'long')}</dd></>}
     </dl>}
     {document.sdi_blocked && <p className="form-failure">{t('invoices.document.sdiBlocked')}</p>}
     {stamp.applies && <div className="document-note"><p>{t(!stamp.virtual ? 'invoices.document.stampPaper' : stamp.charged_to_customer ? 'invoices.document.stampCharged' : 'invoices.document.stampAbsorbed', { amount: euro(stamp.amount, locale) })}</p><Reasons document={document} pointers={['/stamp_duty']} context={t('invoices.totals.stamp')} /></div>}
     {document.notes.length > 0 && <><h3>{t('invoices.document.notes')}</h3><ul className="document-notes">{document.notes.map((note, index) => <li key={index} data-derived={note.derived || undefined}><span lang={note.derived ? 'it' : undefined}>{note.text}</span> {note.derived && <em className="derived-tag">{t('invoices.document.automatic')}</em>}</li>)}</ul></>}
-    {document.warnings.length > 0 && <div className="document-warnings"><h3>{t('invoices.document.warnings')}</h3><ul>{document.warnings.map((warning, index) => <li key={index}>{warning.message}</li>)}</ul></div>}
-    <Why summary={t('invoices.document.technical')}>
+    {'warnings' in document && document.warnings.length > 0 && <div className="document-warnings"><h3>{t('invoices.document.warnings')}</h3><ul>{document.warnings.map((warning, index) => <li key={index}>{warning.message}</li>)}</ul></div>}
+    {!quote && <Why summary={t('invoices.document.technical')}>
       <dl className="technical">
         <dt>{t('invoices.document.regime')}</dt><dd>{t(regimeLabel(document.tax_regime))}</dd>
         <dt>{t('invoices.document.type')}</dt><dd>{document.document_type === 'TD01' ? t('invoices.document.td01') : document.document_type}</dd>
@@ -98,7 +106,7 @@ export function DocumentView({ document }: { document: Document }) {
         <dt>{t('invoices.document.channel')}</dt><dd>{document.delivery.pec ?? document.delivery.recipient_code}</dd>
         <dt>{t('invoices.document.rules')}</dt><dd>{document.rules_version}</dd>
       </dl>
-    </Why>
+    </Why>}
   </div>;
 }
 
@@ -111,7 +119,7 @@ function useSettled<T>(value: T, delay = 400): T {
 }
 
 /** The live preview of the form, with the editor's checks (customer, totals, numbering, SdI format). */
-export function LivePreview({ company, body, ready, validation, onPreview }: { company: string; body: unknown; ready: boolean; validation?: Validation; onPreview: (preview?: Preview, problem?: Problem) => void }) {
+export function LivePreview({ company, body, ready, validation, onPreview, quote }: { quote?: boolean; company: string; body: unknown; ready: boolean; validation?: Validation; onPreview: (preview?: Preview, problem?: Problem) => void }) {
   const { api, keys, check: checkMode } = useBilling(company);
   const i18n = useI18n();
   const { t, locale } = i18n;
@@ -129,20 +137,20 @@ export function LivePreview({ company, body, ready, validation, onPreview }: { c
   useEffect(() => { onPreview(shown, problem); }, [shown, problem, onPreview]);
   // Said once per change of the amount due (or of its failure), not at every pause in typing.
   const said = useRef('');
-  const settledText = loading || !ready ? undefined : shown ? t('invoices.preview.announce', { total: euro(shown.totals.amount_payable, locale) }) : preview.error ? t('invoices.preview.failed') : undefined;
+  const settledText = loading || !ready ? undefined : shown ? t(quote ? 'quote.announce' : 'invoices.preview.announce', { total: euro(shown.totals.amount_payable, locale) }) : preview.error ? t('invoices.preview.failed') : undefined;
   if (settledText !== undefined && settledText !== said.current) said.current = settledText;
   const check = (ok: boolean | undefined, label: MessageKey, text: string) => <li data-ok={ok === undefined ? undefined : ok}>{ok === undefined ? <CircleDashed size={16} aria-hidden="true" /> : ok ? <CheckCircle2 size={16} aria-hidden="true" /> : <XCircle size={16} aria-hidden="true" />}<span><strong>{t(label)}</strong> {text}</span></li>;
   return <div className="live-preview" aria-busy={loading || undefined}>
     <ul className="checks" aria-label={t('invoices.checks.title')}>
       {check(ready ? true : false, 'invoices.checks.data', t(ready ? 'invoices.checks.dataOk' : 'invoices.checks.dataMissing'))}
       {check(shown ? true : current && preview.error ? false : undefined, 'invoices.checks.totals', t(shown ? 'invoices.checks.totalsOk' : current && preview.error ? 'invoices.checks.totalsError' : 'invoices.checks.pending'))}
-      {check(undefined, 'invoices.checks.numbering', t('invoices.checks.numberingAtFinalize'))}
-      {check(validation ? validation.valid : undefined, 'invoices.checks.format', validation ? validation.valid ? t('invoices.checks.formatOk', { version: validation.xsd_version ?? '' }) : t('invoices.checks.formatErrors', { count: validation.errors.length }) : t('invoices.checks.formatPending'))}
+      {!quote && check(undefined, 'invoices.checks.numbering', t('invoices.checks.numberingAtFinalize'))}
+      {!quote && check(validation ? validation.valid : undefined, 'invoices.checks.format', validation ? validation.valid ? t('invoices.checks.formatOk', { version: validation.xsd_version ?? '' }) : t('invoices.checks.formatErrors', { count: validation.errors.length }) : t('invoices.checks.formatPending'))}
     </ul>
     {!ready ? <p className="field-hint">{t('invoices.preview.incomplete')}</p>
-      : current && preview.error ? <div className="form-failure"><p>{t(preview.error instanceof V1ProblemError && preview.error.status === 422 ? 'invoices.preview.failed' : 'invoices.preview.unavailable')}</p><ul>{((preview.error instanceof V1ProblemError ? preview.error.problem.errors : undefined) ?? [{ detail: errorMessage(preview.error, i18n) }]).map((item, index) => <li key={index}>{item.detail}</li>)}</ul>
+      : current && preview.error ? <div className="form-failure"><p>{t(preview.error instanceof V1ProblemError && preview.error.status === 422 ? (quote ? 'quote.failed' : 'invoices.preview.failed') : 'invoices.preview.unavailable')}</p><ul>{((preview.error instanceof V1ProblemError ? preview.error.problem.errors : undefined) ?? [{ detail: errorMessage(preview.error, i18n) }]).map((item, index) => <li key={index}>{item.detail}</li>)}</ul>
         <Button type="button" variant="outline" size="sm" onClick={() => void preview.refetch()} disabled={loading}>{t('common.retry')}</Button></div>
-        : shown ? <DocumentView document={shown} /> : <p className="signed-in-status"><LoaderCircle className="spin" aria-hidden="true" /> {t('invoices.preview.loading')}</p>}
+        : shown ? <DocumentView document={shown} quote={quote} /> : <p className="signed-in-status"><LoaderCircle className="spin" aria-hidden="true" /> {t('invoices.preview.loading')}</p>}
     {/* One polite announcement once the preview settles: the amount due, or that it cannot be computed. */}
     <p role="status" className="sr-only">{said.current}</p>
   </div>;

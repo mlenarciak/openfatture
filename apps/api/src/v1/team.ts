@@ -3,7 +3,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
   accessEvent, accessEventList, ACCOUNT_ROLES, COMPANY_ID, COMPANY_ROLES, companyMemberSchema, employeeScopes, entityOf, grantFields,
-  invitationAddress, invitationSchema, JOIN_ID, listQuerySchema, manageableMember, normalizeGrant, subject, teamList, toList, ttlFor,
+  invitationAddress, invitationSchema, JOIN_ID, listQuerySchema, manageableMember, normalizeGrant, subject, teamList, toList, invitationLifetime,
   UnitOfWorkConflict, type Actor, type Company, type CompanyMember, type Grantor, type Invitation, type TeamCommand, type TenantScope,
 } from '../repo/index.js';
 import { accessManager, mailboxInvitations } from './auth.js';
@@ -24,11 +24,12 @@ const exampleMember = { object: 'company_member', subject: 'giulia', email: 'giu
 const exampleInvite = { object: 'invitation', id: 'join_01JF9B6Z3V8Q4W2N7R5T0YXKCA', company: 'cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD',
   email: exampleMember.email, role: 'member', scopes: exampleMember.scopes, created: exampleMember.created, expires_at: '2026-12-14T10:00:00.000Z' };
 const lastPage = { object: 'list', has_more: false, next_cursor: null };
-const member = z.object({ object: z.literal('company_member'), subject, ...grantFields, email: z.email().optional(),
+const accessEnd = z.iso.datetime().optional().describe('This direct grant ends at the indicated UTC instant. A lapsed membership remains visible to managers.');
+const member = z.object({ object: z.literal('company_member'), subject, ...grantFields, access_expires_at: accessEnd, email: z.email().optional(),
   created: z.iso.datetime(), version: z.number().int().positive() }).meta({ id: 'CompanyMember', examples: [exampleMember] });
 const invitation = z.object({ object: z.literal('invitation'), id: z.string().regex(JOIN_ID), company: z.string().regex(COMPANY_ID),
   email: z.email(), role: z.enum(COMPANY_ROLES).exclude(['owner']), scopes: employeeScopes.optional(),
-  created: z.iso.datetime(), expires_at: z.iso.datetime() }).meta({ id: 'TeamInvitation', examples: [exampleInvite] });
+  created: z.iso.datetime(), expires_at: z.iso.datetime(), access_expires_at: accessEnd }).meta({ id: 'TeamInvitation', examples: [exampleInvite] });
 const page = { object: z.literal('list'), has_more: z.boolean(), next_cursor: z.string().nullable() };
 const memberList = z.object({ ...page, data: z.array(member), account_access: z.array(z.object({ subject, role: z.enum(ACCOUNT_ROLES) })) })
   .meta({ id: 'CompanyMemberList', examples: [{ ...lastPage, data: [exampleMember], account_access: [{ subject: 'paolo', role: 'account_owner' }] }], description: 'Direct company members and, separately, inherited account access. An account role grants admin access across that account.' });
@@ -39,13 +40,17 @@ const activity = z.object({ ...page, data: z.array(accessEvent) }).meta({ id: 'A
 const invitationList = z.object({ ...page, data: z.array(invitation) }).meta({ id: 'TeamInvitationList', examples: [{ ...lastPage, data: [exampleInvite] }] });
 const inbox = z.object({ object: z.literal('invitation_inbox'), data: z.array(z.object({ invitation, display_name: z.string(), sandbox_only: z.boolean() })) })
   .meta({ id: 'InvitationInbox', examples: [{ object: 'invitation_inbox', data: [{ invitation: exampleInvite, display_name: 'Studio Sintetico', sandbox_only: false }] }] });
+const accessDeadline = z.iso.datetime({ offset: true });
 const inviteBody = z.strictObject({
+  access_expires_at: accessDeadline.optional().describe('Future end of employee, approver, viewer or accountant access. Include a timezone. Omit for no expiry.'),
   email: invitationAddress, role: z.enum(COMPANY_ROLES).exclude(['owner']), scopes: employeeScopes.optional(),
   send_email: z.boolean().optional().describe('Request an email notification in addition to the in-app invitation. Default false.'),
   locale: z.enum(['it', 'en']).optional().describe('Email language, default it.'),
 }).refine(value => !value.scopes || value.role === 'member', { path: ['scopes'] })
   .meta({ id: 'InviteMemberRequest', examples: [{ email: 'giulia@example.invalid', role: 'member', scopes: ['customers:write', 'invoices:write'] }] });
-const changeBody = z.strictObject(grantFields).refine(value => !value.scopes || value.role === 'member', { path: ['scopes'] })
+const changeBody = z.strictObject({ ...grantFields,
+  access_expires_at: accessDeadline.nullable().optional().describe('Preserve by omission, renew with a future timestamp or explicitly remove with null. Changing this field requires a single quoted version in If-Match.'),
+}).refine(value => !value.scopes || value.role === 'member', { path: ['scopes'] })
   .meta({ id: 'UpdateMemberRequest', examples: [{ role: 'accountant' }] });
 const created = z.object({ invitation, delivery: z.enum(['in_app', 'submitted', 'unavailable']) })
   .meta({ id: 'InvitationCreated', examples: [{ invitation: exampleInvite, delivery: 'in_app' }], description: 'An invitation is always in the inbox. submitted means the mail service accepted the notification. unavailable means use the inbox.' });
@@ -61,6 +66,21 @@ const presentMember = (record: CompanyMember) => ({ ...record, version: record.v
 const presentInvitation = (record: Invitation) => invitation.parse(record);
 const denied = () => new ProblemError('permission_denied');
 const missing = () => new ProblemError('resource_not_found');
+
+function reviewedGrant(request: FastifyRequest, input: z.output<typeof changeBody>, now: Date, before?: CompanyMember) {
+  const { access_expires_at, role, scopes } = input;
+  const end = access_expires_at === undefined ? before?.access_expires_at : access_expires_at;
+  const stamp = end ? Date.parse(end) : null;
+  if (stamp !== null && (role === 'admin' || role === 'owner' || !Number.isFinite(stamp) || stamp <= now.getTime() ||
+    (!before && invitationLifetime(now.getTime(), end!).ttl * 1000 <= now.getTime()))) {
+    throw new ProblemError('validation_failed', { errors: [{
+      pointer: '/access_expires_at', code: 'invalid_value', detail: request.locale === 'it'
+        ? 'Scegli una scadenza futura per un ruolo senza privilegi di amministrazione. Per rimuoverla usa null nella modifica.'
+        : 'Choose a future end for a non-administrative role. To remove an expiry, update the grant with null.',
+    }] });
+  }
+  return normalizeGrant({ role, ...(scopes ? { scopes } : {}), ...(stamp !== null ? { access_expires_at: new Date(stamp).toISOString() } : {}) });
+}
 
 export function nextPage(reply: FastifyReply, path: string, limit: number, cursor: string | null) {
   if (cursor) reply.header('Link', `<${path}?${new URLSearchParams({ limit: String(limit), cursor })}>; rel="next"`);
@@ -110,7 +130,7 @@ export function teamRoutes(app: FastifyInstance, options: V1Options) {
     config: management,
     schema: {
       ...forManagers('members:read'), ...linkHeader, operationId: 'listMembers', summary: 'List company members', 'x-i18n': { it: { summary: 'Elenca i membri dell’azienda' } },
-      description: 'Owners, admins and management keys with members:read see direct members, their effective grants and inherited account roles. Inherited access cannot be removed here. Email is present for members who joined by invitation.',
+      description: 'Owners, admins and management keys with members:read see all direct grants, including expired ones, and independent inherited account roles. A grant is inactive at or after access_expires_at. Inherited access cannot be removed here. Email is present for members who joined by invitation.',
       params: companyParams, querystring: listQuerySchema, 'x-openfatture-default-sort': 'subject asc',
       response: { 200: json('The company team.', memberList), ...problemResponses },
     },
@@ -125,16 +145,17 @@ export function teamRoutes(app: FastifyInstance, options: V1Options) {
   async function change(request: FastifyRequest, params: z.output<typeof memberParams>, input: z.output<typeof changeBody> | null) {
     const access = await accessManager(request, repo, 'members:write', params.company);
     if (access.grantor.role !== 'management_key' && access.grantor.subject === params.subject) throw denied();
-    const before = await repo.companyMember(access.scope, params.subject);
+    const before = await repo.storedCompanyMember(access.scope, params.subject);
     if (!before) throw missing();
-    const grant = input ? normalizeGrant(input) : null;
+    const grant = input ? reviewedGrant(request, input, now(), before) : null;
     if (access.grantor.role === 'management_key') {
       checkGrant(access.grantor, before);
       if (grant) checkGrant(access.grantor, grant);
     } else requirePermission(access.subject, 'members.manage', { target_role: before.role, new_role: grant?.role ?? null });
+    if (input?.access_expires_at !== undefined && request.headers['if-match'] !== `"${before.version ?? 1}"`) throw new ProblemError('precondition_failed');
     matches(request, presentMember(before));
     await commit(access, { kind: 'change', member: before, grant, grantor: access.grantor });
-    const { scopes: _oldScopes, ...rest } = before;
+    const { scopes: _oldScopes, access_expires_at: _oldExpiry, ...rest } = before;
     return { ...rest, ...grant, version: (before.version ?? 1) + 1 };
   }
 
@@ -142,7 +163,7 @@ export function teamRoutes(app: FastifyInstance, options: V1Options) {
     config: management,
     schema: {
       ...forManagers('members:write'), operationId: 'updateMember', summary: 'Change a member’s access', 'x-i18n': { it: { summary: 'Modifica i permessi di un membro' } },
-      description: 'Replace the role and grants together. Management keys with members:write must cover both the old and new permissions. Only owners can grant or edit owner and admin roles. Nobody can edit themselves or a person with inherited account access here. Only member accepts scopes. Omitting them gives a member draft access. Send the quoted version in If-Match to reject stale edits.',
+      description: 'Replace the role and grants together. Management keys with members:write must cover both the old and new permissions. Only owners can grant or edit owner and admin roles. Nobody can edit themselves or a person with inherited account access here. Only member accepts scopes. Omitting them gives a member draft access. An omitted access_expires_at preserves the existing deadline. To renew an expired grant supply a new deadline. To remove it pass null. Both require the single current quoted version in If-Match. Owner and admin must have no deadline.',
       params: memberParams, headers: versionHeader, body: changeBody, 'x-openfatture-response-headers': { 200: ['ETag'] },
       response: { 200: json('The updated member.', member), ...problemResponses },
     },
@@ -183,25 +204,26 @@ export function teamRoutes(app: FastifyInstance, options: V1Options) {
     config: management,
     schema: {
       ...forManagers('members:invite'), operationId: 'inviteMember', summary: 'Invite a person by email', 'x-i18n': { it: { summary: 'Invita una persona tramite email' } },
-      description: 'One pending invitation per address per company for seven days. Management keys need members:invite and may grant only members, viewers and accountants within their delegation ceiling. The daily limit is 20 per company (UTC). Only owners may invite admins. Invite a future co-owner to a lower role and promote them after acceptance. A member without explicit grants can read company, customers and products and write drafts. No signup code is included. Check delivery before notifying the recipient again.',
+      description: 'One pending invitation per address per company until the earlier of seven days or access_expires_at, rounded down to the second. The access deadline applies to both modes and remains in force after joining. Admin access cannot expire. Management keys need members:invite and may grant only members, viewers and accountants within their delegation ceiling. The daily limit is 20 per company (UTC). Only owners may invite admins. Invite a future co-owner to a lower role and promote them after acceptance. A member without explicit grants can read company, customers and products and write drafts. No signup code is included. Check delivery before notifying the recipient again.',
       params: companyParams, body: inviteBody,
       response: { 201: json('The invitation and notification status.', created), ...problemResponses },
     },
   }, async (request, reply) => {
     const access = await accessManager(request, repo, 'members:invite', request.params.company);
     const { email, role, send_email, locale } = request.body;
-    if (access.grantor.role === 'management_key') checkGrant(access.grantor, normalizeGrant(request.body));
-    else requirePermission(access.subject, 'members.manage', { target_role: role, new_role: role });
     const date = now();
+    const grant = reviewedGrant(request, request.body, date);
+    if (access.grantor.role === 'management_key') checkGrant(access.grantor, grant);
+    else requirePermission(access.subject, 'members.manage', { target_role: role, new_role: role });
     const invite = invitationSchema.parse({
       object: 'invitation', id: `join_${ulid(date.getTime())}`, company: access.company.id, grantor: access.grantor,
-      email, ...normalizeGrant(request.body), created: date.toISOString(), expires_at: new Date(ttlFor('invitation', date.getTime()).ttl * 1000).toISOString(),
+      email, ...grant, created: date.toISOString(), expires_at: new Date(invitationLifetime(date.getTime(), grant.access_expires_at).ttl * 1000).toISOString(),
     });
     await commit(access, { kind: 'invite', invitation: invite });
     let delivery: z.output<typeof created>['delivery'] = send_email ? 'unavailable' : 'in_app';
     if (send_email && sendInvitation) {
       try {
-        await sendInvitation({ email, company: access.company.display_name, locale: locale ?? 'it' });
+        await sendInvitation({ email, company: access.company.display_name, locale: locale ?? 'it', deadline: invite.expires_at });
         delivery = 'submitted';
       } catch {
         // SDK errors can include the destination address. Keep the durable in-app invitation and return its status.

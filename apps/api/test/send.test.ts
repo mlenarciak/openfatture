@@ -499,3 +499,148 @@ describe('the provider worker\'s Lambda bundle', () => {
     }
   }, 60_000);
 });
+
+describe('transmission follow-up queue', () => {
+  const path = '/v1/transmission_exceptions';
+  it('keeps acceptance separate from a delayed outcome, even after a teammate takes responsibility', async () => {
+    const t = await setup();
+    const id = await t.finalized('SL00000');
+    await t.send(id);
+    const cases = () => t.call({ method: 'GET', url: path + '?invoice=' + id, headers: t.headers() });
+    expect((await cases()).json().data).toEqual([]);
+    t.advance(30 * 60_000);
+    const stalled = (await cases()).json().data[0];
+    expect(stalled).toMatchObject({ state: 'open', invoice: id, attempt: 1, reason: 'submission_overdue', sdi_id: null });
+    await t.drain();
+    expect((await cases()).json().data).toEqual([]);
+    expect((await t.get(id)).status).toBe('submitted');
+    t.advance(5 * 86_400_000);
+    const current = (await cases()).json().data[0];
+    expect(current).toMatchObject({ id: stalled.id, attempt_state: 'submitted', state: 'open', reason: 'outcome_overdue', age_seconds: 432000 });
+    expect(current.sdi_id).toBeTruthy();
+    const detail = path + '/' + current.id;
+    const take = (snapshot: typeof current, headers = t.headers()) => t.call({ method: 'POST', url: detail + '/acknowledge',
+      headers, payload: { invoice_version: snapshot.invoice_version, attempt_version: snapshot.attempt_version } });
+    expect((await take(stalled)).statusCode).toBe(409);
+    const before = await t.get(id);
+    const states = await Promise.all([take(current), take(current)]);
+    for (const result of states) {
+      expect(result.statusCode, result.body).toBe(200);
+      expect(result.json()).toMatchObject({ state: 'acknowledged', acknowledgment: { owner: { type: 'user', id: 'owner' } } });
+    }
+    expect(t.events(id).filter(name => name === 'transmission_exception.acknowledged')).toHaveLength(1);
+    expect(await t.get(id)).toEqual(before);
+    expect(t.dispatched).toEqual([]);
+    const outcome = await t.call({ method: 'POST', url: '/v1/test_helpers/invoices/' + id + '/sdi_notifications', headers: t.headers(), payload: { type: 'RC' } });
+    expect(outcome.statusCode, outcome.body).toBe(202);
+    await t.drain();
+    expect((await cases()).json().data).toEqual([]);
+    expect((await t.call({ method: 'GET', url: detail, headers: t.headers() })).json()).toMatchObject({
+      state: 'clear', invoice_status: 'delivered', reason: null, notifications: [{ type: 'RC' }],
+      acknowledgment: { owner: { type: 'user', id: 'owner' } }, receipt_link_available: false,
+    });
+    expect((await take(current)).statusCode).toBe(409);
+    expect(t.events(id).filter(name => name === 'invoice.delivered')).toHaveLength(1);
+    expect((await t.transmissions(id)).data).toHaveLength(1);
+  });
+
+  it('starts a new review clock for a late rejection, even when both statuses have no phase', async () => {
+    const t = await setup();
+    const id = await t.finalized('SL00000');
+    await t.send(id);
+    await t.drain();
+    t.advance(6 * 86_400_000);
+    const get = async () => (await t.call({ method: 'GET', url: path, headers: t.headers() })).json().data[0];
+    const before = await get();
+    expect(before.age_seconds).toBe(6 * 86_400);
+    const taken = await t.call({ method: 'POST', url: path + '/' + before.id + '/acknowledge', headers: t.headers(),
+      payload: { invoice_version: before.invoice_version, attempt_version: before.attempt_version } });
+    expect(taken.statusCode).toBe(200);
+    const fired = await t.call({ method: 'POST', url: '/v1/test_helpers/invoices/' + id + '/sdi_notifications', headers: t.headers(),
+      payload: { type: 'NS', errors: ['00423'] } });
+    expect(fired.statusCode, fired.body).toBe(202);
+    await t.drain();
+    expect(await get()).toMatchObject({ id: before.id, state: 'open', reason: 'rejected', age_seconds: 0,
+      acknowledgment: { reason: 'outcome_overdue' } });
+  });
+
+  it('separates rejected and refused sends, paginates by tenant, and enforces both independent permissions', async () => {
+    const t = await setup();
+    const id = await t.finalized();
+    await t.send(id, { test_scenario: { outcome: 'NS', errors: ['00423'] } });
+    const refused = await t.finalized('TF00000');
+    await t.send(refused);
+    await t.drain();
+    const headers = t.headers();
+    const get = (url: string, h = headers) => t.call({ method: 'GET', url, headers: h });
+    const first = await get(path + '?limit=1');
+    expect(first.headers.link).toContain('rel="next"');
+    expect(first.json().data[0]).toMatchObject({ invoice: refused, reason: 'provider_refused' });
+    const cursor = first.json().next_cursor;
+    const second = await get(path + '?limit=1&cursor=' + cursor);
+    const current = second.json().data[0];
+    expect(current).toMatchObject({ invoice: id, reason: 'rejected', notifications: [{ type: 'NS' }] });
+    expect((await get(path + '?reason=rejected&cursor=' + cursor)).statusCode).toBe(400);
+    const detail = path + '/' + current.id;
+    const key = (...scopes: string[]) => t.as(t.key({ account: t.company.account, company: t.company.id }, 'test', scopes));
+    const ack = (h: typeof headers) => t.call({ method: 'POST', url: detail + '/acknowledge', headers: h,
+      payload: { invoice_version: current.invoice_version, attempt_version: current.attempt_version } });
+    const reader = key('invoices:read');
+    expect((await get(detail, reader)).statusCode).toBe(200);
+    expect((await get(detail, key('invoices:send'))).statusCode).toBe(403);
+    expect((await ack(reader)).statusCode).toBe(403);
+    expect((await ack(key('transmissions:write'))).statusCode).toBe(403);
+    expect((await get(detail, t.headers('live'))).statusCode).toBe(404);
+    const other = await t.create('other', { sandbox_only: true, preset: 'srl' });
+    const outsider = t.as('other', { 'openfatture-company': other.id, 'openfatture-mode': 'test' });
+    expect((await get(detail, outsider)).statusCode).toBe(404);
+    expect((await get(path + '?cursor=' + cursor, outsider)).statusCode).toBe(400);
+    expect((await ack(outsider)).statusCode).toBe(404);
+    await t.join(t.company, 'reader', 'accountant');
+    const accountant = t.as('reader', { 'openfatture-company': t.company.id, 'openfatture-mode': 'test' });
+    expect((await get(detail, accountant)).statusCode).toBe(200);
+    expect((await ack(accountant)).statusCode).toBe(403);
+    const taken = await ack(key('invoices:read', 'transmissions:write'));
+    expect(taken.statusCode, taken.body).toBe(200);
+    expect(taken.json().acknowledgment.owner.type).toBe('api_key');
+    expect((await ack(headers)).statusCode).toBe(409);
+    expect((await t.get(id)).status).toBe('rejected');
+  });
+});
+
+it('continues a queued sandbox invoice after the app is disconnected and attributes a single first dispatch', async () => {
+  const t = await setup();
+  const scopes = ['invoices:write', 'invoices:issue', 'invoices:send', 'usage:read'];
+  const installed = await t.call({ method: 'POST', url: '/v1/app_installations', headers: t.headers(), payload: {
+    name: 'Orders', publisher: 'Example Software', reference: 'orders-1', scopes, expires_at: null,
+  } });
+  expect(installed.statusCode, installed.body).toBe(201);
+  const installation = installed.json().id;
+  const auth = await t.call({ method: 'POST', url: '/v1/api_keys', headers: t.headers(), payload: {
+    name: 'Sender', installation, scopes, mode: 'test', expires_at: null,
+  } });
+  expect(auth.statusCode).toBe(201);
+  const token = auth.json().secret;
+  const draft = await t.call({ method: 'POST', url: '/v1/invoices', headers: t.as(token), payload: {
+    customer: customer('RC00000'), lines: [{ description: 'Consulenza', unit_price: '1000.00' }],
+  } });
+  expect(draft.statusCode, draft.body).toBe(201);
+  const id = draft.json().id;
+  expect((await t.kv.get(keys.entity(t.scope, 'INV', id)))?.created_by).toMatchObject({ type: 'api_key', installation, key: auth.json().key.id });
+  const queue = () => t.call({ method: 'POST', url: '/v1/invoices/' + id + '/send', payload: { finalize: true },
+    headers: t.as(token, { 'idempotency-key': 'order-0001' }) });
+  expect((await queue()).statusCode).toBe(200);
+  expect((await queue()).statusCode).toBe(200);
+  expect(t.dispatched).toHaveLength(1);
+  expect((await t.call({ method: 'DELETE', url: '/v1/app_installations/' + installation, headers: t.headers() })).statusCode).toBe(204);
+  expect((await queue()).statusCode).toBe(401);
+  t.advance(3600000);
+  await t.drain();
+  expect(await t.get(id)).toMatchObject({ status: 'delivered', sdi: { attempts: 1 } });
+  expect((await t.send(id, { test_scenario: { outcome: 'NS', errors: ['00423'] } })).statusCode).toBe(200);
+  await t.drain();
+  const report = await t.call({ url: '/v1/usage?period=2026-12', headers: t.headers() });
+  expect(report.json()).toMatchObject({ page_units: 0, data: [{ units: 0, chargeable: false, resource: id, installation, key: auth.json().key.id, kind: 'outbound_queued' }] });
+  const monthly = await t.call({ url: '/v1/usage/summary?period=2026-12', headers: t.headers() });
+  expect(monthly.json()).toMatchObject({ totals: { records: 1, units: 0, via_installation: 1, outbound_queued: 1 } });
+});

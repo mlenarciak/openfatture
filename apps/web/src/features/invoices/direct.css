@@ -47,3 +47,94 @@
   .private-download button { min-height: 36px; }
 }
 @media print { .private-download { display: none; } }
+
+.received-actions { display: flex; flex-wrap: wrap; align-items: start; gap: .5rem; }
+.received-review { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--border); padding-block-start: 1rem; }
+.purchase-body { border: 1px solid var(--border); border-radius: .5rem; padding: 1rem; display: grid; gap: .65rem; min-width: 0; }
+.received-files .purchase-body p { margin: 0; }
+@media(max-width:640px) {
+  .received-actions { grid-column: 2; }
+  .purchase-body { padding: .75rem; }
+}
+
+.cash-tools, .cash-entry { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; min-width: 0; }
+.cash-tools { justify-content: space-between; align-items: end; margin-block: 1.25rem; }
+.cash-tools .text-field { max-width: 100%; }
+.cash-list, .cash-panel { border: 1px solid var(--border); border-radius: .75rem; overflow-wrap: anywhere; min-width: 0; }
+.cash-list > li { padding: 1rem; }
+.cash-list > li + li, .cash-panel .cash-entry { border-top: 1px solid var(--border); }
+.cash-entry > div:first-child { flex: 1 1 14rem; min-width: 0; }
+.cash-entry strong, .cash-sums dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+.cash-entry p, .cash-entry code, .cash-sums dt { font-size: .875rem; color: var(--muted-foreground); margin: 0; }
+.cash-panel { display: grid; gap: 1rem; padding: 1rem; }
+.cash-panel .cash-entry { padding-top: .75rem; }
+.cash-list .cash-panel { margin-top: 1rem; }
+.cash-panel form { min-width: 0; max-width: 32rem; }
+.cash-panel a, .cash .onboarding-lead a { text-decoration: underline; text-underline-offset: .2em; }
+.cash-sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem,100%),1fr)); gap: .75rem; }
+.cash-sums dd { font-size: 1.05rem; }
+@media(max-width: 620px) {
+  .cash-list > li, .cash-panel { padding: .75rem; }
+  .cash-sums { grid-template-columns: 1fr 1fr; }
+  .cash-entry { justify-content: space-between; }
+}
+@media print { .cash-panel { display: none; } }
+
+.period-fold { margin-top: 1.25rem; padding: 1rem; border: 1px solid var(--border); border-radius: .75rem; }
+.period-fold summary { cursor: pointer; font-weight: 600; }
+.period-fold .cash-entry { padding-block: .6rem; }
+.period-fold code { font-size: .8125rem; overflow-wrap: anywhere; }
+.period-fold a { text-decoration: underline; text-underline-offset: .2em; }
+.period-tools { margin-top: 1rem; }
+.period-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 1rem; }
+.period-book { display: grid; min-width: 0; align-content: start; gap: .75rem; }
+.period-book dl > div { display: flex; flex-wrap: wrap; gap: .25rem .75rem; justify-content: space-between; }
+.period-book dd { font-variant-numeric: tabular-nums; }
+.period-book dl > div:nth-child(6) { margin-block: .375rem; padding-block: .375rem; border-block: 1px solid var(--border); font-weight: 600; }
+@media(max-width: 520px) {
+  .period-fold { padding: .75rem; }
+  .period-fold .cash-sums { grid-template-columns: 1fr; }
+  .period-book { font-size: .875rem; }
+}
+
+.invoice-fold { margin-block: 1rem; padding: clamp(.75rem,2vw,1.1rem); border: 1px solid var(--border); border-radius: .75rem; min-width: 0; overflow-wrap: anywhere; }
+.invoice-fold summary { cursor: pointer; font-weight: 600; }
+.invoice-fold code { font-size: .8125rem; overflow-wrap: anywhere; white-space: normal; }
+.invoice-fold a { text-decoration: underline; text-underline-offset: .2em; }
+.invoice-fold button { white-space: normal; height: auto; min-height: 2rem; }
+.invoice-fold fieldset, .invoice-fold form, .preservation-item { min-width: 0; display: grid; gap: 1rem; }
+.preservation-fold fieldset { margin-block-start: 1rem; }
+.preservation-fold fieldset button { justify-self: start; }
+.preservation-records > li { padding-block: .8rem; border-top: 1px solid var(--border); }
+.preservation-records summary { font-weight: 500; }
+.preservation-panel { min-width: 0; display: grid; gap: .85rem; margin-block-start: 1rem; font-size: .9375rem; }
+.preservation-facts { background-color: var(--muted); color: var(--foreground); border-radius: .55rem; padding: .8rem; display: grid; gap: .3rem; }
+.preservation-facts strong { font-variant-numeric: tabular-nums; }
+
+.attempt-evidence { display: grid; min-width: 0; gap: .6rem; overflow-wrap: anywhere; }
+.attempt-evidence summary { cursor: pointer; font-weight: 600; }
+.attempt-evidence details > * + * { margin-top: .75rem; }
+.attempt-evidence code { font-size: .8125rem; white-space: normal; }
+.invoice-history .attempt-evidence dl { grid-template-columns: repeat(auto-fit,minmax(min(8rem,100%),1fr)); }
+.invoice-history .attempt-evidence dt { grid-column: 1; }
+.attempt-evidence .private-download button { height: auto; min-height: 2rem; white-space: normal; }
+
+.activity-fold[open] > summary, .activity-fold details[open] > summary { margin-block-end: .75rem; }
+.activity-fold .activity-compose { padding: .8rem; border: 1px solid var(--border); border-radius: .55rem; }
+.activity-fold button { justify-self: start; text-align: start; }
+.activity-message { display: grid; gap: .75rem; min-width: 0; }
+.activity-content { display: grid; gap: 1rem; min-width: 0; }
+.activity-content :is(h2,h3,p) { margin: 0; }
+.activity-content .activity-copy { display: grid; gap: .75rem; border-radius: .55rem; padding: .75rem; background: var(--muted); font-size: .95rem; }
+.activity-copy > div { white-space: pre-wrap; }
+.activity-feed { list-style: none; margin: 0; padding: 0 0 0 .45rem; }
+.activity-feed li { border-inline-start: 1px solid var(--border); padding: 0 0 1.15rem 1rem; position: relative; display: grid; gap: .35rem; min-width: 0; }
+.activity-feed li:last-child { padding-bottom: 0; border-color: transparent; }
+.activity-feed li::before { content: ''; position: absolute; top: .25rem; inset-inline-start: -.31rem; width: .56rem; height: .56rem; border-radius: 50%; background: var(--muted-foreground); }
+.activity-feed li:is([data-step="message"], [data-step="observed"])::before { background: var(--text-accent); }
+.activity-feed li[data-step="payment"]::before { border-radius: .1rem; background: var(--foreground); }
+.activity-feed time { font-size: .8125rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+@media print { .activity-fold { display: none; } }
+.cash-entry > .payment-trace { flex: 1 1 100%; min-width: 0; }
+.payment-trace > summary { cursor: pointer; font-weight: 500; text-decoration: underline; text-underline-offset: .2em; }
+.payment-trace[open] > summary { margin-bottom: .85rem; }

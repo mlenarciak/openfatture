@@ -10,13 +10,14 @@ import { companyAnswers, companyFieldOf, companyFields, companyPatch, isCompany,
 import { fieldOf, paymentErrors, healthCassa, identityErrors, IDENTITY_FIELDS, invoicingErrors, INVOICING_FIELDS, withAnswer, type PathFField } from '../onboarding/draft';
 import { IdentityFields, InvoicingFields, ProfileDetails, useScreenErrors } from '../onboarding/onboarding';
 import { bankLocked, profileAnswers, profilePatch } from '../onboarding/profile-model';
-import { assertCurrent, entryKey, useBilling } from './billing';
-import { personalStatus } from '../access/personal-status';
+import { assertCurrent, entryKey, inspectEntry, useBilling } from './billing';
+import { useRights } from '../access/rights';
 import { ifMatch, type Profile } from './model';
 import { Failure, PageTitle, Pending } from './routes';
 
 const CompanyFields = lazy(() => import('../onboarding/company').then(module => ({ default: module.CompanyFields })));
 const CompanyDetails = lazy(() => import('../onboarding/company').then(module => ({ default: module.CompanyDetails })));
+const Handover = lazy(() => import('./handover'));
 const SeriesManager = lazy(() => import('./series').then(module => ({ default: module.SeriesManager })));
 
 /** Use the verified entry snapshot in production, including its ETag and company. */
@@ -24,6 +25,8 @@ export function ProfilePage({ company, writable, invoices }: { company: string; 
   const { t, locale } = useI18n();
   const cache = useQueryClient();
   const { api, keys, live, session, mode, check } = useBilling(company);
+  const { manages } = useRights();
+  const [opening, setOpening] = useState(false);
   const [editing, setEditing] = useState<Profile>();
   const [saved, setSaved] = useState(false);
   const edit = useRef<HTMLButtonElement>(null);
@@ -34,10 +37,10 @@ export function ProfilePage({ company, writable, invoices }: { company: string; 
   });
   const current = session?.opened.fiscal ?? profile.data;
   const title = t(live ? 'direct.profile' : 'profile.title');
-  const corporate = !live && current && isCompany(current.profile);
-  function close(updated?: Profile) {
+  const corporate = current && isCompany(current.profile);
+  function close(updated?: Profile, refreshed?: Awaited<ReturnType<typeof inspectEntry>>) {
     if (updated) {
-      if (session) cache.setQueryData(entryKey(session.owner, session.subject), { ...session.opened, fiscal: updated });
+      if (session) cache.setQueryData(entryKey(session.owner, session.subject), { ...(refreshed ?? session.opened), fiscal: updated });
       else cache.setQueryData(keys.profile(company), updated);
       void cache.invalidateQueries({ queryKey: keys.previews(company) });
       void cache.invalidateQueries({ queryKey: keys.invoices(company) });
@@ -61,16 +64,20 @@ export function ProfilePage({ company, writable, invoices }: { company: string; 
             </div>
             <p className="form-status-text" role="status">{saved && t(live ? 'direct.profileSaved' : 'profile.saved')}</p>
             {corporate ? <Suspense fallback={<Pending />}>
-              <CompanyDetails answers={companyAnswers(current.profile)} />
+              <CompanyDetails answers={companyAnswers(current.profile)} live={live} />
               {invoices && <SeriesManager company={company} writable={writable} />}
             </Suspense> : <ProfileDetails answers={profileAnswers(current.profile)} />}
+            {manages && <details className="summary-section min-w-0" open={opening} onToggle={event => setOpening(event.currentTarget.open)}>
+              <summary className="cursor-pointer font-semibold">{t('handover.title')}</summary>
+              {opening && <Suspense fallback={<Pending />}><Handover key={[company, mode, current.version].join('.')} profile={current} /></Suspense>}
+            </details>}
           </>}
   </div>;
 }
 
 type ProfileField = PathFField | CompanyField;
 
-function ProfileEditor({ company, snapshot, close }: { company: string; snapshot: Profile; close: (updated?: Profile) => void }) {
+function ProfileEditor({ company, snapshot, close }: { company: string; snapshot: Profile; close: (updated?: Profile, refreshed?: Awaited<ReturnType<typeof inspectEntry>>) => void }) {
   const i18n = useI18n();
   const { t } = i18n;
   const { api, session, mode, check: inMode } = useBilling(company);
@@ -117,11 +124,17 @@ function ProfileEditor({ company, snapshot, close }: { company: string; snapshot
         params: { query: { mode }, header: ifMatch(snapshot.version) }, body: patch, signal,
       })));
       if (signal.aborted) return;
+      const refreshed = session && await inspectEntry(session.owner, session.subject, signal);
+      if (signal.aborted) return;
       if (updated.company !== company || updated.version < snapshot.version ||
-          (session && personalStatus(session.owner, session.opened.company, updated)?.stage !== 'active')) {
+          (session && (refreshed?.stage !== 'active' || refreshed.fiscal?.version !== updated.version ||
+            ('grant' in session.opened ? !('grant' in refreshed) :
+              'grant' in refreshed || refreshed.activated !== session.opened.activated || refreshed.company.updated !== session.opened.company.updated) ||
+            refreshed.fiscal.profile.identity.vat_number !== snapshot.profile.identity.vat_number ||
+            refreshed.fiscal.profile.identity.tax_code !== snapshot.profile.identity.tax_code))) {
         throw new LocalizedError('direct.changed');
       }
-      close(updated);
+      close(updated, refreshed);
     } catch (error) {
       const issues = error instanceof V1ProblemError ? error.problem.errors ?? [] : [];
       const fields = issues.flatMap(item => {

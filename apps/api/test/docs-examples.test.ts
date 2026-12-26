@@ -6,6 +6,11 @@ import { MemoryArtifacts } from '../src/artifacts.js';
 import { ProviderWorker } from '../src/handlers/provider-worker.js';
 import { memoryWorkerArtifacts } from '../src/provider-artifacts.js';
 import { JobStore } from '../src/repo/index.js';
+import { trials } from './support/self-invoice.js';
+import { foreignTeam, confirm, preview as purchasePreview, sources as purchasesPath, drafts as selfPath } from './support/foreign-purchases.js';
+import { sha256 } from '../src/v1/invoice-files.js';
+import { scheduleTeam, path as recurringPath } from './support/recurring.js';
+import { deliveries, path as deliveryPath, url as noteUrl } from './support/delivery-notes.js';
 import { harness, NOW } from './support/companies.js';
 
 // Exercise the published snippets, including the PATCH between the two chapters. Never execute arbitrary Markdown.
@@ -173,7 +178,16 @@ it.each(['it', 'en'])('%s docs — S.r.l. activities, advance and separate trave
     expect(updated.json().profile.tax_regime).toBe('RF01');
     const buyer = await api.call({ method: 'POST', url: '/v1/customers', headers, payload: customer });
     expect(buyer.statusCode, buyer.body).toBe(201);
-    expect(inputs).toHaveLength(3);
+    expect(inputs).toHaveLength(4);
+    const checked = inputs.pop()!;
+    expect(checked.customer).toBe('cus_…');
+    const transport = { ...checked, customer: buyer.json().id };
+    const preview = await api.call({ method: 'POST', url: '/v1/invoices/preview', headers, payload: transport });
+    expect(preview.statusCode, preview.body).toBe(200);
+    expect(preview.json()).toMatchObject({ document_type: 'TD24', references: checked.references, totals: { document_total: '48.80' } });
+    const direct = await api.call({ method: 'POST', url: '/v1/invoices', headers, payload: transport });
+    expect(direct.statusCode, direct.body).toBe(422);
+    expect(direct.json().errors[0].code).toBe('delivery_notes.requires_consolidation');
     const totals = ['171.00', '600.50', '120.00'];
     for (const [i, sample] of inputs.entries()) {
       expect(sample.customer).toBe('cus_…');
@@ -189,4 +203,75 @@ it.each(['it', 'en'])('%s docs — S.r.l. activities, advance and separate trave
       }
     }
   } finally { await api.app.close(); }
+});
+
+it.each(['it', 'en'])('%s docs — two deliveries, exact DDT confirmations and one partial TD24 draft', async locale => {
+  const inputs = examples(read(locale, 'delivery-notes.md'));
+  expect(inputs).toHaveLength(3);
+  const [proposal, confirmation, selection] = inputs;
+  expect(proposal.details.customer).toBe('cus_…');
+  const t = await deliveries();
+  const saved = await t.noteAction(deliveryPath, { ...proposal, details: { ...proposal.details, customer: t.buyer } }, 201);
+  expect(confirmation.expected_number).toEqual(saved.next_number);
+  const issued = await t.noteAction(noteUrl(saved) + '/issue', { ...confirmation, state_sha256: saved.state_sha256 });
+  expect(issued.number).toBe(confirmation.expected_number);
+  expect((await t.get('/v1/invoices')).json().data).toEqual([]);
+  const first = await t.dispatch(issued);
+  const second = await t.ready('ORDER-2026/02', saved.details);
+  for (const [i, source] of [first, second].entries()) {
+    const item = selection.notes[i];
+    expect(item.version).toBe(source.version);
+    item.id = source.id;
+    item.state_sha256 = source.state_sha256;
+  }
+  const preview = await t.post('/v1/delivery_billings/preview', selection);
+  expect(preview.statusCode, preview.body).toBe(200);
+  const result = preview.json();
+  expect(result.document.totals).toMatchObject({ vat: '4.62', document_total: '25.62' });
+  expect(result.notes.map((note: { lines: { remaining_after: string }[] }) => note.lines[0]!.remaining_after)).toEqual(['6.00', '0.00']);
+  const confirmationResult = await t.post('/v1/delivery_billings', { ...selection,
+    expected_total: result.document_total, review_sha256: result.review_sha256, documents_checked: true });
+  expect(confirmationResult.statusCode, confirmationResult.body).toBe(201);
+  expect((await t.get('/v1/invoices')).json().data).toMatchObject([{ id: confirmationResult.json().invoice, number: null }]);
+});
+
+it.each(['it', 'en'])('%s docs — draft the first recurring slot without a fiscal number', async locale => {
+  const [proposal, run] = examples(read(locale, 'recurring-invoices.md'));
+  const t = await scheduleTeam();
+  const body = { ...proposal, source: t.input.source };
+  const reviewed = await t.post(recurringPath + '/preview', body);
+  expect(reviewed.statusCode, reviewed.body).toBe(200);
+  const created = await t.post(recurringPath, { ...body, review_sha256: reviewed.json().review_sha256, terms_checked: true });
+  expect(created.statusCode, created.body).toBe(201);
+  const { id, state_sha256, next } = created.json();
+  t.advance(1);
+  const draft = await t.post(recurringPath + '/' + id + '/drafts', { ...run, state_sha256, occurrence_key: next.occurrence_key });
+  expect(draft.statusCode, draft.body).toBe(200);
+  const item = draft.json().history[0];
+  expect((await t.get(t.doc(item.invoice))).json()).toMatchObject({ number: null, status: 'draft',
+    origin_recurrence: { id, cycle: 1 }, date: '2026-12-08', payment: { due_date: '2026-12-11' } });
+  expect(t.queue).toHaveLength(0);
+});
+
+it.each(['it', 'en'])('%s docs — check a service and record a draft without a sale', async locale => {
+  const t = await foreignTeam();
+  const [input, scenario] = examples(read(locale, 'foreign-purchases.md'));
+  expect(input.purchase.original.sha256).toBe(sha256('Demo S-487\n'));
+  const reviewed = await t.post(purchasePreview, input);
+  expect(reviewed.statusCode, reviewed.body).toBe(200);
+  const { purchase, review_sha256 } = reviewed.json();
+  const saved = await t.post(purchasesPath, confirm(purchase, review_sha256));
+  expect(saved.statusCode, saved.body).toBe(201);
+  const record = (await t.get(selfPath + '/' + saved.json().self_invoice)).json();
+  expect(record).toMatchObject({ document_type: 'TD17', supplier_amount: '49.00', tax: '10.78',
+    revenue_effect: '0.00', number: null });
+  const url = trials(saved.json());
+  expect((await t.get(url)).json().next_attempt).toBe(scenario.attempt);
+  const simulated = await t.post(url, { ...scenario, review_sha256 });
+  expect(simulated.statusCode, simulated.body).toBe(201);
+  expect(simulated.json()).toMatchObject({ attempt: 1, simulated: true, outcome: 'NS', test_number: 'TEST-AF/1' });
+  const xml = await t.get(url + '/' + simulated.json().attempt + '/xml');
+  expect(xml.statusCode).toBe(200);
+  expect(simulated.json().xml).toMatchObject({ bytes: xml.rawPayload.length, sha256: sha256(xml.rawPayload) });
+  expect(t.queue).toHaveLength(0);
 });

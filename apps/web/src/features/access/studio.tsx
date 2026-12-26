@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, Plus, RefreshCw } from 'lucide-react';
+import { isPublicDemo } from '@/auth';
 import { boundV1, unwrap } from '@/api/v1-client';
 import { LocalizedError, useI18n } from '@/i18n';
 import { TextField } from '@/components/form-fields';
@@ -11,8 +12,10 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { euro } from '../invoices/money';
 import { directKeys, keys } from '../invoices/model';
 import { rightsFor, type Membership, type Me } from './rights';
-import { Header } from './shared';
+import { Header, TermStamp } from './shared';
 import { Inbox } from './inbox';
+import ReviewQueue from './review-queue';
+import { pendingKey, surface } from './review-queue-model';
 
 const pageSize = 8;
 
@@ -47,13 +50,28 @@ function Figures({ company, live }: { company: Membership; live: boolean }) {
   </dl>;
 }
 
-export function Studio({ me, live = false }: { me: Me; live?: boolean }) {
+export function Studio({ me, live = false, selected }: { me: Me; live?: boolean; selected?: string }) {
   const { t, locale } = useI18n();
   const cache = useQueryClient();
   const [query, setQuery] = useState('');
   const [role, setRole] = useState('');
   const [page, setPage] = useState(0);
   const companies = me.memberships?.companies ?? [];
+  const subject = me.credential.type === 'session' && !isPublicDemo() ? me.user?.subject : undefined;
+  function figures(company: Membership) {
+    const canReview = surface(company, live, subject);
+    const regular = <Figures company={company} live={live} />;
+    if (!subject || !canReview) return live && !company.sandbox_only && company.live_status === 'active' ?
+      <p className="studio-note">{t('access.noInvoices')}</p> : regular;
+    return <ReviewQueue live={live} company={company} subject={subject} confirm={selected !== company.id}>
+      {regular}
+    </ReviewQueue>;
+  }
+  function destination(company: Membership) {
+    if (!live || selected === company.id || company.role === 'owner') return '/';
+    const allowed = surface(company, true, subject);
+    return allowed?.sales ? '/reale/fatture' : allowed?.purchases ? '/reale/ricevute' : '/';
+  }
   const roles = [...new Set(companies.map(company => company.role))];
   const needle = query.trim().toLocaleLowerCase(locale);
   const matches = companies.filter(item => (!role || item.role === role)
@@ -66,8 +84,10 @@ export function Studio({ me, live = false }: { me: Me; live?: boolean }) {
     setBusy(true);
     try {
       await cache.invalidateQueries({ queryKey: ['v1', 'me'] });
-      await Promise.all(visible.filter(item => rightsFor(item).invoices).map(item =>
-        cache.invalidateQueries({ queryKey: [...(live ? directKeys : keys).lists(item.id), 'summary'] })));
+      await Promise.all(visible.flatMap(item => [
+        cache.invalidateQueries({ queryKey: pendingKey(item.id, live) }),
+        cache.invalidateQueries({ queryKey: [...(live ? directKeys : keys).lists(item.id), 'summary'] }),
+      ]));
     } finally { setBusy(false); }
   }
   return <div className="access-page">
@@ -102,10 +122,14 @@ export function Studio({ me, live = false }: { me: Me; live?: boolean }) {
           <div className="grant-label"><Badge variant={company.role === 'accountant' ? 'default' : 'secondary'}>{t(`access.roles.${company.role}`)}</Badge>
             {company.sandbox_only && <Badge variant="outline">{t('home.sandbox')}</Badge>}
             <code title={company.id}>…{company.id.slice(-6)}</code>
-          </div></div>
+          </div>
+          {company.access_expires_at && <TermStamp value={company.access_expires_at} />}
+          </div>
         </div>
-        <Figures company={company} live={live} />
-        <Button asChild variant="outline" size="sm"><Link to="/" state={{ workspaceCompany: company.id }}>
+        {figures(company)}
+        <Button asChild variant="outline" size="sm"><Link
+          to={destination(company)}
+          state={{ workspaceCompany: company.id }}>
           {t('access.open')}<span className="sr-only"> {company.display_name}</span><ArrowUpRight data-icon="inline-end" aria-hidden="true" />
         </Link></Button>
       </li>)}</ul>

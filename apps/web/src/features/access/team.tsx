@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, UserPlus } from 'lucide-react';
 import { DRAFT_SCOPES, EMPLOYEE_SCOPES, type EmployeeScope } from '@openfatture/domain/access';
@@ -13,14 +13,18 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { ifMatch } from '../invoices/model';
 import { Pager, usePages } from '../invoices/pagination';
 import { privileged, useRights, type Me, type Membership, type Role } from './rights';
-import { GrantLabel, Header, Loading, Problem, Time } from './shared';
+import { useDeadline } from './access-clock';
+import { TermField, useTerm } from './term-field';
+import { GrantLabel, Header, Loading, Problem, TermStamp, Time } from './shared';
 import { ScopeEditor } from './scopes';
 
 type Member = components['schemas']['CompanyMember'];
 type Invitation = components['schemas']['TeamInvitation'];
 type Entry = components['schemas']['AccessEventList']['data'][number];
 type Change = { action: 'invite' } | { action: 'edit' | 'remove'; member: Member } | { action: 'withdraw'; invitation: Invitation };
-type Tab = 'members' | 'pending' | 'history';
+const AccessReview = lazy(() => import('./access-review'));
+const Batch = lazy(() => import('./batch'));
+type Tab = 'members' | 'pending' | 'batch' | 'report' | 'history';
 const roles: Role[] = ['member', 'viewer', 'accountant', 'approver', 'admin', 'owner'];
 const queryKey = (company: string) => ['v1', company, 'team'] as const;
 
@@ -37,15 +41,18 @@ export function Team({ me, company }: { me: Me; company: Membership }) {
   }
   return <div className="access-page">
     <Header title={t('access.team')} description={t('access.teamLead', { name: company.display_name })}>
-      <Button onClick={() => setChange({ action: 'invite' })}><UserPlus data-icon="inline-start" aria-hidden="true" />{t('access.invite')}</Button>
+      {tab !== 'batch' && tab !== 'report' && <Button onClick={() => setChange({ action: 'invite' })}><UserPlus data-icon="inline-start" aria-hidden="true" />{t('access.invite')}</Button>}
     </Header>
     <div className="access-tabs" role="group" aria-label={t('access.team')}>
-      {(['members', 'pending', 'history'] as const).map(item =>
+      {(['members', 'pending', 'batch', 'report', 'history'] as const).map(item =>
         <Button key={item} variant="ghost" aria-pressed={tab === item} onClick={() => { setTab(item); setNotice(undefined); }}>{t(`access.tabs.${item}`)}</Button>)}
     </div>
     {notice && <p className={notice === 'access.unavailable' ? 'field-warning' : 'access-notice'} role="status">{t(notice)}</p>}
     {tab === 'members' ? <Members company={company.id} self={me.user?.subject} onChange={setChange} />
-      : tab === 'pending' ? <Pending company={company.id} onChange={setChange} /> : <History company={company.id} />}
+      : tab === 'pending' ? <Pending company={company.id} onChange={setChange} />
+        : tab === 'batch' ? <Suspense fallback={<Loading />}><Batch key={company.id} me={me} company={company} /></Suspense>
+          : tab === 'report' ? <Suspense fallback={<Loading />}><AccessReview key={`${company.id}-${me.user?.subject}`} me={me} company={company} /></Suspense>
+            : <History company={company.id} />}
     {change && <TeamDialog company={company} change={change} close={() => setChange(undefined)} done={done} />}
   </div>;
 }
@@ -92,27 +99,29 @@ function Members({ company, self, onChange }: { company: string; self?: string; 
 }
 
 function Pending({ company, onChange }: { company: string; onChange: (value: Change) => void }) {
-  const { t, date } = useI18n();
+  const { t } = useI18n();
   const { owner } = useRights();
   const pages = usePages(company);
   const list = useQuery({
     queryKey: [...queryKey(company), 'pending', pages.cursor], refetchOnMount: 'always',
     queryFn: () => unwrap(boundV1().GET('/v1/companies/{company}/invitations', { params: { path: { company }, query: { cursor: pages.cursor } } })),
   });
+  const cutoff = useDeadline(list.data?.data.map(invitation => invitation.expires_at) ?? []);
   if (list.error) return <Problem error={list.error} retry={() => void list.refetch()} />;
   if (!list.data) return <Loading />;
+  const pending = list.data.data.filter(invitation => Date.parse(invitation.expires_at) > cutoff);
   return <div ref={pages.top} tabIndex={-1} aria-busy={list.isFetching}>
-    <ul className="access-list">{list.data.data.map(invitation => <li className="access-row" key={invitation.id}>
+    <ul className="access-list">{pending.map(invitation => <li className="access-row" key={invitation.id}>
       <div>
         <strong>{invitation.email}</strong>
-        <p className="field-hint">{t('access.expires', { date: date(invitation.expires_at, 'long') })}</p>
+        <p><TermStamp value={invitation.expires_at} kind="join" /></p>
         <GrantLabel grant={invitation} />
       </div>
       {(owner || !privileged(invitation.role)) && <Button size="sm" variant="outline" onClick={() => onChange({ action: 'withdraw', invitation })}>
         {t('access.withdraw')}<span className="sr-only"> {invitation.email}</span>
       </Button>}
     </li>)}</ul>
-    {!list.data.data.length && !list.data.has_more && pages.index === 1 && <p>{t('access.noPending')}</p>}
+    {!pending.length && !list.data.has_more && pages.index === 1 && <p>{t('access.noPending')}</p>}
     <Pager pages={pages} next={list.data.next_cursor} />
   </div>;
 }
@@ -140,7 +149,8 @@ function History({ company }: { company: string }) {
         <div><strong>{labels[entry.type] ? t(labels[entry.type]) : entry.type}</strong>
           <p>{t('access.target')} · <code>{item.id}</code></p>
           <p className="field-hint">{t('access.actor')} · <code>{entry.actor.type === 'user' ? entry.actor.subject : entry.actor.key}</code></p>
-          {item.role && <GrantLabel grant={{ role: item.role, scopes: item.scopes }} />}
+          {item.previous_access_expires_at && <TermStamp value={item.previous_access_expires_at} kind="previous" />}
+          {item.role && <GrantLabel grant={{ role: item.role, scopes: item.scopes, access_expires_at: item.access_expires_at }} />}
         </div>
         <Time value={entry.created} />
       </li>;
@@ -157,7 +167,9 @@ function TeamDialog({ company, change, close, done }: {
   const { owner } = useRights();
   const member = 'member' in change ? change.member : undefined;
   const [role, setRole] = useState<Role>(member?.role ?? 'member');
-  const [scopes, setScopes] = useState<EmployeeScope[]>(() => member?.scopes ?? [...(member?.role === 'member' ? EMPLOYEE_SCOPES : DRAFT_SCOPES)]);
+  const [scopes, setScopes] = useState<EmployeeScope[]>(() => member?.scopes ?? [...(member?.role === 'member'
+    ? EMPLOYEE_SCOPES.filter(scope => !['customers:read', 'products:read', 'invoices:read', 'events:read'].includes(scope)) : DRAFT_SCOPES)]);
+  const duration = useTerm(privileged(role), member?.access_expires_at);
   const [email, setEmail] = useState('');
   const [notify, setNotify] = useState(true);
   const [confirm, setConfirm] = useState(false);
@@ -169,7 +181,7 @@ function TeamDialog({ company, change, close, done }: {
   const title = t(`access.${change.action}`);
   const needsConfirmation = !revoke && privileged(role) && member?.role !== role;
   const noGrants = !revoke && role === 'member' && !scopes.length;
-  const refused = busy || noGrants || (needsConfirmation && !confirm) || (change.action === 'invite' && !email.trim());
+  const refused = busy || noGrants || (!revoke && duration.decision.refused) || (needsConfirmation && !confirm) || (change.action === 'invite' && !email.trim());
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -177,12 +189,14 @@ function TeamDialog({ company, change, close, done }: {
     setBusy(true); setError(undefined);
     const path = { company: company.id };
     const grant = role === 'member' ? { scopes } : {};
+    const end = duration.decision.end;
     const api = boundV1();
     try {
       if (change.action === 'invite') {
         if (role === 'owner') return;
         const result = await unwrap(api.POST('/v1/companies/{company}/invitations', {
-          params: { path }, body: { email: email.trim(), role, ...grant, send_email: notify, locale },
+          params: { path }, body: { email: email.trim(), role, ...grant, send_email: notify, locale,
+            ...(end ? { access_expires_at: end } : {}) },
         }));
         done(`access.${result.delivery}`);
       } else if (change.action === 'withdraw') {
@@ -194,7 +208,8 @@ function TeamDialog({ company, change, close, done }: {
           await unwrap(api.DELETE('/v1/companies/{company}/members/{subject}', { params }));
           done('access.removed');
         } else {
-          await unwrap(api.PATCH('/v1/companies/{company}/members/{subject}', { params, body: { role, ...grant } }));
+          await unwrap(api.PATCH('/v1/companies/{company}/members/{subject}', { params, body: { role, ...grant,
+            ...(duration.term.kind === 'keep' || (!end && !member?.access_expires_at) ? {} : { access_expires_at: end ?? null }) } }));
           done('access.updated');
         }
       }
@@ -215,15 +230,17 @@ function TeamDialog({ company, change, close, done }: {
             {change.action === 'invite' && <TextField label={t('access.email')} value={email} onChange={event => setEmail(event.target.value)} type="email" autoComplete="off" required maxLength={254} />}
             <div className="text-field">
               <label htmlFor="access-role">{t('access.role')}</label>
-              <NativeSelect id="access-role" value={role} onChange={event => { setRole(event.target.value as Role); setConfirm(false); }}>
+              <NativeSelect id="access-role" value={role} onChange={event => { setRole(event.target.value as Role); setConfirm(false);
+                duration.setTerm(current => ({ ...current, confirmed: false })); }}>
                 {roles.filter(item => (!privileged(item) || owner) && (item !== 'owner' || member)).map(item =>
                   <NativeSelectOption value={item} key={item}>{t(`access.roles.${item}`)}</NativeSelectOption>)}
               </NativeSelect>
               <p className="field-hint">{t(`access.help.${role}`)}</p>
             </div>
             {member?.role === 'member' && !member.scopes && <p className="field-warning">{t('access.legacy')}</p>}
-            {role === 'member' && <ScopeEditor value={scopes} onChange={next => setScopes(next.filter(scope => scope !== 'company:write'))} />}
+            {role === 'member' && <ScopeEditor value={scopes} onChange={next => setScopes(next.filter((scope): scope is EmployeeScope => EMPLOYEE_SCOPES.some(item => item === scope)))} />}
             {noGrants && <p className="field-error" role="alert">{t('access.needGrant')}</p>}
+            <TermField {...duration} />
             {!company.sandbox_only && <p className="field-hint">{t('access.both')}</p>}
             {change.action === 'invite' && <>
               <CheckField checked={notify} onChange={event => setNotify(event.target.checked)}>{t('access.sendMail')}</CheckField>

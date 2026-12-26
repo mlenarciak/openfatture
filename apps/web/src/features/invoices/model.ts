@@ -23,6 +23,11 @@ type CreateRequest = components['schemas']['InvoiceCreateRequest'];
 function partitionKeys(mode: 'test' | 'live') {
   const scope = (company: string) => mode === 'live' ? ['v1', company, 'live', 'direct'] as const : ['v1', company, 'test'] as const;
   return {
+    deliveries: (company: string) => [...scope(company), 'delivery_notes'] as const,
+    foreign: (company: string) => [...scope(company), 'foreign_purchases'] as const,
+    recurring: (company: string) => [...scope(company), 'recurring_invoices'] as const,
+    quotes: (company: string) => [...scope(company), 'quotes'] as const,
+    balances: (company: string) => [...scope(company), 'open_items'] as const,
     invoices: (company: string) => [...scope(company), 'invoices'] as const,
     lists: (company: string) => [...scope(company), 'invoices', 'lists'] as const,
     invoice: (company: string, id: string) => [...scope(company), 'invoices', id] as const,
@@ -41,6 +46,11 @@ export const keys = partitionKeys('test');
 export const directKeys = partitionKeys('live');
 /** `If-Match` for a write after reading `version` (the API's `ETag`). */
 export const ifMatch = (version: number) => ({ 'If-Match': `"${version}"` });
+
+/** The server scopes this to the caller, company, mode and action URL. Keep the same key on a manual retry. */
+export const actionHeaders = ({ id, version }: Pick<Invoice, 'id' | 'version'>) => ({
+  ...ifMatch(version), 'Idempotency-Key': `ui_${id}_${version}`,
+});
 
 /** Statuses while the transmission is open: the page polls the invoice. */
 export const IN_FLIGHT: readonly Status[] = ['submitting', 'submitted'];

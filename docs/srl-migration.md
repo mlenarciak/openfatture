@@ -27,6 +27,18 @@ The first command compares declared hashes and metadata. The second additionally
 
 The tool reads regular local files, refuses final symlinks and limits the manifest to 128 MiB and each XML to 5 MiB. It uses the project’s offline FatturaPA parser and pinned 1.2.4 schema for a structural check. It compares the supplier and buyer roles, number, date, issuer type and document type. This check neither authenticates a receipt nor certifies historical filing rules. Verify receipt provenance, legal responsibility and tax treatment separately.
 
+## Check the restored archive against a closed month
+
+After the register and provider check, rehearse a second import of the exact same bundles in a synthetic company. Require identical entry IDs, unchanged numbering, no outbound jobs and no newly payable purchases. Export the entire history. Give the reviewer a separately pinned root, the provider’s source files and the register from the business.
+
+The [standalone history client](../apps/docs/public/examples/history.mjs) verifies the restored bytes without credentials. Follow the [control format](../apps/docs/src/content/docs/en/api/history.md#reconcile-a-closed-month-offline) for a single provider, company, mode and document period.
+
+```sh
+node history.mjs reconcile ./restored "$PINNED_ROOT" provider.ndjson register.ndjson
+```
+
+Keep the report and both independent inputs. Exit 1 requires a corrected input or restore. Exit 2 requires individual review even when the totals agree. Preserve the accountant’s disposition of each issue outside the immutable archive. Repeat for each provider and period, including the final delta after the freeze. A matched comparison does not change the writer, receipt status, credit eligibility or preservation coverage.
+
 ## Normalize the two exports
 
 Use one UTF-8 JSON object per company and **invoice year**. Each array keeps its own source order. The [input schema and reconciliation logic](../scripts/migration/handover.ts) reject unknown fields and the CLI rejects duplicate JSON keys. Keep an independent mapping from array positions to the source files. This is a normalized handover format, so convert provider-specific columns locally.
@@ -110,6 +122,7 @@ Exit 0 means no blockers were found within this comparison. Check `evidence` to 
 ```
 
 - A candidate requires an unbroken run from 1, nondecreasing dates, a unique code and one unambiguous pair for every row. The series keeps leading zeros. Padded sequences, year-like suffixes, the default `FV` series, bare sequences and custom layouts need separate review. A repeated supplier number across different suppliers is allowed for purchases. Supplier numbers never advance a sales register.
+- For a transfer to an unused OpenFatture register, use the [reviewed handover](../apps/docs/src/content/docs/en/api/numbering-openings.md). The separate local command `scripts/migration/prepare-openings.ts` requires complete local XML comparison and produces a private, company-bound report. It has no network or activation path. Only its explicit `--plain-fv` flag allows an unsuffixed annual integer sequence for FV. The ordinary audit remains conservative.
 - Confirm each opening against the legal register and the destination’s existing numbers. The candidate is shaped for `POST /v1/numbering_series` on releases supporting annual series. Review the optional `not_before` boundary with the operator. The tool never invents a cutover date. A new year starts from its own reviewed register, without carrying forward a prior annual counter.
 - Confirm a test workflow under an isolated company, including duplicate retries, credit references, correction of a rejection, receipt downloads and supplier access. Enable a single production writer only after the [channel and company checks](../infra/SDI-PRODUCTION.md#company-activation) and explicit owner approval. Change the receiving address separately after the buyer binding and monitoring are verified.
 - Keep old submissions on the original channel through their last outcome. If a rollback is necessary, pause new submissions, inventory both systems again and agree on the single writer before resuming. Never replay a file solely because it is missing from the new inbox.

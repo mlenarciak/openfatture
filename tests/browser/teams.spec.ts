@@ -91,7 +91,7 @@ test('Studio keeps a personal activity and two client roles separate, including 
   await page.getByRole('searchbox').fill('nonexistent');
   await expect(page.locator('.studio-list .studio-row')).toHaveCount(0);
   await page.getByRole('searchbox').fill(team.company);
-  await row('Studio Navigli').getByRole('link').click();
+  await row('Studio Navigli').getByRole('link', { name: /Open Studio Navigli/ }).click();
   await expect(page.locator('#company-switcher')).toHaveValue(team.company);
   await expect(nav(page, '/team')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'New invoice' })).toHaveCount(0);
@@ -171,6 +171,8 @@ test('an S.r.l. drafter can price and select a series without profile access, th
   const response = await sent;
   expect(response.request().postDataJSON()).toEqual(expected);
   expect(response.status(), await response.text()).toBe(200);
+  // Finish the post-send reads before the isolated API and Playwright's request context close.
+  await Promise.all([page, reviewer, dispatcher].map(browser => browser.unrouteAll({ behavior: 'wait' })));
 });
 
 test('a drafter without directory access can save an inline party, an issuer can number and a dispatcher can submit by ID', async ({ team, page, context }) => {

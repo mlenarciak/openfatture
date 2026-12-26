@@ -32,7 +32,7 @@ export function DocumentFields({ register, draft, enabled, choose, shown, held, 
     </SelectField>
     <SeriesSelector register={register} value={series} disabled={held} error={shown('series')} choose={series => choose({ series })} />
     {(operation || !!enabled?.length) && <SelectField className="wide" name="operation" label={t('srl.vat.operation')} value={operation}
-      disabled={note || held || !enabled} error={shown('operation')} onChange={event => choose({ operation: event.target.value })}
+      disabled={note || held || !enabled || document === 'TD24'} error={shown('operation')} onChange={event => choose({ operation: event.target.value })}
       hint={operation ? t(operation === 'RF11' ? 'srl.vat.travel' : 'srl.vat.exempt') : undefined}>
       <NativeSelectOption value="">{t('invoices.document.rf01')}</NativeSelectOption>
       {operation && !enabled?.includes(operation) && <NativeSelectOption value={operation} disabled>{t(regimeLabel(operation))}</NativeSelectOption>}

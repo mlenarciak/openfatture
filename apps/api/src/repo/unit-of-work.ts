@@ -48,9 +48,11 @@ export function monotonicUlid(now: number): string {
   lastUlid = next;
   return next;
 }
+import { guardSessionMutation, sessionGrant, SessionGrantChanged } from './session-grant.js';
 import { creationZone, OPERATOR_SK } from './creation-keys.js';
 import { InvalidKeyError, keys, LIST_TYPES, undispatched, WORK_SHARDS, writeZone as keyZone, type WriteZone as KeyZone } from './keys.js';
 import { assertIssued, OBJECT_ID, sharedStamp, stampOf, type TenantScope, type TenantStamp } from './scope.js';
+import { grantCondition, INSTALLATION_ID } from './installations.js';
 import { credentialMutation, type CredentialCommand } from './credentials.js';
 import { teamMutation, type TeamCommand, type AccessMutation } from './team.js';
 import { ttlFor } from './ttl.js';
@@ -63,7 +65,7 @@ type WriteZone = KeyZone | 'creation_idempotency' | 'account_creation';
 const writeZone = (scope: TenantScope, key: Key): WriteZone => creationZone(scope, key) ?? keyZone(scope, key);
 
 /** Who acted (§4.9 "Audit log"): a user `sub`, an API key (with its agent flag), or a named system process. */
-export type Actor = { type: 'user'; subject: string } | { type: 'api_key'; key: string; agent: boolean } | { type: 'system'; name: string };
+export type Actor = { type: 'user'; subject: string } | { type: 'api_key'; key: string; agent: boolean; installation?: string } | { type: 'system'; name: string };
 export interface EventInput {
   /** `invoice.finalized`, `company.created`, … (§4.4, events/types.ts). */
   readonly type: EventType;
@@ -116,9 +118,9 @@ const INDEX_ATTRIBUTES = new Set(['gsi1pk', 'gsi1sk', 'gsi2pk', 'gsi2sk']);
  * The work queues business operations may put mode items in (`gsi2`); operator queues (`operatorQueue`,
  * OPERATOR_QUEUES) only from a live unit. `UNDISP#` is the unit's own, on its event and audit record (ADR-0028).
  */
-const WORK_QUEUE = new RegExp(`^(DUE|OPEN)#[0-${WORK_SHARDS - 1}]$`);
+const WORK_QUEUE = new RegExp(`^(DUE|OPEN|RECUR|WHALERT)#[0-${WORK_SHARDS - 1}]$`);
 /** The mode items each work queue holds (§4.5 AP17, AP18). */
-const WORK_ITEMS = { DUE: /^(JOB|DLV)#/, OPEN: /^(INV|SINV)#/ } as const;
+const WORK_ITEMS = { WHALERT: /^WAS#[0-9a-f]{64}$/, RECUR: /^RCR#rcr_[0-9A-HJKMNP-TV-Z]{26}$/, DUE: /^(JOB|DLV)#/, OPEN: /^(INV|SINV)#/ } as const;
 /** Company items shared by both modes: they carry the shared stamp only. */
 const SHARED = /^(META$|MEMBER#|INVITE#)/;
 const ONE_MODE = 'An API key, binding or verification is created by a put on an absent key and then changed by updates without a stamp, so it keeps its mode';
@@ -127,7 +129,7 @@ const LIVE_SEED = /^(SER|SERCTR)#/;
 /** Company items a test-mode unit owns on its own when stamped with its mode: its API keys (`KEY#<key ID>`). */
 const OWN_MODE_COMPANY = new RegExp(`^KEY#${OBJECT_ID.source.slice(1)}`);
 /** Items that expire (ttl.ts), by zone: webhook deliveries; invitations; idempotency records. */
-const EXPIRING: Partial<Record<WriteZone, RegExp>> = { mode: /^DLV#/, company: /^INVITE#/, idempotency: /^/ };
+const EXPIRING: Partial<Record<WriteZone, RegExp>> = { mode: /^(DLV|DREF)#/, company: /^INVITE#/, idempotency: /^/ };
 /** The unit writes its own event and audit record: business operations never touch either. */
 const OUTBOX = /^(EVT|AUD)#/;
 /** The §4.5 items of the company and account partitions (fiscal profiles are their own zone). */
@@ -151,7 +153,9 @@ function validActor(actor: Actor | undefined): actor is Actor {
   if (!actor || typeof actor !== 'object') return false;
   const fields = Object.keys(actor).sort().join();
   if (actor.type === 'user') return fields === 'subject,type' && text(actor.subject);
-  if (actor.type === 'api_key') return fields === 'agent,key,type' && text(actor.key) && typeof actor.agent === 'boolean';
+  if (actor.type === 'api_key') return text(actor.key) && typeof actor.agent === 'boolean' &&
+    (fields === 'agent,key,type' || (fields === 'agent,installation,key,type' && !actor.agent && typeof actor.installation === 'string' &&
+      INSTALLATION_ID.test(actor.installation) && OBJECT_ID.test(actor.key)));
   if (actor.type === 'system') return fields === 'name,type' && text(actor.name);
   return false;
 }
@@ -180,6 +184,7 @@ const touchesAny = (op: WriteOp, names: readonly string[]) => 'put' in op ? name
  * company.
  */
 function neverByKey(zone: WriteZone, key: Key, op: WriteOp, creates: boolean): boolean {
+  if (zone === 'mode' && /^(INS|INSREF|WAS)#/.test(key.sk)) return true;
   if (zone === 'company_membership' || zone === 'account_membership') return true;
   // Unlinking a company from its account is deleting it, as far as the account sees.
   if (zone === 'account' && key.sk.startsWith('CMP#') && 'delete' in op) return true;
@@ -207,6 +212,8 @@ export class UnitOfWork {
   // Private and fixed at construction: a unit's scope, actor and capability never change afterwards.
   readonly #scope: TenantScope;
   readonly #actor: Actor;
+  readonly #grant: ReturnType<typeof sessionGrant>;
+  #teamDeadline: string | undefined;
   readonly #administer?: Administration;
   readonly #sandbox: boolean;
   readonly #clock: () => number;
@@ -223,6 +230,7 @@ export class UnitOfWork {
     this.#kv = kv;
     this.#scope = scope;
     this.#actor = Object.freeze(copy);
+    this.#grant = sessionGrant(actor, scope);
     this.#administer = options.administer;
     this.#sandbox = options.sandbox === true;
     this.#clock = options.clock ?? Date.now;
@@ -306,8 +314,8 @@ export class UnitOfWork {
     // The scheduler re-enqueues what `DUE#` holds and alarms on what `OPEN#` holds (PR-35): jobs and deliveries are
     // due, invoices are open, nothing else enters either queue.
     const work = typeof queue === 'string' ? WORK_QUEUE.exec(queue)?.[1] : undefined;
-    const queued = typeof queue === 'string' && (listed ? work !== undefined && WORK_ITEMS[work as 'DUE' | 'OPEN'].test(key.sk) : queue === operator);
-    if (queue !== undefined && !queued) throw new InvalidKeyError('gsi2pk names a work queue (DUE# for jobs and deliveries, OPEN# for invoices) or, from a live unit, the operator queue of verifications and bindings');
+    const queued = typeof queue === 'string' && (listed ? work !== undefined && WORK_ITEMS[work as keyof typeof WORK_ITEMS].test(key.sk) : queue === operator);
+    if (queue !== undefined && !queued) throw new InvalidKeyError('gsi2pk names a work queue (DUE# for jobs and deliveries, OPEN# for invoices, RECUR# for recurring invoices, WHALERT# for owner alerts) or, from a live unit, the operator queue of verifications and bindings');
     if (sk2 !== undefined && !((listed || zone === 'company') && typeof sk2 === 'string' && sk2.endsWith(`#${key.pk}#${key.sk}`))) throw new InvalidKeyError('gsi2sk ends with the item\'s own key');
   }
 
@@ -490,7 +498,9 @@ export class UnitOfWork {
     if (this.#ops.length || this.#administer !== 'company' || (this.#scope.mode === 'test') !== this.#sandbox) {
       throw new InvalidKeyError('Team changes take their own company unit in the home mode');
     }
-    return this.#commitAccess(teamMutation(this.#scope, this.#actor, structuredClone(command), this.#clock()));
+    const mutation = teamMutation(this.#scope, this.#actor, structuredClone(command), this.#clock());
+    this.#teamDeadline = command.kind === 'change' ? command.grant?.access_expires_at : command.invitation.expires_at;
+    return this.#commitAccess(mutation);
   }
 
   commitCredential(command: CredentialCommand) {
@@ -570,7 +580,19 @@ export class UnitOfWork {
       const eventKey = keys.entity(this.#scope, 'EVT', id);
       return { label: 'event', op: { put: { ...eventKey, tenant, object: 'event', id, type: event.type, livemode: this.#scope.mode === 'live', created, actor: this.#actor, data: { object: event.object }, ...undispatched(eventKey, created), ...ttlFor('event', now) }, when: when.itemAbsent } };
     };
+    // An authenticated app may have been disconnected between reading a document and committing the mutation.
+    // The independently running SdI worker is a system actor and must still process outcomes after disconnect.
+    const caller = this.#actor;
+    const appChecks = caller.type === 'api_key' && caller.installation ? [
+      { label: 'installation', op: { check: keys.entity(this.#scope, 'INS', caller.installation),
+        when: grantCondition(this.#scope, caller.installation, created) } },
+      { label: 'installation_key', op: { check: keys.companyKey(this.#scope, caller.key),
+        when: when.and(when.eq('installation', caller.installation), when.eq('id', caller.key), when.eq('mode', this.#scope.mode),
+          when.eq('company', this.#scope.company), when.eq('account', this.#scope.account), when.notExists('revoked_at'),
+          when.or(when.notExists('expires_at'), when.gt('expires_at', created))) } },
+    ] : [];
     const all = [
+      ...appChecks,
       ...this.#ops.map(({ op, label }) => ({ op, label })),
       // Both wait in the UNDISP# queue until the stream router (or the sweep) has dispatched them (§4.4, ADR-0028).
       ...events.map(eventOp),
@@ -580,11 +602,15 @@ export class UnitOfWork {
       // itself carries that condition instead (scoped), and a put of it is checked by its stamp.
       ...(touchesCompany ? [] : [{ label: 'company', op: { check: company, when: this.#owned() } }]),
     ];
+    if (this.#grant) guardSessionMutation(this.#grant, this.#scope, all);
     if (all.length > MAX_TRANSACTION_ITEMS) throw new InvalidRequestError(`A unit of work commits at most ${MAX_TRANSACTION_ITEMS} items, its events and audit record included`);
     // Everything above may still throw with nothing sent; from here on the unit is committing.
     this.#state = 'committing';
     for (let attempt = 1; ; attempt++) {
       try {
+        // A conflict can delay a retry past a grant or invitation deadline.
+        if (this.#grant?.access_expires_at && this.#clock() >= Date.parse(this.#grant.access_expires_at)) throw new SessionGrantChanged();
+        if (this.#teamDeadline && this.#clock() >= Date.parse(this.#teamDeadline)) throw new UnitOfWorkConflict(['expired']);
         await this.#kv.transact(all.map(entry => entry.op));
         this.#state = 'committed';
         return { ...(events[0] ? { event: events[0].id } : {}), events: events.map(entry => entry.id), audit };
@@ -595,9 +621,13 @@ export class UnitOfWork {
           continue;
         }
         // Nothing was written on these three; anything else (a timeout, TransactionInProgress) may have committed.
-        const refused = error instanceof ConditionFailedError || error instanceof InvalidRequestError || error instanceof TransactionConflictError;
+        const refused = error instanceof UnitOfWorkConflict || error instanceof SessionGrantChanged || error instanceof ConditionFailedError || error instanceof InvalidRequestError || error instanceof TransactionConflictError;
         this.#state = refused ? 'open' : 'failed';
-        if (error instanceof ConditionFailedError) throw new UnitOfWorkConflict(error.failed.map(index => all[index]?.label ?? `operation ${index}`));
+        if (error instanceof ConditionFailedError) {
+          const failed = error.failed.map(index => all[index]?.label ?? `operation ${index}`);
+          if (failed.includes('session-grant')) throw new SessionGrantChanged();
+          throw new UnitOfWorkConflict(failed);
+        }
         throw error;
       }
     }

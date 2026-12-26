@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { codeLists, domainIssueMessage, isDomainIssueCode, type CodeListId } from '@openfatture/domain';
 import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
 import { MemoryArtifacts, type ArtifactStore, type FiscalArchive } from '../artifacts.js';
+import { SessionGrantChanged } from '../repo/session-grant.js';
 import { InvalidCursorError } from '../repo/cursor.js';
 import type { Storage } from '../repo/index.js';
 import type { Key } from '@openfatture/storage';
@@ -15,14 +16,43 @@ import { hasItemDetail, itemDetail, MAX_PROBLEM_ITEMS, ProblemError, sendProblem
 import { catalogueRoutes } from './customers.js';
 import { lookupRoutes } from './lookups.js';
 import { productRoutes } from './products.js';
+import { purchaseRoutes } from './purchases.js';
+import { preservationRoutes } from './preservation.js';
+import { periodRoutes } from './period.js';
+import { historicalCreditRoutes } from './historical-credit.js';
+import { historyRoutes } from './history.js';
+import { simulationRoutes } from './submission-simulations.js';
+import { previewSubmissionRoutes } from './invoice-submissions.js';
+import { customerNoticeRoutes } from './customer-notices.js';
+import { transmissionExceptionRoutes } from './transmission-exceptions.js';
+import { eventRoutes, type HookOptions } from './events.js';
+import { notificationRoutes } from './webhook-notifications.js';
+import { receivingRouteRoutes } from './receiving-route.js';
+import { openingRoutes } from './numbering-opening.js';
 import { numberingRoutes } from './numbering.js';
 import { viesClient, type ViesClient } from '../vies.js';
 import { fatturapaRoutes } from './fatturapa.js';
 import { sdiRoutes } from './sdi.js';
+import { deliveryPdfRoutes } from './delivery-pdf.js';
+import { deliveryBillingRoutes } from './delivery-billing.js';
+import { deliveryNoteRoutes } from './delivery-notes.js';
+import { automaticRoutes } from './recurring-automatic.js';
+import { foreignRoutes } from './foreign-purchases.js';
+import { recurringRoutes } from './recurring.js';
+import { quoteRoutes } from './quotes.js';
 import { invoiceRoutes } from './invoices.js';
 import { invoicePdfRoutes } from './invoice-pdf.js';
+import { quotePdfRoutes } from './quote-pdf.js';
 import { codeListSchema, json, meSchema, problemResponses, rulePackList, rulePackListSchema, sandbox, sandboxSchema } from './schemas.js';
+import { communicationRoutes } from './communications.js';
+import { statementExportRoutes } from './statement-export.js';
+import { statementRoutes } from './statements.js';
+import { collectionsRoutes } from './collections.js';
+import { requestLogRoutes } from './request-logs.js';
+import { installationRoutes } from './installations.js';
 import { apiKeyRoutes } from './api-keys.js';
+import { liveWorkspaceRoutes } from './live-workspace.js';
+import { accessReportRoutes } from './access-report.js';
 import { teamRoutes } from './team.js';
 import { vatReviewRoutes } from './vat-review.js';
 import type { ReviewFiles } from '../review-files.js';
@@ -31,13 +61,17 @@ import { sessionRoutes, type SessionOptions } from './session.js';
 import { consentRoutes, type ConsentOptions } from './consents.js';
 
 declare module 'fastify' {
-  interface FastifyRequest { locale?: Locale; principal?: Principal }
+  interface FastifyRequest { principal?: Principal }
   interface FastifyContextConfig { public?: boolean; management?: boolean }
 }
 
 export interface V1Options {
+  webhooks?: HookOptions;
   reviewFiles?: ReviewFiles;
+  recurringDrafts?: boolean;
+  webhookAlerts?: boolean;
   directSdi?: boolean;
+  recipientCode?: string;
   fiscalArchive?: FiscalArchive;
   verifySession: VerifySession;
   sendInvitation?: InvitationMailer;
@@ -66,7 +100,7 @@ export interface V1Options {
  */
 export const V1_CORS = {
   methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'],
-  allowedHeaders: ['Authorization', 'Content-Type', 'Accept-Language', 'Idempotency-Key', 'If-Match', 'OpenFatture-Version', 'OpenFatture-Company', 'OpenFatture-Mode'],
+  allowedHeaders: ['Authorization', 'Content-Type', 'Accept-Language', 'Idempotency-Key', 'If-Match', 'OpenFatture-Version', 'OpenFatture-Company', 'OpenFatture-Mode', 'OpenFatture-Trace'],
   exposedHeaders: ['Request-Id', 'OpenFatture-Version', 'Content-Language', 'Idempotent-Replayed', 'RateLimit', 'RateLimit-Policy', 'Retry-After', 'Link', 'ETag', 'OpenFatture-Artifact', 'Content-Disposition'],
   credentials: false,
   maxAge: 600,
@@ -300,6 +334,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
 
   app.setErrorHandler((error: FastifyError, request: FastifyRequest, reply: FastifyReply) => {
     stampV1(request, reply);
+    if (error instanceof SessionGrantChanged) return sendProblem(reply, request, 'permission_denied');
     if (error instanceof ProblemError) return sendProblem(reply, request, error.code, error.options);
     // A cursor that fails its signature or names other filters, another list or another tenant (src/repo/cursor.ts).
     if (error instanceof InvalidCursorError) return sendProblem(reply, request, 'invalid_cursor', { errors: [{ parameter: 'cursor', code: 'invalid', detail: itemDetail('invalid', request.locale!) }] });
@@ -313,6 +348,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   });
   app.setNotFoundHandler((request, reply) => { stampV1(request, reply); return sendProblem(reply, request, 'route_not_found'); });
 
+  requestLogRoutes(app, options.storage, options.now ?? (() => new Date()));
   const api = app.withTypeProvider<ZodTypeProvider>();
   api.get('/me', {
     config: { management: true },
@@ -329,6 +365,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
       : { object: 'me' as const, credential: { type: 'api_key' as const,
         ...(principal.mode !== 'manage' ? { livemode: principal.mode === 'live' } : {}),
         account: principal.account, company: principal.company ?? null, id: principal.keyId, scopes: principal.scopes ? [...principal.scopes] : null,
+        ...(principal.installation ? { installation: principal.installation } : {}),
         agent: principal.agent, expires_at: principal.expiresAt ?? null, kind: principal.mode === 'manage' ? 'management' as const : 'operational' as const,
         ...(principal.management ? { grantable_scopes: principal.management.grantable_scopes, grantable_modes: principal.management.grantable_modes } : {}) }, user: null, locale: request.locale!, memberships: null };
   });
@@ -378,11 +415,26 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   fatturapaRoutes(app, options.fatturapaWorker, options.now ?? (() => new Date()));
   consentRoutes(app, options.consents);
   teamRoutes(app, options);
+  accessReportRoutes(app, options);
+  liveWorkspaceRoutes(app, options);
   vatReviewRoutes(app, options);
+  statementRoutes(app, options.storage, options.now ?? (() => new Date()));
+  collectionsRoutes(app, options.storage, options.now ?? (() => new Date()));
+  const refreshPrincipal = async (request: FastifyRequest) => {
+    request.principal = await authenticate(request, options.verifySession, resolveApiKey);
+  };
+  installationRoutes(app, options.storage, options.now ?? (() => new Date()), refreshPrincipal);
   apiKeyRoutes(app, options.storage, options.now ?? (() => new Date()));
   companyRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   // Customers, products and the VIES lookup (PR-28).
   catalogueRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
+  previewSubmissionRoutes(app, options.storage, options.fatturapaWorker, options.now ?? (() => new Date()));
+  customerNoticeRoutes(app, options.storage, options.now ?? (() => new Date()));
+  transmissionExceptionRoutes(app, options.storage, options.now ?? (() => new Date()));
+  eventRoutes(app, options.storage, options.now ?? (() => new Date()), options.webhooks);
+  notificationRoutes(app, options.storage, options.now ?? (() => new Date()), options.webhookAlerts === true, options.session);
+  receivingRouteRoutes(app, options);
+  openingRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   numberingRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   productRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   lookupRoutes(app, options.vies ?? viesClient());
@@ -394,6 +446,22 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
     ...(options.dispatchJob ? { dispatchJob: options.dispatchJob } : {}),
   };
   // Keep the PDF link schema and the archive reader local to HTTP route registration.
+  purchaseRoutes(app, { ...invoices, archive: options.fiscalArchive });
+  foreignRoutes(app, invoices);
+  simulationRoutes(app, invoices);
+  historyRoutes(app, invoices);
+  historicalCreditRoutes(app, { ...invoices, archive: options.fiscalArchive });
+  periodRoutes(app, invoices);
+  statementExportRoutes(app, invoices);
+  preservationRoutes(app, { ...invoices, archive: options.fiscalArchive });
   const readers = invoiceRoutes(app, invoices);
+  deliveryPdfRoutes(app, invoices, refreshPrincipal);
+  deliveryBillingRoutes(app, invoices.storage, invoices.now, readers.prepareSale);
+  deliveryNoteRoutes(app, invoices.storage, invoices.now, readers.prepareSale);
+  automaticRoutes(app, invoices.storage, invoices.now, options.recurringDrafts === true, readers);
+  recurringRoutes(app, invoices.storage, invoices.now, readers);
+  quoteRoutes(app, invoices.storage, invoices.now, readers.prepareSale);
+  quotePdfRoutes(app, invoices, refreshPrincipal);
+  communicationRoutes(app, { ...invoices, fiscalArchive: options.fiscalArchive }, refreshPrincipal);
   invoicePdfRoutes(app, { ...invoices, fiscalArchive: options.fiscalArchive }, readers);
 }

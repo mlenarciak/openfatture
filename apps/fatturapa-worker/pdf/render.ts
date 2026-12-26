@@ -1,24 +1,13 @@
 /** A printable courtesy copy. The only resources available to the renderer are its bundled fonts.
  * Input values only become text. In particular no customer field becomes a link, image or PDF command. */
-import pdfMake from 'pdfmake/build/pdfmake.js';
-import fonts from 'pdfmake/build/vfs_fonts.js';
-import type { Content, ContentText, CustomTableLayout, TDocumentDefinitions, TableCell } from 'pdfmake/interfaces';
+import { INK, GRAY, ACCENT, RULE, LIGHT, WARN, layout, decimal, date, wrap, eyebrow, numeric, printDocument } from './document.js';
+import type { Content, TDocumentDefinitions, TableCell } from 'pdfmake/interfaces';
 import { condizioniPagamentoList, modalitaPagamentoList } from '@openfatture/domain/codes';
 import type { PdfRequest } from '../src/contract.js';
 import { parties, type PartyCard } from './parties.js';
 
-// Use the self-contained build in the offline worker. No network, local file resolution or runtime font path.
-pdfMake.addVirtualFileSystem(fonts);
-pdfMake.setUrlAccessPolicy(() => false);
-
-const INK = '#1c1834', GRAY = '#524f65', ACCENT = '#5025b6', RULE = '#dfddea', LIGHT = '#f2effc';
-const WARN = '#882e14';
 const TEST = 'TEST – documento non valido ai fini fiscali';
 const PRO_FORMA = 'Pro forma – documento non valido ai fini fiscali';
-const layout: CustomTableLayout = {
-  hLineWidth: i => i === 0 ? 0 : 0.6, hLineColor: () => RULE, vLineWidth: () => 0,
-  paddingLeft: () => 7, paddingRight: () => 7, paddingTop: () => 7, paddingBottom: () => 7,
-};
 const labels = {
   draft: ['Bozza senza numero', 'Unnumbered draft'],
   finalized: ['Finalizzata', 'Finalized'],
@@ -30,31 +19,16 @@ const labels = {
   transmission_failed: ['Invio non riuscito', 'Transmission failed'],
 } as const;
 
-// Work directly on decimal strings. The source amounts already include every rounding and derived line.
-function decimal(value: string, english: boolean, min = 0) {
-  if (!/^-?\d+(?:\.\d+)?$/.test(value)) throw new Error('Invalid invoice decimal');
-  const [whole, cents = ''] = value.split('.');
-  const fraction = cents.replace(/0+$/, '').padEnd(min, '0');
-  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, english ? ',' : '.') + (fraction ? (english ? '.' : ',') + fraction : '');
-}
-function date(value: string, english: boolean) {
-  const [year, month, day] = value.split('-');
-  return english ? day + ' ' + 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[Number(month) - 1] + ' ' + year : day + '/' + month + '/' + year;
-}
-const wrap = (value: string, size = 27) => value.replace(new RegExp('\\S{' + size + '}(?=\\S)', 'gu'), '$&\u200b');
 const note = (text: string): Content => ({ text: wrap(text, 60), fontSize: 8.5, lineHeight: 1.24, color: GRAY, margin: [0, 3, 0, 0] });
-const eyebrow = (text: string): Content => ({ text: text.toUpperCase(), fontSize: 8, characterSpacing: 0.8, color: ACCENT, bold: true, margin: [0, 0, 0, 5] });
-const numeric = (text: string, width: number, bold = false): ContentText => ({
-  text, alignment: 'right', bold, noWrap: true, fontSize: Math.min(9.5, width / (text.length * 0.57)),
-});
-
 export async function definition(input: PdfRequest): Promise<TDocumentDefinitions> {
   const { invoice, status, mode, locale } = input;
   const en = locale === 'en', test = mode === 'test', draft = status === 'draft';
   const foreign = invoice.customer_details.type.startsWith('foreign_');
   const l = (it: string, english: string) => en ? english : it;
   const both = (it: string, english: string) => foreign ? it + ' / ' + english : l(it, english);
-  const title = draft ? 'Pro forma' : invoice.type === 'credit_note' ? both('Nota di credito', 'Credit note')
+  const offer = input.status === 'quote' ? input.quote : undefined;
+  const number = 'number' in input ? input.number : undefined;
+  const title = offer ? both('Preventivo', 'Quote') : draft ? 'Pro forma' : invoice.type === 'credit_note' ? both('Nota di credito', 'Credit note')
     : invoice.type === 'debit_note' ? both('Nota di debito', 'Debit note')
       : invoice.document_type === 'TD24' ? both('Fattura differita', 'Deferred invoice') : both('Fattura', 'Invoice');
   const money = (s: string) => decimal(s, en, 2);
@@ -64,8 +38,9 @@ export async function definition(input: PdfRequest): Promise<TDocumentDefinition
   const { seller, buyer } = await parties(input);
   const issued = status === 'delivered' || status === 'not_delivered';
   const failed = status === 'rejected' || status === 'transmission_failed';
-  const state = status === 'delivered' && foreign ? l('Accettata dallo SdI', 'Accepted by SdI') : l(labels[status][0], labels[status][1]);
-  const kind = draft ? l(PRO_FORMA, 'Pro forma – no fiscal validity') : both('Copia di cortesia', 'Courtesy copy');
+  const state = status === 'quote' ? l('Valido fino al ', 'Valid through ') + when(input.quote.valid_until)
+    : status === 'delivered' && foreign ? l('Accettata dallo SdI', 'Accepted by SdI') : l(labels[status][0], labels[status][1]);
+  const kind = offer ? l('Preventivo · Senza valore fiscale', 'Quote · No fiscal validity') : draft ? l(PRO_FORMA, 'Pro forma – no fiscal validity') : both('Copia di cortesia', 'Courtesy copy');
   const rows: Content[] = [];
   function card(label: string, party: PartyCard): Content {
     const rea = party.rea;
@@ -86,9 +61,15 @@ export async function definition(input: PdfRequest): Promise<TDocumentDefinition
   rows.push({
     columns: [
       { text: title, width: '*', fontSize: title.length > 23 ? 19 : 27, bold: true },
-      ...(!draft ? [{ stack: [eyebrow(both('Numero', 'Number')), { text: input.number, bold: true, fontSize: 13 }], width: 'auto' as const }] : []),
+      ...(number ? [{ stack: [eyebrow(both('Numero', 'Number')), { text: number, bold: true, fontSize: 13 }], width: 'auto' as const }] : []),
       { stack: [eyebrow(both('Data', 'Date')), { text: when(invoice.date), bold: true, fontSize: 13 }], width: 'auto' },
     ], columnGap: 25, margin: [0, 3, 0, 22],
+  });
+  if (offer) rows.push({
+    columns: [
+      { stack: [eyebrow(l('Riferimento', 'Reference')), { text: wrap(offer.reference, 34), bold: true, fontSize: 11 }], width: '*' },
+      { stack: [eyebrow(l('Valido fino al', 'Valid through')), { text: when(offer.valid_until), bold: true, fontSize: 11 }], width: 'auto' },
+    ], columnGap: 20, margin: [0, 0, 0, 18],
   });
   rows.push({ columns: [card(both('Fornitore', 'Supplier'), seller), card(both('Cliente', 'Customer'), buyer)], columnGap: 28, margin: [0, 0, 0, 12] });
   const related = invoice.related_document;
@@ -98,6 +79,12 @@ export async function definition(input: PdfRequest): Promise<TDocumentDefinition
   for (const [label, value] of [[l('Ordine', 'Order'), ref?.purchase_order], [l('Contratto', 'Contract'), ref?.contract],
     [l('Convenzione', 'Agreement'), ref?.agreement]] as const) {
     if (value) rows.push(note([label + ' ' + value.id, value.date && when(value.date), value.cig && 'CIG ' + value.cig, value.cup && 'CUP ' + value.cup].filter(Boolean).join(' · ')));
+  }
+
+  for (const delivery of ref?.delivery_notes ?? []) {
+    const lines = delivery.lines.length === invoice.lines.length ? l('tutte le righe', 'all lines')
+      : (delivery.lines.length === 1 ? l('riga ', 'line ') : l('righe ', 'lines ')) + delivery.lines.join(', ');
+    rows.push(note([l('DDT n. ', 'DDT no. ') + delivery.number, when(delivery.date), lines].join(' · ')));
   }
 
   function table(names: string[], widths: (number | '*')[], body: TableCell[][], numericFrom: number): Content {
@@ -127,7 +114,7 @@ export async function definition(input: PdfRequest): Promise<TDocumentDefinition
     ]), 1));
 
   const t = invoice.totals;
-  const pay: Content[] = [eyebrow(both('Pagamento', 'Payment'))];
+  const pay: Content[] = [eyebrow(offer ? l('Condizioni proposte', 'Proposed terms') : both('Pagamento', 'Payment'))];
   const p = invoice.payment;
   if (p?.method) {
     const method = modalitaPagamentoList.entries.find(item => item.code === p.method);
@@ -137,8 +124,8 @@ export async function definition(input: PdfRequest): Promise<TDocumentDefinition
     const terms = condizioniPagamentoList.entries.find(item => item.code === p.terms);
     pay.push(note(terms ? both(terms.label.it, terms.label.en) + ' · ' + p.terms : p.terms));
   }
-  if (p?.due_date) pay.push({ text: both('Scadenza', 'Due') + '  ' + when(p.due_date), margin: [0, 4, 0, 0] });
-  if (p?.iban) pay.push({ text: 'IBAN  ' + p.iban, margin: [0, 4, 0, 0], fontSize: 9 });
+  if (p?.due_date) pay.push({ text: (offer ? l('Pagamento previsto', 'Proposed payment') : both('Scadenza', 'Due')) + '  ' + when(p.due_date), margin: [0, 4, 0, 0] });
+  if (!offer && p?.iban) pay.push({ text: 'IBAN  ' + p.iban, margin: [0, 4, 0, 0], fontSize: 9 });
   if (pay.length === 1) pay.push({ text: l('Importi in euro', 'Amounts in euro'), color: GRAY });
   const totals: TableCell[][] = [];
   function total(label: string, value: string) {
@@ -150,7 +137,7 @@ export async function definition(input: PdfRequest): Promise<TDocumentDefinition
   total(l('Totale IVA', 'Total VAT'), t.vat);
   total(l('Totale documento', 'Document total'), t.document_total);
   if (!/^0(?:\.0+)?$/.test(t.withholding)) total(l('Ritenute', 'Withholding'), t.withholding);
-  const due = invoice.type === 'credit_note' ? both('A credito', 'Credit') : both('Da pagare', 'Amount due');
+  const due = offer ? l('Netto previsto', 'Net quote') : invoice.type === 'credit_note' ? both('A credito', 'Credit') : both('Da pagare', 'Amount due');
   totals.push([{ text: due, color: ACCENT, bold: true, fontSize: 11 },
     { text: euro(t.amount_payable), color: ACCENT, bold: true, alignment: 'right', fontSize: euro(t.amount_payable).length > 14 ? 10 : 14, noWrap: true }]);
   rows.push({
@@ -176,21 +163,27 @@ export async function definition(input: PdfRequest): Promise<TDocumentDefinition
   }
   if (extras.length) rows.push({ stack: [eyebrow(l('Diciture e note', 'Notes')), ...extras], margin: [0, 8, 0, 0] });
 
-  const footer = test ? TEST : draft ? PRO_FORMA :
+  if (offer) rows.push({
+    unbreakable: true, margin: [0, 12, 0, 0], stack: [
+      eyebrow(l('Impronta delle condizioni · SHA-256', 'Offer terms · SHA-256')),
+      { text: offer.quote_sha256, fontSize: 8, color: GRAY },
+    ],
+  });
+  const footer = test ? TEST : offer ? l('Preventivo senza valore fiscale · Nessun pagamento richiesto.', 'Quote with no fiscal validity · No payment requested.') : draft ? PRO_FORMA :
     failed ? l('Documento non emesso · Senza valore fiscale', 'Not issued · No fiscal validity') :
       issued ? l('Copia di cortesia · L’originale fiscale è il file XML.', 'Courtesy copy · The original fiscal document is the XML file.') :
         l('Copia di cortesia · Emissione non confermata dallo SdI.', 'Courtesy copy · Issuance not confirmed by SdI.');
   const watermark = test ? TEST : draft ? 'PRO FORMA' : failed ? l('NON EMESSA', 'NOT ISSUED') : undefined;
   return {
     pageSize: 'A4', pageMargins: [40, 74, 40, 62], compress: true,
-    info: { creationDate: new Date(input.updated), title: draft ? kind : title + ' ' + input.number, creator: 'OpenFatture', producer: 'OpenFatture' },
+    info: { creationDate: new Date(input.updated), title: offer ? title + ' ' + offer.reference : draft ? kind : title + ' ' + number, creator: 'OpenFatture', producer: 'OpenFatture' },
     defaultStyle: { font: 'Roboto', fontSize: 9.5, color: INK, lineHeight: 1.12 },
     ...(watermark ? { watermark: { text: watermark, color: failed && !test ? WARN : ACCENT, opacity: 0.1, angle: -42, bold: true, fontSize: test ? 29 : 64 } } : {}),
     header: page => ({
       margin: [40, 27, 40, 0], stack: [
         { columns: [
-          { text: (test ? 'TEST  /  ' : '') + kind + (page > 1 && !draft ? '  ·  ' + input.number : ''), bold: true, color: ACCENT, fontSize: 9 },
-          { text: [invoice.document_type, invoice.tax_regime, state].join('  ·  '), alignment: 'right', width: 'auto', fontSize: 8.5, color: failed ? WARN : GRAY },
+          { text: (test ? 'TEST  /  ' : '') + kind + (page > 1 && number ? '  ·  ' + number : ''), bold: true, color: ACCENT, fontSize: 9 },
+          { text: offer ? state : [invoice.document_type, invoice.tax_regime, state].join('  ·  '), alignment: 'right', width: 'auto', fontSize: 8.5, color: failed ? WARN : GRAY },
         ], columnGap: 10 },
         { canvas: [{ type: 'line', x1: 0, y1: 10, x2: 515, y2: 10, lineWidth: 0.7, lineColor: RULE },
           { type: 'line', x1: 0, y1: 10, x2: 34, y2: 10, lineWidth: 2, lineColor: ACCENT }] },
@@ -210,6 +203,5 @@ export async function definition(input: PdfRequest): Promise<TDocumentDefinition
 }
 
 export async function renderPdf(request: PdfRequest): Promise<Buffer> {
-  const spec = await definition(request);
-  return Buffer.from(await pdfMake.createPdf(spec, { unbreakableOverflow: 'allowBreak' }).getBuffer());
+  return printDocument(await definition(request));
 }

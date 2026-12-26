@@ -1,0 +1,35 @@
+{
+  "object": "synthetic_statement_expiry.v1",
+  "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+  "livemode": false,
+  "account": "demo",
+  "steps": [
+    {
+      "action": "grant", "revision": 1, "account": "demo",
+      "at": "2026-12-07T08:00:00.000Z", "expires": "2026-12-07T08:05:00.000Z"
+    },
+    {
+      "action": "read", "revision": 1, "account": "demo", "checkpoint": 0,
+      "at": "2026-12-07T08:01:00.000Z", "completed": "2026-12-07T08:01:01.000Z",
+      "rows": ["DEMO-0001;2026-12-01;credit;54,00;EUR", "DEMO-0002;2026-12-02;credit;20,00;EUR"]
+    },
+    {
+      "action": "read", "revision": 1, "account": "demo", "checkpoint": 2,
+      "at": "2026-12-07T08:04:59.000Z", "completed": "2026-12-07T08:05:00.000Z",
+      "rows": ["DEMO-0003;2026-12-03;debit;40,50;EUR"]
+    },
+    {
+      "action": "read", "revision": 1, "account": "demo", "checkpoint": 2,
+      "at": "2026-12-07T08:06:00.000Z"
+    },
+    {
+      "action": "renew", "revision": 2, "account": "demo",
+      "at": "2026-12-07T08:30:00.000Z", "expires": "2026-12-07T09:00:00.000Z"
+    },
+    {
+      "action": "read", "revision": 2, "account": "demo", "checkpoint": 2,
+      "at": "2026-12-07T08:31:00.000Z", "completed": "2026-12-07T08:31:01.000Z", "covers_gap": true,
+      "rows": ["DEMO-0002;2026-12-02;credit;20,00;EUR", "DEMO-0003;2026-12-03;debit;40,50;EUR"]
+    }
+  ]
+}

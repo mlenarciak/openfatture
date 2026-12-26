@@ -1,0 +1,192 @@
+---
+import { scenarioPolicies, scopeOptions, support } from '../invoice-support';
+import type { Locale } from '@openfatture/domain/codes';
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const it = locale === 'it';
+const copy = (a: string, b: string) => it ? a : b;
+const labels: Record<string, string> = {
+  owner: copy('Titolare', 'Owner'), admin: copy('Amministratore', 'Administrator'),
+  member: copy('Membro senza restrizioni', 'Unrestricted member'), approver: copy('Approvatore', 'Approver'),
+  accountant: copy('Commercialista', 'Accountant'), viewer: copy('Sola lettura', 'Viewer'),
+  employee: copy('Dipendente con permessi', 'Scoped employee'), key: copy('Chiave API aziendale', 'Company API key'),
+  agent: copy('Chiave agente', 'Agent key'), management: copy('Chiave di gestione', 'Management key'),
+};
+const regimeNames = {
+  RF01: copy('Ordinario', 'Ordinary'), RF19: copy('Regime forfettario', 'Flat-rate scheme'),
+  RF11: copy('Viaggi', 'Travel'), RF18: copy('Altro · N4', 'Other · N4'),
+};
+const reasons = {
+  unsupported: copy('Combinazione non supportata nel ciclo attivo.', 'Unsupported combination for outgoing invoices.'),
+  differentRoute: copy('Operazione non prevista per questo tipo di documento.', 'This route does not apply to this document type.'),
+  role: copy('Il ruolo non comprende questa operazione.', 'This role does not grant this operation.'),
+  approval: copy('Una chiave agente non può avere i permessi fiscali richiesti.', 'Agent keys cannot hold the required fiscal permissions.'),
+  missing: copy('Permessi mancanti', 'Missing permissions'),
+  activate: copy('Prima attiva l’azienda.', 'Activate the company first.'),
+  bind: copy('Serve un collegamento SdICoop attivo e verificato.', 'A verified, active SdICoop binding is required.'),
+};
+const client = { regimes: support.regimes, actions: scenarioPolicies,
+  reasons, yes: copy('Previsto', 'Supported'), no: copy('Non disponibile', 'Unavailable'), or: copy(' oppure ', ' or '),
+  count: copy('Operazioni previste', 'Supported actions'), scopes: copy('Permessi', 'Permissions') };
+---
+<div id="matrix" class="of-matrix" data-matrix={JSON.stringify(client)}>
+  <p>{copy('Versione API','API version')} <code>{support.version}</code> · <a href="/docs/invoice-support.json" download="invoice-support.json">{copy('Scarica la matrice JSON','Download matrix JSON')}</a></p>
+  <div data-options hidden>
+    <div class="matrix-grid">
+      <label>{copy('Regime del documento', 'Document regime')}
+        <select name="regime">{Object.entries(regimeNames).map(([code, name]) => <option value={code}>{code} · {name}</option>)}</select>
+      </label>
+      <label>{copy('Tipo documento', 'Document type')}
+        <select name="document">{support.documents.map(doc => <option value={doc.code}>{doc.code} · {doc.label[locale]}</option>)}</select>
+      </label>
+      <label>{copy('Ruolo o chiave', 'Role or key')}
+        <select name="role">{Object.entries(labels).map(([role, name]) => <option value={role}>{name}</option>)}</select>
+      </label>
+      <label>{copy('Ambiente', 'Environment')}
+        <select name="mode">
+          <option value="test">{copy('Prova', 'Test')}</option>
+          <option value="live">{copy('Produzione', 'Live')}</option>
+        </select>
+      </label>
+      <label class="matrix-wide">{copy('Operazione', 'Action')}
+        <select name="action">
+          <option value="all">{copy('Tutte le operazioni', 'All actions')}</option>
+          {support.actions.map(action => <option value={action.id}>{action.title[locale]}</option>)}
+        </select>
+      </label>
+    </div>
+    <fieldset hidden data-grants>
+      <legend>{copy('Permessi assegnati', 'Granted permissions')}</legend>
+      <div class="matrix-grid">
+        {scopeOptions.map(value => <label class="matrix-check">
+          <input type="checkbox" name="grant" value={value} checked={value === 'invoices:read'} data-excluded={support.agent_excludes.includes(value) ? 'agent' : undefined} />
+          <code>{value}</code>
+        </label>)}
+      </div>
+    </fieldset>
+    <label class="matrix-check"><input type="checkbox" name="customer" />{copy('Uso l’ID di un cliente salvato', 'Supply a saved customer ID')}</label>
+    <div hidden data-live>
+      <label class="matrix-check"><input type="checkbox" name="active" />{copy('Azienda attiva in produzione', 'Company activated for live use')}</label>
+      <label class="matrix-check"><input type="checkbox" name="bound" />{copy('Collegamento SdICoop attivo per l’azienda', 'Active SdICoop binding for this company')}</label>
+    </div>
+    <p class="matrix-count" role="status"></p>
+    <p data-guidance="RF01">{copy('Indica l’aliquota per riga. Verifica riepiloghi e totale. TD02 è limitato agli acconti ordinari.', 'Set the rate on each line. Check summaries and total. TD02 is limited to ordinary advances.')}</p>
+    <p data-guidance="RF19" hidden>{copy('Verifica natura, bollo e rivalsa con il commercialista. Non usare RF11 o RF18 come attività aggiuntive.', 'Review VAT nature, stamp duty and surcharge with the accountant. Additional RF11 and RF18 activities are unavailable.')}</p>
+    <p data-guidance="RF11" hidden>{copy('Profilo RF01 abilitato. Usa N5 con eventuale N2.2 oppure N3.6 con eventuale N1. Con N2.2 o N3.6 indica la scelta sul bollo.', 'Enabled RF01 profile. Use N5 with optional N2.2 or N3.6 with optional N1. With N2.2 or N3.6 specify the stamp duty choice.')}</p>
+    <p data-guidance="RF18" hidden>{copy('Profilo RF01 abilitato. Solo N4. Verifica la base giuridica ed eventualmente NB1 con il commercialista.', 'Enabled RF01 profile. N4 only. Confirm the legal basis and any use of NB1 with the accountant.')}</p>
+    <p data-effects="test">{copy('Invio simulato. I webhook possono contattare servizi esterni.', 'Dispatch is simulated. Webhooks can reach external systems.')}</p>
+    <p data-effects="live" hidden>{copy('Un invio effettivo ha conseguenze fiscali. Questa pagina non effettua richieste API.', 'A real send has fiscal consequences. This page makes no API requests.')}</p>
+    <p>{support.conditions[locale]}</p>
+    <a data-share href="#matrix">{copy('Link a questa combinazione', 'Link to this selection')}</a>
+  </div>
+  <noscript><p>{copy('Consulta le condizioni in ogni operazione o scarica il file JSON. Per combinare i filtri abilita JavaScript.', 'Use the conditions on each linked route or download the JSON. Enable JavaScript to combine filters.')}</p></noscript>
+  <ul class="matrix-results">
+    {support.actions.map(action => <li data-scenario={action.id}>
+      <div class="matrix-line">
+        <a href={action.docs[locale]}>{action.title[locale]}</a>
+        <strong data-badge hidden></strong>
+      </div>
+      <code>{action.method} {action.path}</code>
+      <p data-reasons hidden></p>
+      <p data-scopes hidden></p>
+      <p>{action.note[locale]}</p>
+    </li>)}
+  </ul>
+</div>
+<script>
+  import { assess, type Selection, type Scenario } from '../invoice-decision';
+  for (const root of document.querySelectorAll<HTMLElement>('[data-matrix]')) {
+    const data = JSON.parse(root.dataset.matrix!) as {
+      regimes: Parameters<typeof assess>[0]; actions: Scenario[]; reasons: Record<string,string>;
+      count: string; yes: string; no: string; or: string; scopes: string;
+    };
+    const options = root.querySelector<HTMLElement>('[data-options]')!;
+    const select = (name: string) => root.querySelector<HTMLSelectElement>('select[name="' + name + '"]')!;
+    const check = (name: string) => root.querySelector<HTMLInputElement>('input[name="' + name + '"]')!;
+    const grants = Array.from(root.querySelectorAll<HTMLInputElement>('input[name="grant"]'));
+    const params = new URLSearchParams(location.search);
+    for (const element of options.querySelectorAll<HTMLSelectElement>('select')) {
+      const value = params.get(element.name);
+      if (value && Array.from(element.options).some(option => option.value === value)) element.value = value;
+    }
+    for (const name of ['customer','active','bound']) if (params.get(name) === '1') check(name).checked = true;
+    if (params.has('scopes')) {
+      const scopes = params.get('scopes')!.split(',');
+      for (const grant of grants) grant.checked = scopes.includes(grant.value);
+    }
+    function refresh() {
+      const mode = select('mode').value === 'live' ? 'live' : 'test';
+      const role = select('role').value;
+      const regime = select('regime').value as Selection['regime'];
+      const targeted = select('action').value;
+      const scoped = ['key','employee','agent'].includes(role);
+      root.querySelector<HTMLElement>('[data-grants]')!.hidden = !scoped;
+      root.querySelector<HTMLElement>('[data-live]')!.hidden = mode !== 'live';
+      for (const el of root.querySelectorAll<HTMLElement>('[data-guidance]')) el.hidden = el.dataset.guidance !== regime;
+      for (const el of root.querySelectorAll<HTMLElement>('[data-effects]')) el.hidden = el.dataset.effects !== mode;
+      for (const grant of grants) {
+        grant.disabled = grant.dataset.excluded === role;
+        if (grant.disabled) grant.checked = false;
+      }
+      const choice: Selection = {
+        mode, role, regime, document: select('document').value,
+        savedCustomer: check('customer').checked, active: check('active').checked, bound: check('bound').checked,
+        scopes: grants.filter(el => el.checked && !el.disabled).map(el => el.value),
+      };
+      const url = new URL(location.pathname, location.origin);
+      for (const element of options.querySelectorAll<HTMLSelectElement>('select')) url.searchParams.set(element.name, element.value);
+      for (const name of ['customer','active','bound']) if (check(name).checked && (mode === 'live' || name === 'customer')) url.searchParams.set(name, '1');
+      if (scoped) url.searchParams.set('scopes', choice.scopes.join(','));
+      url.hash = 'matrix';
+      root.querySelector<HTMLAnchorElement>('[data-share]')!.href = url.href;
+      let total = 0;
+      let allowed = 0;
+      for (const action of data.actions) {
+        const card = root.querySelector<HTMLElement>('[data-scenario="' + action.id + '"]')!;
+        card.hidden = targeted !== 'all' && action.id !== targeted;
+        if (card.hidden) continue;
+        const result = assess(data.regimes, action, choice);
+        total++;
+        if (result.allowed) allowed++;
+        card.dataset.allowed = String(result.allowed);
+        const badge = card.querySelector<HTMLElement>('[data-badge]')!;
+        badge.hidden = false;
+        badge.textContent = result.allowed ? data.yes : data.no;
+        const list = (items: string[][]) => items.map(group => group.join(data.or)).join(' + ');
+        const reason = card.querySelector<HTMLElement>('[data-reasons]')!;
+        reason.textContent = result.reasons.map(key => data.reasons[key] + (key === 'missing' ? ' · ' + list(result.missing) : '')).join(' ');
+        reason.hidden = result.allowed;
+        const scopes = card.querySelector<HTMLElement>('[data-scopes]')!;
+        scopes.textContent = data.scopes + ' · ' + list(result.required);
+        scopes.hidden = !!result.reasons.find(key => key === 'differentRoute' || key === 'unsupported');
+      }
+      root.querySelector<HTMLElement>('.matrix-count')!.textContent = data.count + ' · ' + allowed + ' / ' + total;
+    }
+    options.addEventListener('change', refresh);
+    refresh();
+    options.hidden = false;
+  }
+</script>
+<style>
+  .of-matrix { min-width: 0; overflow-wrap: anywhere; }
+  .of-matrix [hidden] { display: none; }
+  .of-matrix [data-options] { padding: 1rem; border-radius: .6rem; border: 1px solid var(--sl-color-hairline); background: var(--sl-color-bg-nav); margin-block: 1rem; }
+  .matrix-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(14rem,100%),1fr)); gap: .85rem; }
+  .matrix-grid > label, .of-matrix .matrix-check { min-width: 0; margin: 0; font-size: .9375rem; font-weight: 600; color: var(--sl-color-white); }
+  .matrix-wide { grid-column: 1 / -1; }
+  .matrix-grid select { display: block; width: 100%; max-width: 100%; margin-top: .35rem; padding: .5rem; min-height: 2.75rem; background: var(--sl-color-bg); color: var(--sl-color-white); border: 1px solid var(--sl-color-gray-3); font: inherit; }
+  .of-matrix .matrix-check { display: flex; align-items: center; gap: .5rem; min-height: 2.5rem; }
+  .of-matrix input[type=checkbox] { width: 1.15rem; height: 1.15rem; flex: none; }
+  .of-matrix fieldset { min-width: 0; border: 1px solid var(--sl-color-hairline); margin-block: 1rem; padding: .625rem; }
+  .of-matrix [data-options] p { font-size: .9375rem; margin-block: .5rem; }
+  .of-matrix .matrix-count { color: var(--sl-color-text-accent); font-weight: 700; }
+  .of-matrix code { white-space: normal; overflow-wrap: anywhere; }
+  .matrix-results { list-style: none; padding: 0; margin-block-start: 1.25rem; }
+  .matrix-results li { margin: 0; border-block-start: 1px solid var(--sl-color-hairline); padding-block: 1rem; }
+  .matrix-results :is(p,code) { margin-top: .45rem; font-size: .9375rem; }
+  .matrix-results [data-scopes] { font-family: var(--sl-font-mono); font-size: .875rem; }
+  .matrix-results [data-reasons] { font-weight: 600; }
+  .matrix-line { display: flex; gap: .625rem; flex-wrap: wrap; align-items: baseline; justify-content: space-between; margin-block-end: .45rem; }
+  .matrix-line strong { font-size: .875rem; padding-inline: .5rem; border-radius: .25rem; background: var(--sl-color-bg-inline-code); }
+  li[data-allowed=true] strong { color: var(--sl-color-text-accent); }
+</style>

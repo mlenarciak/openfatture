@@ -114,6 +114,50 @@ function dockerfileCopySources(): string[] {
     .flatMap(line => line.trim().split(/\s+/).slice(1).filter(token => !token.startsWith('--')).slice(0, -1));
 }
 
+type Entry = {
+  name?: string; version: string; integrity?: string; resolved?: string; link?: boolean;
+  dependencies?: Record<string, string>; devDependencies?: Record<string, string>; optionalDependencies?: Record<string, string>;
+};
+type Locked = Record<string, Entry>;
+
+function resolveLocked(packages: Locked, parent: string, name: string): string {
+  for (let prefix = parent; ; prefix = prefix.slice(0, Math.max(0, prefix.lastIndexOf('/node_modules/')))) {
+    const key = prefix ? `${prefix}/node_modules/${name}` : `node_modules/${name}`;
+    if (Object.hasOwn(packages, key)) return key;
+    if (!prefix) throw new Error(`Missing locked ${name} for ${parent}`);
+  }
+}
+
+test('every receiver image dependency matches the version and integrity used in workspace tests', () => {
+  const read = (file: string) => JSON.parse(readFileSync(path.join(repoRoot, file), 'utf8'));
+  const workspace: Locked = read('package-lock.json').packages;
+  const standalone: Locked = read('apps/sdi-gateway/package-lock.json').packages;
+  const { name, version, dependencies, devDependencies } = read('apps/sdi-gateway/package.json');
+  assert.deepEqual(standalone[''], { name, version, dependencies, devDependencies });
+  assert.deepEqual(standalone[''], workspace['apps/sdi-gateway']);
+  const visited = new Map<string, Set<string>>();
+  const compare = (image: string, local: string) => {
+    const origins = visited.get(image) ?? new Set<string>();
+    if (origins.has(local)) return;
+    visited.set(image, origins.add(local));
+    const a = standalone[image];
+    const b = workspace[local];
+    if (image) {
+      assert.match(image, /^node_modules\//);
+      assert.ok(!a.link);
+      assert.match(a.resolved ?? '', /^https:\/\/registry\.npmjs\.org\//);
+      assert.match(a.integrity ?? '', /^sha512-/);
+      assert.deepEqual([a.version, a.integrity], [b.version, b.integrity], `${image} versus ${local}`);
+    }
+    // Include every optional platform binary. A transitive package's dev dependencies aren't installed.
+    for (const dep of Object.keys({ ...a.dependencies, ...a.optionalDependencies, ...(!image && a.devDependencies) })) {
+      compare(resolveLocked(standalone, image, dep), resolveLocked(workspace, local, dep));
+    }
+  };
+  compare('', 'apps/sdi-gateway');
+  assert.deepEqual([...visited.keys()].sort(), Object.keys(standalone).sort(), 'no orphan image dependencies');
+});
+
 test('the SdI image build context is exactly what its Dockerfile copies (real Docker asset staging, no build) (PR-06)', () => {
   assert.deepEqual([...SDI_IMAGE_CONTEXT].sort(), [...dockerfileCopySources(), 'apps/sdi-gateway/Dockerfile'].sort(), 'SDI_IMAGE_CONTEXT is the Dockerfile plus its COPY sources');
   const outdir = mkdtempSync(path.join(os.tmpdir(), 'openfatture-sdi-context-'));
@@ -126,7 +170,8 @@ test('the SdI image build context is exactly what its Dockerfile copies (real Do
 test('a deploy-profile edit never changes the SdI image, so a desired-count or pin change rolls no new image (PR-06)', () => {
   // The image inputs plus files outside the allowlist, fingerprinted with the stack's own asset options.
   const tree = mkdtempSync(path.join(os.tmpdir(), 'openfatture-sdi-tree-'));
-  const outside = ['infra/deploy/prod.context.json', 'infra/src/sdi-gateway-stack.ts', 'packages/domain/src/index.ts', 'apps/api/src/app.ts', 'infra/SDI-TEST-GATEWAY.md'];
+  const outside = ['infra/deploy/prod.context.json', 'infra/src/sdi-gateway-stack.ts', 'packages/domain/src/index.ts', 'apps/api/src/app.ts', 'infra/SDI-TEST-GATEWAY.md',
+    'package.json', 'package-lock.json', 'apps/api/package.json', 'apps/web/package.json', 'packages/domain/package.json', 'infra/package.json'];
   for (const entry of [...SDI_IMAGE_CONTEXT, '.dockerignore', ...outside]) cpSync(path.join(repoRoot, entry), path.join(tree, entry), { recursive: true });
   const imageHash = () => new ecrAssets.DockerImageAsset(new Stack(new App({ outdir: mkdtempSync(path.join(os.tmpdir(), 'openfatture-sdi-hash-')) }), 'Context'), 'Image', { directory: tree, ...sdiImageAssetOptions() }).assetHash;
   const baseline = imageHash();
@@ -138,8 +183,11 @@ test('a deploy-profile edit never changes the SdI image, so a desired-count or p
   assert.equal(imageHash(), baseline, 'a pin-list change changes only the task environment, not the image');
   for (const file of outside.slice(1)) edit(file, text => `${text}\n// unrelated change\n`);
   assert.equal(imageHash(), baseline, 'infrastructure, domain, API and docs changes leave the image unchanged');
+  edit('apps/sdi-gateway/package-lock.json', text => `${text}\n`);
+  const relocked = imageHash();
+  assert.notEqual(relocked, baseline, 'a receiver dependency lock change rolls a new image');
   edit('apps/sdi-gateway/src/peer-pins.ts', text => `${text}\n// gateway change\n`);
-  assert.notEqual(imageHash(), baseline, 'a gateway source change rolls a new image');
+  assert.notEqual(imageHash(), relocked, 'a gateway source change rolls a new image');
 });
 
 test('SdI metadata requires paired tenant and an absolute schema-approved public JSON file', () => {

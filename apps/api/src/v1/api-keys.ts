@@ -8,6 +8,7 @@ import {
   keyScopes, listQuerySchema, managementOf, policyHash, UnitOfWorkConflict, validPolicy, verifyCredentialChange,
   type CredentialCommand, type CredentialRecord, type KeyPolicy, type Storage,
 } from '../repo/index.js';
+import { installationId } from '../repo/installations.js';
 import { generateApiKey } from './api-key-format.js';
 import { accessManager, administrationCompany } from './auth.js';
 import { ulid } from './context.js';
@@ -29,9 +30,10 @@ const keySchema = z.object({
   mode: z.enum(['test', 'live']).nullable().describe('Management credentials have no data mode.'),
   company: z.string().regex(COMPANY_ID).nullable().describe('Null for account keys.'), account: z.string().regex(ACCOUNT_ID),
   scopes: keyScopes, grantable_scopes: grantableScopes, grantable_modes: grantableModes, agent: z.boolean(),
-  status: z.enum(['active', 'expired', 'revoked', 'disabled']).describe('A disabled child has no active granting management key.'),
+  status: z.enum(['active', 'expired', 'revoked', 'disabled']).describe('A disabled child has no active granting management key or app installation.'),
   created: timestamp, created_by: credentialRecord.shape.created_by, version: z.number().int().positive(),
   expires_at: timestamp.nullable(), revoked_at: timestamp.nullable(), last_used_at: timestamp.nullable(),
+  installation: installationId.optional(),
   rolled_at: timestamp.nullable(), previous_expires_at: timestamp.nullable(), parent_key: id.nullable(),
 }).meta({ id: 'ApiKey', examples: [sample] });
 const issued = z.object({ object: z.literal('api_key_secret'), key: keySchema, secret: z.string().describe('Shown once. Store in a server-side secret manager immediately.') })
@@ -45,6 +47,7 @@ const headers = z.object({ 'openfatture-company': z.string().optional() });
 const once = z.string().min(1).max(255).optional();
 const versionHeaders = headers.extend({ 'if-match': z.string().optional() });
 const createBody = z.strictObject({
+  installation: installationId.optional().describe('Only company owners. Bind this operational key to the installed app, mode, scopes and maximum expiry.'),
   name: keyName.describe('A short label for the integration, without secrets.'),
   kind: z.enum(['operational', 'management']).default('operational'),
   mode: z.enum(['test', 'live']).optional().describe('Required for operational keys. Omit for a management key.'),
@@ -98,11 +101,18 @@ export function apiKeyRoutes(app: FastifyInstance, storage: Storage, clock: () =
       grantable_scopes: record.grantable_scopes, grantable_modes: record.grantable_modes, agent: record.agent,
       status, created: record.created, created_by: record.created_by, version: record.version,
       last_used_at: record.last_used_at ?? null, expires_at: record.expires_at ?? null, revoked_at: record.revoked_at ?? null,
+      ...(record.installation ? { installation: record.installation } : {}),
       parent_key: record.parent_key ?? null, rolled_at: record.rolled_at ?? null, previous_expires_at: record.previous_expires_at ?? null,
     });
   }
 
   async function commit(access: Manager, command: CredentialCommand, request: FastifyRequest) {
+    if (command.record.installation && command.kind !== 'revoke') {
+      if (access.grantor.role !== 'owner') throw denied();
+      const installation = await repo.credentials.installation(access.keyScope, command.record);
+      if (!installation) throw unavailable();
+      command = { ...command, installation };
+    }
     if (!verifyCredentialChange(command, access.company.sandbox_only, clock().getTime())) throw denied();
     try {
       const once = request.headers['idempotency-key'];
@@ -124,15 +134,18 @@ export function apiKeyRoutes(app: FastifyInstance, storage: Storage, clock: () =
     schema: {
       ...tagged('keys:read'), operationId: 'listApiKeys', summary: 'List API keys', 'x-i18n': { it: { summary: 'Elenca le chiavi API' } },
       description: 'List credential metadata, including expired and revoked keys. Company owners and admins see all company keys. Management keys see operational keys only. Sessions select OpenFatture-Company. Use owner=account for account-wide credentials.',
-      headers, querystring: listQuerySchema.extend({ owner }), 'x-openfatture-default-sort': 'created desc',
+      headers, querystring: listQuerySchema.extend({ owner, installation: installationId.optional() }), 'x-openfatture-default-sort': 'created desc',
       'x-openfatture-response-headers': { 200: ['Link'] }, response: { 200: json('The key list.', list), ...problemResponses },
     },
   }, async (request, reply) => {
-    const { owner, limit } = request.query;
+    const { owner, limit, installation } = request.query;
     const access = await manager(request, owner, 'keys:read');
-    const page = await repo.list(await storage.cursors(), { ...keyList(access.keyScope, request.query),
-      ...(access.grantor.role === 'management_key' ? { keep: row => row.kind === 'operational' } : {}) });
-    if (page.next_cursor) reply.header('Link', `</v1/api_keys?${new URLSearchParams({ owner, limit: String(limit), cursor: page.next_cursor })}>; rel="next"`);
+    if (installation && owner !== 'company') throw new ProblemError('validation_failed');
+    const base = keyList(access.keyScope, request.query);
+    const page = await repo.list(await storage.cursors(), { ...base,
+      binding: { ...base.binding, filters: installation ? { installation } : {} }, consistent: true,
+      keep: row => (!installation || row.installation === installation) && (access.grantor.role !== 'management_key' || row.kind === 'operational') });
+    if (page.next_cursor) reply.header('Link', `</v1/api_keys?${new URLSearchParams({ owner, ...(installation ? { installation } : {}), limit: String(limit), cursor: page.next_cursor })}>; rel="next"`);
     const records = page.items.flatMap(row => keyOf(access.keyScope, row) ?? []);
     const data = await Promise.all(records.map(record => present(access, record)));
     return { object: 'list' as const, data, next_cursor: page.next_cursor, has_more: page.has_more };
@@ -166,6 +179,8 @@ export function apiKeyRoutes(app: FastifyInstance, storage: Storage, clock: () =
     const access = await manager(request, owner, 'keys:create');
     const { grantor } = access;
     const { name, kind, mode, scopes, agent, expires_at, grantable_scopes, grantable_modes } = request.body;
+    const { installation } = request.body;
+    if (installation && (grantor.role !== 'owner' || owner !== 'company' || kind !== 'operational' || agent)) throw denied();
     if (kind === 'management' && grantor.role !== 'owner') throw denied();
     const now = clock();
     const expires = expires_at === null ? null : Date.parse(expires_at);
@@ -188,6 +203,7 @@ export function apiKeyRoutes(app: FastifyInstance, storage: Storage, clock: () =
       ...(owner === 'company' ? { company: access.company.id } : {}), account: access.company.account,
       created: now.toISOString(), created_by: { id: grantor.role === 'management_key' ? grantor.key : grantor.subject, role: grantor.role }, version: 1,
       ...(expires !== null ? { expires_at: new Date(expires).toISOString() } : {}),
+      ...(installation ? { installation } : {}),
       ...(grantor.role === 'management_key' ? { parent_key: grantor.key } : {}),
     };
     const record = credentialRecord.parse({ ...input, ...(kind === 'management' ? { policy_hash: policyHash(managementOf(input)) } : {}) });

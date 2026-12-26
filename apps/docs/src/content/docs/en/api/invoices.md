@@ -10,6 +10,29 @@ For a company billing across several activities, [try the S.r.l. examples](/docs
 
 For activated companies, see [live invoices and receipts via SdICoop](/docs/en/api/sdicoop/) before exporting a file.
 
+## Recover a lost response
+
+Before each `POST /v1/invoices`, `/v1/invoice_imports/{id}/credit_note`, `/{id}/credit_note`, `/{id}/debit_note`, `/{id}/finalize` or `/{id}/send`, generate an opaque `Idempotency-Key` (1–255 characters). Save it alongside the intended request. Clients can still omit the header. Use a separate key for each new action and a stable `client_reference_id` for the business record.
+
+Suppose the connection drops while numbering and queuing an invoice. Run the exact request again with the **original** version. Use a test key and a draft from the same company.
+
+```sh
+# Generate once for this action and persist before calling the API.
+action_id=$(node -p 'crypto.randomUUID()')
+# Repeat only this curl command after a timeout.
+curl -i -X POST "https://api.openfatture.com/v1/invoices/$INVOICE_ID/send" \
+  -H "Authorization: Bearer $TEST_KEY" \
+  -H "Idempotency-Key: $action_id" -H 'If-Match: "1"' \
+  -H 'Content-Type: application/json' -d '{"finalize":true,"expected_total":"122.00"}'
+```
+
+Retry with the same API key ID or signed-in user, company, mode, invoice, action, JSON and `If-Match`. Access is checked again. For 72 hours after success, a repeat returns `Idempotent-Replayed: true` and the original HTTP status. Creation and finalization return the current document and ETag. A deleted draft returns `404`. A send returns its original queue acknowledgement, even if delivery has since finished. Read the invoice and its transmissions for current status.
+
+- On `409 idempotency_request_in_progress`, wait for `Retry-After` and repeat unchanged. An interrupted worker holds the request for at most 60 seconds.
+- On `422 idempotency_key_reused`, compare the saved body and version before doing anything else. A new key represents a new action.
+- If numbering succeeded but queuing stopped, retrying can queue only the numbered version. A subsequent edit or reopening requires fresh review. On `412`, reread the document and its attempts.
+- After 72 hours, or if you lost the key, check the reference, number and transmission history before deciding whether to submit anything. Keep unresolved deliveries on hold.
+
 ## One input for three checks
 
 Replace `cus_…` with your customer ID and choose an unused external reference. An inline customer stays on the document without requiring a saved address book entry. Use decimal amounts and let the profile supply calculated items.
@@ -53,6 +76,8 @@ A mismatch returns `422` with `invoice.review_changed` before assigning a number
 
 ## Continue an existing register
 
+For an existing annual Aruba register, prefer the [owner-reviewed handover](/docs/en/api/numbering-openings/). It keeps the counter on hold while the source evidence is checked.
+
 First reconcile every allocated number with the previous system, including pending files, rejections and manual sends. Freeze all writers to the old register. Keep the **next unused sequence** separate from the provider’s transmission counter.
 
 An owner, administrator or key with `company:write` opens a register once with [POST /v1/numbering_series](/docs/en/api/operations/create-numbering-series/). For example, suppose the last number was `212/01` on 3 December and the changeover takes effect the following day.
@@ -65,7 +90,13 @@ Choose the current year in Rome or next year. Keep the code as text. Set `"serie
 
 Read [GET /v1/numbering_series](/docs/en/api/operations/list-numbering-series/) with `invoices:read` or `invoices:write` and an optional `year`. Test and live counters are independent. Treat `next_number` as a preview. After a lost response or `409 numbering_series_exists`, compare the existing register before proceeding. Its code, format and opening terms cannot be overwritten.
 
-If the source already assigned the number, pass `expected_number`, `expected_date` and `expected_total` when finalizing and sending. For example, `{"expected_number":"213/01","expected_date":"2026-12-04","expected_total":"122.00"}` requires all three values to match. A mismatch returns `422` before assigning a new number or queueing a send. Reconcile concurrent writers before retrying.
+### Choose who assigns the number
+
+Each series has one `numbering_authority`, fixed across years. Existing series and every live series use `openfatture`. Use an ordinary series when OpenFatture issues the number. If your source proposes the next number, pass `expected_number`, `expected_date` and `expected_total` when finalizing and sending. For example, `{"expected_number":"213/01","expected_date":"2026-12-04","expected_total":"122.00"}` requires all three values to match. A mismatch returns `422` before assigning a new number or queueing a send. Reconcile concurrent writers before retrying.
+
+An ERP that issues numbers itself needs a separate series. In the sandbox an owner can open one under **Profile → Test numbering series**. Choose **My ERP** and confirm the code. The equivalent session request to `POST /v1/numbering_series` uses the current Rome year and an unused code, for example `{"code":"ERP","year":2026,"next_invoice_number":1,"numbering_authority":"erp","confirm_external_writer":true}`. An administrator or key cannot make this designation. Existing registers cannot switch writer.
+
+Read `next_number` as the number expected in the external file. An ordinary draft, finalization or OpenFatture handover cannot use that series. The [XML comparison](#compare-a-file-numbered-by-your-erp) reports the writer and binds it to the review digest. It leaves the number free. Keep the existing provider in charge of live ERP files until you have reconciled and approved a cutover.
 
 ## Simulate and observe
 
@@ -97,6 +128,8 @@ See the [simulator walkthrough](/docs/en/api/sandbox/) and [SdI rejection refere
 If a saved customer or profile changes while the XML is being rendered, finalization repeats the calculation and checks your approval again before consuming a number. For a reopened invoice the original series remains fixed, even with `series: null`. A different series is refused when saving. With `finalize: true`, a concurrent change after numbering can return `412`. Read the invoice before taking any further action. A number may already be assigned.
 
 ## Correct an issued invoice
+
+For an imported sale, use [historical credit review](/docs/en/api/history/) and its dedicated draft endpoint. The original does not have an OpenFatture invoice ID.
 
 Read the original and retain its `ETag`. Choose [credit_note](/docs/en/api/operations/create-credit-note/) to reduce the amount or [debit_note](/docs/en/api/operations/create-debit-note/) to increase it. Both routes require `invoices:write` and `invoices:send` on a company key. Use separate issue access for finalization. A rejected file (NS) needs correction on the same invoice.
 
@@ -176,3 +209,91 @@ On [GET /v1/meta/codes/{list}](/docs/en/api/operations/retrieve-code-list/), sta
 [GET /v1/invoices](/docs/en/api/operations/list-invoices/) lists documents without lines. Use `status`, `type`, `series`, `customer` and inclusive dates `date_from` and `date_to`. Looking up `client_reference_id` excludes `customer` and `cursor`.
 
 [GET /v1/invoices/summary?year=2026](/docs/en/api/operations/summarize-invoices/) shows `by_status`, `document_total` and `revenue_effect`. The latter accounts for the sign of credit notes. Totals include numbered invoices even after rejection or a failed attempt and exclude drafts and voided documents. They do not measure receipts. When `complete` is false, the time or page limit was reached and totals cover only the most recent records. For full reconciliation follow every page and allow for index lag.
+
+## Compare a file numbered by your ERP
+
+In **Invoices → Compare XML**, select a file and an optional series. **Check file** uploads it for one comparison. No original, number or transmission is created. The [preview operation](/docs/en/api/operations/preview-invoice-submission/) requires both `invoices:read` and `invoice_submissions:read`. A session must select the correct business and mode. Never upload real customer files to a test account.
+
+Use unsigned domestic FPR12, one TD01 body in EUR. Supply exactly one of `xml` (UTF-8) and `xml_base64` (original bytes, standard base64 with padding and no newlines). The complete JSON limit is 5.5 MiB. Keep files within 4 MiB. For the [local pilot](/docs/en/api/quickstart/), set `COMPANY_ID` and use a fictional XML with its independent register data. An unverified filing should produce `filing_unverified` on both calls.
+
+```js
+import { readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+
+const xml = await readFile('./invoice.xml')
+const url = 'http://127.0.0.1:3001/v1/invoice_submissions/preview'
+async function compare(expected) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer demo', 'OpenFatture-Mode': 'test',
+      'OpenFatture-Company': process.env.COMPANY_ID,
+      'OpenFatture-Version': '2026-12-01', 'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      xml_base64: xml.toString('base64'), series: 'FV',
+      filing_status: 'unverified', expected,
+    }),
+  })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.json()
+}
+const snapshot = {
+  source_sha256: createHash('sha256').update(xml).digest('hex'),
+  number: '1', date: '2026-12-01', document_total: '1878.80',
+}
+const first = await compare(snapshot)
+const again = await compare({ ...snapshot, review_sha256: first.review_sha256 })
+console.log(again.matches, again.findings, again.issue_codes)
+```
+
+- HTTP 200 means a report is available. `valid` describes the validator. `matches` requires a clean comparison as well. Inspect `findings` and `issue_codes`. The source remains unchanged. `number_reserved` and `dispatch_allowed` are always false.
+- Check `number_taken`, `number_mismatch`, `year_not_open`, `series_not_found` and `date_rollback` against the authoritative register. Preserve padding in `number`. Check the supplier, regime, buyer, summary and document total. `expected.buyer_vat_number` can pin the customer. An unsupported issuer role, foreign customer, signature, archive, multiple bodies or a manual totals check needs separate review.
+- Keep both SHA-256 values with your private ERP review. `source_changed` detects different bytes. `review_changed` can also follow a profile, date, schema, filing declaration or register change. Repeat with fresh data. Concurrent writers can still take the number.
+- Verify previous filing with the original provider. Set `submitted` for a prior send. Use `not_submitted` only after ruling it out. A clean comparison gives no permission to send. Keep one numbering authority during migration. Do not recreate an already issued document.
+
+Before choosing a route, [check document type, regime, role and environment](/docs/en/api/invoice-support/).
+
+## Rehearse a numbered ERP file
+
+Use a **test** company, a dedicated `erp` series and a synthetic single-body Italian TD01 in EUR with a domestic VAT-registered buyer. Put `DOCUMENTO DI PROVA - NON VALIDO AI FINI FISCALI` in the first `Causale`. Never transmit this file. The exercise writes to the sandbox register only. No invoice, payment, posting, dispatch job or actual SdI receipt is created.
+
+1. Compare the original with `POST /v1/invoice_submissions/preview`. Supply the series and original XML, plus `filing_status` set to `not_submitted` only after independently ruling out any actual filing. Check `matches`, `test_marker` and `numbering_authority`.
+2. Use [the rehearsal operation](/docs/en/api/operations/simulate-invoice-submission/) with the same bytes and declaration, one stable `client_reference_id` and an `outcome` of `RC`, `MC` or `NS`. In `expected` include the two SHA-256 values from the comparison, the exact number and date, the gross total and the buyer's VAT number from your ERP. A session must have all the required permissions. Use an explicit non-agent test company key with `invoices:read` and `invoice_submissions:read` for reading, plus `invoices:issue` to rehearse.
+3. Save the `ers_` ID. On a lost response, repeat the **same request as the same actor**. A committed request returns `200` and the original outcome. A new attempt returns `201`. Two callers cannot take the same number. On `409` check for intervening history, profile, day or register changes.
+4. To correct a simulated `NS`, change the XML and repeat both calls with `corrects` set to the last rejected attempt ID. Keep the company, supplier, buyer, date, number and reference. One successor can hold that number, even after later invoices. `RC` and `MC` are terminal in this exercise.
+
+[Find all attempts](/docs/en/api/operations/list-invoice-submission-simulations/) by opaque reference or series. Follow `next_cursor` through empty pages. [Read one](/docs/en/api/operations/retrieve-invoice-submission-simulation/) and [download the file](/docs/en/api/operations/download-invoice-submission-simulation/). Base64-decode `content_base64`, check `bytes` and compare the SHA-256 with both `source_sha256` and `simulated_file_sha256`. The file remains byte-identical. The two views share one stored copy. Test working copies expire after 90 days. Keep an independent original. Missing evidence returns `410`.
+
+### Work from the browser
+
+In **Invoices → Compare XML**, select a synthetic file and its ERP series. Check prior filing and run the comparison. With issue access you can rehearse a matching marked document. Enter the exact number and total from your ERP, plus a stable reference without customer details. Review the date and buyer before recording an outcome.
+
+Use **ERP test history** to retrieve an earlier file without uploading it again. The browser verifies the attempt and XML before download. To correct the latest rejected attempt, choose **Correct test file** and compare the replacement. The series and reference stay fixed. Production comparisons never display rehearsal controls.
+
+### Run the Node example
+
+[Download erp-submission.mjs](/docs/examples/erp-submission.mjs) and run it with Node 22 or later. No packages are needed. Set `OF_ORIGIN` to the API origin, `OF_COMPANY` to the test company ID and `OF_API_KEY` through your local secret manager. The script accepts the hosted origin and HTTP on `127.0.0.1`. Put the independently checked terms in a private `review.json` file. Replace the company ID and example values with the synthetic case you created.
+
+```json
+{
+  "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD",
+  "synthetic": true,
+  "not_submitted": true,
+  "series": "ERP",
+  "client_reference_id": "sample-7",
+  "number": "7/ERP",
+  "date": "2026-12-01",
+  "buyer_vat_number": "73635221994",
+  "document_total": "1878.80",
+  "outcome": "NS"
+}
+```
+
+```sh
+node erp-submission.mjs compare invoice.xml review.json
+# Review the result, then use its confirmation value.
+node erp-submission.mjs rehearse invoice.xml review.json "$CONFIRMATION"
+```
+
+The local confirmation binds the file, business, review and chosen scenario. On success the client retrieves and compares the stored bytes. Keep the same confirmation for a retry. To exercise a correction add `corrects` to the JSON, update the file and requested outcome, and obtain a fresh confirmation.

@@ -126,7 +126,7 @@ describe('locale detection', () => {
 
   it('starts in the other language when the chosen catalogue cannot be downloaded', async () => {
     vi.resetModules();
-    vi.doMock('../src/i18n/en.json', () => { throw new Error('chunk en-stale.js: 404'); });
+    vi.doMock('../src/i18n/en-entry', () => { throw new Error('chunk en-stale.js: 404'); });
     try {
       vi.stubGlobal('document', undefined);
       vi.stubGlobal('localStorage', memoryStorage());
@@ -137,7 +137,7 @@ describe('locale detection', () => {
       // The start-up fallback does not overwrite the visitor's choice.
       expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('en');
     } finally {
-      vi.doUnmock('../src/i18n/en.json');
+      vi.doUnmock('../src/i18n/en-entry');
       vi.resetModules();
     }
   });
@@ -180,5 +180,48 @@ describe('inline markup', () => {
     expect(english).toBe('Welcome back.<br/>Let’s pick up<br/><span class="accent">from here.</span>');
     const injected = renderToStaticMarkup(createElement(Trans, { k: 'overview.welcome', params: { company: '<b>Evil</b>' }, components: { b: createElement('b') } }));
     expect(injected).toContain('&lt;b&gt;Evil&lt;/b&gt;');
+  });
+});
+
+describe('public and signed-in language payloads', () => {
+  it('splits the complete dictionaries into disjoint parts in each language', async () => {
+    const parts = [
+      { all: it_, first: (await import('../src/i18n/it-entry')).default, rest: (await import('../src/i18n/it-workspace')).default },
+      { all: en, first: (await import('../src/i18n/en-entry')).default, rest: (await import('../src/i18n/en-workspace')).default },
+    ];
+    for (const { all, first, rest } of parts) {
+      expect(first.public).toEqual(all.public);
+      expect(first.signup).toEqual(all.signup);
+      expect(first.invoices).toBeUndefined();
+      expect(rest.invoices).toEqual(all.invoices);
+      expect(rest.teamTerm).toEqual(all.teamTerm);
+      expect(Object.keys(first).filter(section => Object.hasOwn(rest, section))).toEqual([]);
+      expect({ ...first, ...rest }).toEqual(all);
+    }
+  });
+
+  it('keeps public switching light and blocks a signed-in language switch until the complete catalogue loads', async () => {
+    vi.resetModules();
+    const fresh = await import('../src/i18n');
+    await fresh.initI18n(true);
+    await fresh.setLocale('en', { persist: false });
+    expect(fresh.lookup('en', 'common.retry')).toEqual(en.common.retry);
+    expect(fresh.lookup('en', 'access.invite')).toBeUndefined();
+    await fresh.openWorkspace();
+    expect(fresh.lookup('en', 'access.invite')).toEqual(en.access.invite);
+    const duringSwitch: string[] = [];
+    const stop = fresh.subscribeLocale(() => duringSwitch.push(fresh.t('access.invite')));
+    await fresh.setLocale('it', { persist: false });
+    expect(duringSwitch).toEqual([it_.access.invite]);
+    stop();
+  });
+
+  it('loads the workspace language even when the session opens during a public switch', async () => {
+    vi.resetModules();
+    const fresh = await import('../src/i18n');
+    await fresh.initI18n(true);
+    const switching = fresh.setLocale('en', { persist: false });
+    await Promise.all([fresh.openWorkspace(), switching]);
+    expect(fresh.t('access.invite')).toBe(en.access.invite);
   });
 });

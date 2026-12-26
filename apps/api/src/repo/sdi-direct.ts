@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { ConditionFailedError, when, type KeyValueStore, type Key } from '@openfatture/storage';
-import { idempotencyKey, type ArtifactRef } from '@openfatture/providers';
+import { idempotencyKey, type ArtifactRef } from '@openfatture/providers/contract';
+import type { SupplierLookup } from './purchase-index.js';
+import { recordUsage } from './usage.js';
 import { Repository } from './index.js';
 import { gsi1, keys } from './keys.js';
 import { invoiceRecordSchema, INVOICE_ID } from './invoices.js';
@@ -22,14 +24,15 @@ function nameGuard(fileName: string): Key {
 }
 
 /** A deterministic ULID-shaped ID scoped by the tenant partition. Distinct from the SdI delivery ID. */
-function receivedId(sdiId: string): string {
+export function receivedId(sdiId: string, testCompany?: string): string {
   const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-  let n = BigInt('0x' + createHash('sha256').update('sdicoop:prod:incoming:' + sdiId).digest('hex').slice(0, 32));
+  let n = BigInt('0x' + createHash('sha256').update((testCompany ? 'sdicoop:test:' + testCompany + ':' : 'sdicoop:prod:incoming:') + sdiId).digest('hex').slice(0, 32));
   let id = '';
   for (let i = 0; i < 26; i++) { id = alphabet[Number(n % 32n)]! + id; n /= 32n; }
   return 'rin_' + id;
 }
 export interface Incoming {
+  lookup?: SupplierLookup;
   vat: string; sdiId: string; receivedAt: string; fileName: string; file: ArtifactRef; metadata: ArtifactRef;
 }
 
@@ -113,9 +116,11 @@ export class SdiLedger {
     const key = keys.entity(scope, 'RIN', id);
     const unit = this.repository.unitOfWork(scope, SDI_ACTOR);
     fenceDirectBinding(unit, scope, bound);
+    recordUsage(unit, scope, SDI_ACTOR, 'inbound_received', id, receivedAt);
     const object = { object: 'received_invoice', id, livemode: true, sdi_id: sdiId, received_at: receivedAt, file_name: fileName, sha256: file.sha256 };
     unit.put({
-      ...key, ...gsi1(scope, 'RIN', [receivedAt], id), tenant: stampOf(scope), ...object, version: 1, file: { ...refs.file }, metadata: { ...refs.metadata },
+      ...key, ...gsi1(scope, 'RIN', [receivedAt], id), tenant: stampOf(scope), ...object, version: 1,
+      ...(input.lookup && { lookup: input.lookup }), file: { ...refs.file }, metadata: { ...refs.metadata },
     }, { when: when.itemAbsent, label: 'receipt' });
     try {
       await unit.commit({ event: { type: 'received_invoice.created', object }, audit: { action: 'sdicoop.receive', target: id, details: { sdi_id: sdiId } } });
@@ -123,7 +128,11 @@ export class SdiLedger {
     } catch (error) {
       if (!(error instanceof UnitOfWorkConflict) || !error.labels.includes('receipt')) throw error;
       const existing = await this.repository.read(scope, key);
-      if (existing?.sdi_id !== sdiId || existing.sha256 !== file.sha256 || existing.file_name !== fileName) throw new Error('Conflicting receipt');
+      const priorMetadata = existing?.metadata;
+      if (existing?.sdi_id !== sdiId || existing.sha256 !== file.sha256 || existing.file_name !== fileName ||
+        !priorMetadata || typeof priorMetadata !== 'object' || !('sha256' in priorMetadata) || priorMetadata.sha256 !== metadata.sha256) {
+        throw new Error('Conflicting receipt');
+      }
       return 'duplicate';
     }
   }

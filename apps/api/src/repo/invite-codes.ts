@@ -1,6 +1,6 @@
 import { ConditionalCheckFailedException, DynamoDBClient, UpdateItemCommand } from '@aws-sdk/client-dynamodb';
 import { inviteCodeHash, normaliseInviteCode } from '../identity/invite-codes.js';
-import { keys } from './keys.js';
+import { identityKeys as keys } from './identity-keys.js';
 
 /**
  * Invite-code items in the Ledger (plan §4.5 "Invite codes", ADR-0019): `INVCODE#<sha256>` / `CODE`, with the uses

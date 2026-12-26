@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { reviewFeature } from './vat-review.js';
 import { deploymentCustomDomain } from './custom-domain.js';
-import { deploymentFeatures, publicDemoFeature } from './features.js';
+import { deploymentFeatures, publicDemoFeature, recurringDraftsFeature, webhookAlertsFeature } from './features.js';
 import { deploymentMail, MAIL_CONTEXT_KEYS } from './mail-config.js';
 import { deploymentIdentity, IDENTITY_CONTEXT_KEYS } from './identity-config.js';
 import { assertLegalReady, futureLegalVersions } from './legal.js';
@@ -80,8 +80,9 @@ export function loadDeployProfile(file: string, env: NodeJS.ProcessEnv = process
   if (stage !== 'dev' && stage !== 'prod') fail('context.stage must be dev or prod');
   // The same parsers the CDK app uses: a profile that would not synthesize fails here, before any AWS call.
   const read = (name: string) => resolved[name];
-  deploymentFeatures(read('multiTenant'), read('selfHostedCompanyId'));
+  const { multiTenant } = deploymentFeatures(read('multiTenant'), read('selfHostedCompanyId'));
   publicDemoFeature(read('publicDemo'));
+  recurringDraftsFeature(read('recurringDrafts'));
   reviewFeature(read('reviewUploads'), String(stage));
   const customDomain = deploymentCustomDomain(read('domainName'), read('hostedZoneId'), read('certificateArn'));
   deploymentSdiOperator(read('sdiOperatorTenantId'), read('sdiReadinessFile'));
@@ -90,7 +91,11 @@ export function loadDeployProfile(file: string, env: NodeJS.ProcessEnv = process
   deploymentExpiryChecks(read, customDomain, sdiGateway);
   const mail = deploymentMail(read);
   // An open sign-up gate fails here, before any AWS call, while the legal pages are drafts (the synth checks it too).
-  if (deploymentIdentity(read, stage, Boolean(mail))?.signupGate === 'open') assertLegalReady();
+  const identity = deploymentIdentity(read, stage, Boolean(mail));
+  if (identity?.signupGate === 'open') assertLegalReady();
+  if (webhookAlertsFeature(read('webhookAlerts')) && !(multiTenant && identity?.pool && mail && customDomain?.domainName === mail.domain)) {
+    fail('webhookAlerts requires hosted multi-tenant identity and a verified sender');
+  }
   // A legal text is published under the date of its version: never before that date (sign-ups would declare it early).
   const future = futureLegalVersions();
   if (future.length) fail(future.join('; '));

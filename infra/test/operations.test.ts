@@ -31,7 +31,7 @@ test('the production App stack has termination protection and every alarm notifi
   assert.doesNotMatch(subscriptionId, /example|invalid/i, 'the address never reaches a logical ID, which saved diffs do not redact');
   const alarms = Object.entries(templates).flatMap(([stack, template]) => ofType((template as { Resources: Resources }).Resources, 'AWS::CloudWatch::Alarm').map(([id, alarm]) => [id, alarm, stack] as const));
   assert.deepEqual(alarms.map(([id]) => id.replace(/[0-9A-F]{8}$/, '')).sort(), ['AlarmDeliveryFailed', 'ApiErrors', 'ApiThrottles', 'ApiV1ServerErrors', 'CostForecast', 'CostMonthToDate', 'FatturapaWorkerErrors', 'FatturapaWorkerThrottles', 'HttpServerErrors', 'MailBounceRate', 'MailComplaintRate', 'OpsErrors', 'OpsMissedRun', 'OutboxDeadLetters',
-    'ProviderWorkerErrors', 'ProviderWorkerLastLine', 'SchedulerErrors', 'SchedulerMissedRun', 'SdiHeld', 'SdiIngressFault', 'SdiIngressHealth', 'SdiQuarantine', 'SdiQueueAge', 'SdiReceiptDeadLetters', 'SdiReceiptErrors', 'SdiSenderErrors', 'SdiVerifierErrors', 'StreamFailuresDepth', 'StreamRouterIteratorAge', 'SweepDispatched', 'WebhookDeliveriesDeadLettersDepth']);
+    'ProviderWorkerErrors', 'ProviderWorkerLastLine', 'SchedulerErrors', 'SchedulerMissedRun', 'SdiHeld', 'SdiIngressFault', 'SdiIngressHealth', 'SdiQuarantine', 'SdiQueueAge', 'SdiReceiptDeadLetters', 'SdiReceiptErrors', 'SdiSenderErrors', 'SdiVerifierErrors', 'StreamFailuresDepth', 'StreamRouterIteratorAge', 'SweepDispatched', 'WebhookDeliveriesDeadLettersDepth', 'WebhookDeliveryErrors', 'WebhookDeliveryThrottles']);
   // The App alarms reference the topic; the Identity alarms (PR-07) reach it by its fixed name, never by a cross-stack reference.
   const target = (stack: string) => (stack === APP ? { Ref: topicId } : { 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, `:sns:${profile.region}:${profile.account}:openfatture-prod-alarms`]] });
   for (const [id, alarm, stack] of alarms) {
@@ -167,7 +167,7 @@ test('every App Lambda, the asset deployer included, logs to a group with retent
   }
 });
 
-test('reserved concurrency: API 60, fatturapa worker 20, ops 2, the Cognito triggers 5, stream router 5, scheduler 2, provider worker 5, and at most 150 across every OpenFatture function (SEC-05)', () => {
+test('reserved concurrency: API 60, fatturapa worker 20, ops 2, the Cognito triggers 5, stream router 5, scheduler 2, provider worker 5, webhook delivery 10, and at most 150 across every OpenFatture function (SEC-05)', () => {
   const { functions, total, unreserved } = reservedConcurrency(templates as any);
   const byKey = Object.fromEntries(functions.map(fn => [fn.key.replace(/[0-9A-F]{8}$/, ''), fn.reserved]));
   assert.equal(byKey[`${APP}/Api`], RESERVED_CONCURRENCY.api);
@@ -175,12 +175,13 @@ test('reserved concurrency: API 60, fatturapa worker 20, ops 2, the Cognito trig
   assert.equal(byKey[`${APP}/Ops`], RESERVED_CONCURRENCY.ops);
   assert.equal(byKey[`${APP}/StreamRouter`], RESERVED_CONCURRENCY.streamRouter);
   assert.equal(byKey[`${APP}/Scheduler`], RESERVED_CONCURRENCY.scheduler);
+  assert.equal(byKey[`${APP}/WebhookDelivery`], RESERVED_CONCURRENCY.webhookDelivery);
   assert.equal(byKey[`${APP}/ProviderWorker`], RESERVED_CONCURRENCY.providerWorker);
   assert.equal(byKey['Openfatture-prod-Identity/PreSignUp'], RESERVED_CONCURRENCY.preSignUp);
   assert.equal(byKey['Openfatture-prod-Identity/CustomMessage'], RESERVED_CONCURRENCY.customMessage);
   assert.equal(RESERVED_CONCURRENCY.preSignUp + RESERVED_CONCURRENCY.customMessage, 5, 'plan §4.9: triggers 5');
-  assert.deepEqual(RESERVED_CONCURRENCY, { api: 60, fatturapaWorker: 20, ops: 2, preSignUp: 3, customMessage: 2, streamRouter: 5, scheduler: 2, providerWorker: 5, sdiSender: 3, sdiReceipts: 4, sdiSignature: 4 });
-  assert.equal(total, RESERVED_CONCURRENCY.api + RESERVED_CONCURRENCY.fatturapaWorker + RESERVED_CONCURRENCY.ops + 5 + RESERVED_CONCURRENCY.streamRouter + RESERVED_CONCURRENCY.scheduler + RESERVED_CONCURRENCY.providerWorker + RESERVED_CONCURRENCY.sdiSender + RESERVED_CONCURRENCY.sdiReceipts + RESERVED_CONCURRENCY.sdiSignature);
+  assert.deepEqual(RESERVED_CONCURRENCY, { api: 60, fatturapaWorker: 20, ops: 2, preSignUp: 3, customMessage: 2, streamRouter: 5, scheduler: 2, recurringDrafts: 1, providerWorker: 5, webhookDelivery: 10, webhookAlerts: 1, sdiSender: 3, sdiReceipts: 4, sdiSignature: 4 });
+  assert.equal(total, RESERVED_CONCURRENCY.api + RESERVED_CONCURRENCY.fatturapaWorker + RESERVED_CONCURRENCY.ops + 5 + RESERVED_CONCURRENCY.streamRouter + RESERVED_CONCURRENCY.scheduler + RESERVED_CONCURRENCY.providerWorker + RESERVED_CONCURRENCY.webhookDelivery + RESERVED_CONCURRENCY.sdiSender + RESERVED_CONCURRENCY.sdiReceipts + RESERVED_CONCURRENCY.sdiSignature);
   assert.deepEqual(unreserved, []);
   assert.deepEqual(reservedConcurrencyViolations(templates as any, RESERVED_CONCURRENCY_CEILING), []);
 });

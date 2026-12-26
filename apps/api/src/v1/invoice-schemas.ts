@@ -97,7 +97,7 @@ const IDS = createSyntheticIdentifiers(3131);
 const EXAMPLE_CUSTOMER = { type: 'it_business', name: 'Cliente Sintetico S.r.l.', vat_number: IDS.partitaIva(), address: { street: 'Via degli Esempi', street_number: '3', postal_code: '20100', city: 'Milano', province: 'MI' }, delivery: { recipient_code: 'RC00000' } } as const;
 export const EXAMPLE_INPUT = { customer: EXAMPLE_CUSTOMER, lines: [{ description: 'Consulenza di dicembre', unit_price: '1000.00' }], payment: { method: 'MP05', due_date: '2026-12-31' } };
 const derived = derive(EXAMPLE_INPUT, { profile: createPresetProfile('forfettario_professional'), rules: IT_RULE_PACKS, today: '2026-12-07' });
-const EXAMPLE_DOCUMENT = derived.invoice as Invoice;
+export const EXAMPLE_DOCUMENT = derived.invoice as Invoice;
 const exampleReview = reviewHash(EXAMPLE_DOCUMENT, false);
 const EXAMPLE_WARNINGS: Warning[] = [];
 const EXAMPLE_DEFAULTS = derived.defaults_applied.slice(0, 2).map(entry => ({ ...entry, explanation: entry.explanation.en }));
@@ -125,6 +125,24 @@ const fiscalIssuance = z.enum(['not_issued', 'pending', 'issued', 'contested']).
 const lifecycle = {
   object: z.literal('invoice'), id: z.string().regex(INVOICE_ID).describe('The invoice ID (`inv_…`).'), livemode: z.boolean(),
   status: z.enum(INVOICE_STATUSES).describe('`draft` (editable, no number), `finalized` (numbered: send it, or reopen or void it), `voided` (its number released); once sent, the status of its best transmission attempt: `submitting` (see `sdi.phase`), `submitted` (SdI has it), `delivered` (RC), `not_delivered` (MC: SdI could not deliver it and put it in the customer\'s reserved area; it is issued), `rejected` (NS: not issued, send it again once fixed), `transmission_failed` (it never reached SdI: send it again). Clients must tolerate statuses added later.'),
+  origin_lines: z.array(z.int().positive()).max(500).optional().describe('Read-only original line numbers for the adjustment, in entered line order. Excludes automatic lines.'),
+  origin_recurrence: z.object({
+    id: z.string().regex(/^rcr_[0-9A-HJKMNP-TV-Z]{26}$/), cycle: z.int().positive().max(120),
+    occurrence_key: z.string().regex(/^rcr_[0-9A-HJKMNP-TV-Z]{26}\/\d{3}$/), source: z.string().regex(INVOICE_ID),
+    review_sha256: z.string().regex(/^[a-f0-9]{64}$/), draft_review_hash: z.string().regex(/^[a-f0-9]{64}$/),
+  }).optional().describe('Original schedule, stable cycle key and hashes of the reviewed plan and unmodified draft. Independent of the current status.'),
+  origin_deliveries: z.object({
+    id: z.string().regex(/^dbi_[0-9A-HJKMNP-TV-Z]{26}$/), review_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    draft_review_hash: z.string().regex(/^[a-f0-9]{64}$/),
+  }).optional().describe('Read-only consolidation ID and hashes of the DDT selection and the resulting unnumbered TD24.'),
+  origin_quote: z.object({
+    id: z.string().regex(/^qte_[0-9A-HJKMNP-TV-Z]{26}$/), quote_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    draft_review_hash: z.string().regex(/^[a-f0-9]{64}$/),
+  }).optional().describe('Original accepted quote and the review hash at conversion. Compare to the current review_hash to detect subsequent changes. No fiscal status is inferred.'),
+  origin_import: z.object({
+    id: z.string().regex(/^imp_[0-9A-HJKMNP-TV-Z]{26}$/), sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    review_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  }).optional().describe('Read-only imported original, its exact file digest and the owner decision used to create the credit draft.'),
   origin_invoice: z.string().regex(INVOICE_ID).optional().describe('Read-only ID of the issued invoice a credit or debit note adjusts.'),
   number: z.string().nullable().describe('Numero: assigned at finalize, kept when the invoice is reopened; null on a draft never finalized.'),
   version: z.int().min(1).describe('Increases with every change: the `ETag`, for `If-Match`.'),
@@ -167,7 +185,9 @@ export const invoiceListSchema = z.object({ object: z.literal('list'), data: z.a
  * refused until they are typed, SEC-03). At run time the handler hands the raw body to `derive()`, which also accepts
  * an `Invoice` sent back (PR-09): its output-only members are dropped, and its derived lines with a warning.
  */
-const { fatturapa_overrides: _overrides, ...requestShape } = invoiceInputSchema.shape;
+const { fatturapa_overrides: _overrides, ...previewShape } = invoiceInputSchema.shape;
+// Only the delivery workflow may reserve DDT quantities for a persisted document.
+const requestShape = { ...previewShape, references: previewShape.references.unwrap().omit({ delivery_notes: true }).optional() };
 const REQUEST_TEXT = 'An invoice as you write it (the canonical input), or an `Invoice` representation sent back: its output-only members (totals, summaries, `customer_details`, …) are ignored and its derived lines and notes dropped, with a `line.derived_stripped` warning (API-02). An RF01 S.r.l. can enable additional activities on its profile. Set operation_regime on each affected invoice. TD02 is for ordinary advances only. Amounts are decimal strings. At most 500 lines and 256 KB (`invoice_too_large`). `expected_total` is a check: another computed total is `422` with the breakdown.';
 export const invoiceRequestSchema = z.strictObject(requestShape).meta({ id: 'InvoiceCreateRequest', description: REQUEST_TEXT, examples: [EXAMPLE_INPUT] });
 export const invoicePatchSchema = z.record(z.string(), z.unknown()).meta({
@@ -175,7 +195,7 @@ export const invoicePatchSchema = z.record(z.string(), z.unknown()).meta({
   description: 'A JSON Merge Patch (RFC 7396) of the draft\'s canonical input: members replace, `null` removes, arrays (`lines`, `notes`) are replaced whole. The full `Invoice` sent back works too: its read-only and output-only members are ignored and its derived lines dropped, so a round trip never duplicates the stamp-duty line.',
   examples: [{ lines: [{ description: 'Consulenza di dicembre', unit_price: '1200.00' }] }, { date: null }],
 });
-export const previewRequestSchema = z.strictObject({ ...requestShape, target_total: z.string().optional().describe('Solves the unit price of a single-line invoice so that ImportoTotaleDocumento equals this amount (\"Calcola dal totale\").') })
+export const previewRequestSchema = z.strictObject({ ...previewShape, target_total: z.string().optional().describe('Solves the unit price of a single-line invoice so that ImportoTotaleDocumento equals this amount (\"Calcola dal totale\").') })
   .meta({ id: 'InvoicePreviewRequest', description: `${REQUEST_TEXT} Nothing is stored.`, examples: [{ ...EXAMPLE_INPUT, target_total: '1000.00' }] });
 
 export const invoicePreviewSchema = z.object({

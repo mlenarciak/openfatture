@@ -197,3 +197,15 @@ export function AuthErrorScreen({ error }: { error: Error }) {
   const { t } = i18n;
   return <div className="public-page"><PublicHeader /><main className="access-pending" id="public-content"><Card><CardHeader><CardTitle>{t('public.authError.title')}</CardTitle><CardDescription role="alert">{errorMessage(error, i18n)}</CardDescription></CardHeader><CardContent><p>{t('public.authError.detail')}</p><div className="pending-actions"><Button asChild><a href="/login">{t('public.authError.back')} <ArrowRight data-icon="inline-end" /></a></Button><DemoButton outline /></div></CardContent></Card></main><PublicFooter /></div>;
 }
+
+/** A failed first workspace import may be a network interruption or a pruned build. Retry only on request. */
+export function WorkspaceUnavailable() {
+  const { t } = useI18n();
+  return <PublicPage><main id="public-content" className="access-pending">
+    <Card>
+      <CardHeader><CardTitle><h1>{t('common.workspaceUnavailable')}</h1></CardTitle>
+        <CardDescription>{t('common.workspaceReload')}</CardDescription></CardHeader>
+      <CardFooter><Button type="button" onClick={() => location.reload()}>{t('common.reload')}</Button></CardFooter>
+    </Card>
+  </main></PublicPage>;
+}
