@@ -12,7 +12,8 @@ import { inlineCode, profileFile, sdiImageAsset, synthProfile, syntheticProfileE
 import { siteFixture } from './support/site.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const env = { account: '509581811464', region: 'eu-south-1' };
+const { account, region } = loadDeployProfile(profileFile, syntheticProfileEnv());
+const env = { account, region };
 
 test('stage=prod synthesizes only with the checked-in profile and the deploy:prod marker (no hand-typed prod deploys)', () => {
   const profileEnv = syntheticProfileEnv();

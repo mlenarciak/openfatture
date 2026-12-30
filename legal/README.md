@@ -47,7 +47,7 @@ Review is recorded per document by setting `reviewed` to `true` in a pull reques
 - what applies to a user who neither accepts a new version nor closes the account;
 - how a closed account obtains copies of the fiscal originals kept for it (the sign-in user is deleted at closure);
 - commitments the drafts make without a fact behind them yet: notice of changes, maintenance announcements, export during a suspension, liability for invited members, and that the Italian text prevails;
-- the licence of the software (decision D-22, open).
+- how the terms of the hosted service describe the [AGPLv3 software license](../LICENSE) ([D-22](../docs/adr/0022-licence-and-publication.md)).
 
 **DPA:**
 

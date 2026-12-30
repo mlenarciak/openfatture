@@ -5,11 +5,8 @@ import { satteri } from '@astrojs/markdown-satteri';
 import { codeListPages } from './src/code-lists.ts';
 import docsMarkdown, { REPOSITORY_URL } from './src/docs-markdown.ts';
 
-/**
- * Whether github.com/mlenarciak/openfatture is readable by the public. While it is private, the edit links, the
- * GitHub icon and every link into the repository would answer 404 to readers: they are left out (links become text).
- */
-const REPOSITORY_PUBLIC = false;
+// Private installations can hide the repository icon, edit links and links to the source.
+const REPOSITORY_PUBLIC = true;
 
 // Served at https://openfatture.com/docs/ by its own CloudFront behaviours (infra/src/docs-site.ts).
 // The build must stay self-contained: no third-party scripts, fonts or images, because the docs

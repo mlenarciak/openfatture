@@ -159,6 +159,7 @@ for (const locale of ['it', 'en'] as const) {
       await page.goto('/');
       await expect(page.getByRole('heading', { level: 1, name: copy.headings[0] })).toBeVisible();
       const footer = page.getByRole('navigation', { name: locale === 'it' ? 'Informazioni legali' : 'Legal information' });
+      await expect(footer.getByRole('link', { name: locale === 'it' ? 'Codice sorgente (AGPLv3)' : 'Source code (AGPLv3)' })).toHaveAttribute('href', 'https://github.com/mlenarciak/openfatture');
       await footer.getByRole('link', { name: locale === 'it' ? 'Termini di servizio' : 'Terms of service', exact: true }).click();
       await expect(page.getByRole('heading', { level: 1, name: locale === 'it' ? 'Termini di servizio' : 'Terms of service', exact: true })).toBeVisible();
       await expect(page.getByRole('link', { name: locale === 'it' ? 'Accedi' : 'Sign in' })).toHaveCount(0);

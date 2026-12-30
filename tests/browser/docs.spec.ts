@@ -48,6 +48,9 @@ for (const { locale, title, theme, search, query, result, count, clear, app } of
     await expect(page.locator('html')).toHaveAttribute('lang', locale);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
     await expect(page.getByRole('link', { name: app })).toHaveAttribute('href', '/');
+    const repository = 'https://github.com/mlenarciak/openfatture';
+    await expect(page.getByRole('link', { name: 'GitHub', exact: true })).toHaveAttribute('href', repository);
+    await expect(page.locator('a[href*="/edit/main/"]')).toHaveAttribute('href', `${repository}/edit/main/apps/docs/src/content/docs/${locale}/index.mdx`);
     const select = page.getByRole('combobox', { name: theme });
     await select.selectOption('dark');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');

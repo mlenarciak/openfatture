@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -33,7 +34,14 @@ test('the production profile carries the complete context of the deployment reco
   assert.ok(args.join(' ').includes('-c stage=prod') && args.join(' ').includes('-c publicDemo=true') && args.join(' ').includes('-c domainName=openfatture.com'));
   // The SdI TEST trust stays exactly as reviewed in the runbook; PR-06 changes both together.
   const runbook = readFileSync(path.resolve(path.dirname(profileFile), '../SDI-TEST-GATEWAY.md'), 'utf8');
-  for (const key of ['sdiTestPeerSha256', 'sdiTruststoreVersion', 'sdiServerCertificateArn', 'sdiTruststoreBucketName']) assert.ok(runbook.includes(profile.context[key]), `${key} matches infra/SDI-TEST-GATEWAY.md`);
+  assert.ok(runbook.includes(profile.context.sdiTestPeerSha256), 'the documented pins match the active profile');
+  const keys = ['sdiServerCertificateArn', 'sdiTruststoreBucketName', 'sdiTruststoreKey', 'sdiTruststoreVersion'];
+  for (const key of keys) {
+    assert.ok(profile.context[key], key);
+    assert.ok(runbook.includes('`' + key + '`'), `${key} is referenced by the gateway runbook`);
+  }
+  const digest = createHash('sha256').update(JSON.stringify(keys.map(key => profile.context[key]))).digest('hex');
+  assert.ok(runbook.includes(digest), 'the reviewed certificate and trust store match the deployment profile');
   // The pin list is restated in one sentence only, so a rotation cannot leave a stale "authorized" fingerprint behind.
   const fingerprints = (text: string) => [...new Set(text.match(/\b[0-9a-f]{64}\b/g) ?? [])].sort();
   const current = /^The current list is .*$/m.exec(runbook)?.[0] ?? '';
@@ -108,5 +116,6 @@ test('the loader rejects drifted or incomplete profiles before any AWS call', ()
   assert.throws(() => loadDeployProfile(variant(p => { p.context.sdiReceiverDesiredCount = '3'; }), env), /sdiReceiverDesiredCount/);
   assert.throws(() => loadDeployProfile(variant(p => { p.context.sdiReceiverDesiredCount = 0; }), env), /must be a string or a boolean/);
   assert.throws(() => loadDeployProfile(variant(p => { p.ownerPrincipalArns = ['owner']; }), env), /ownerPrincipalArns/);
-  assert.deepEqual(loadDeployProfile(variant(p => { p.ownerPrincipalArns = ['arn:aws:sts::509581811464:assumed-role/Owner/']; }), env).ownerPrincipalArns, ['arn:aws:sts::509581811464:assumed-role/Owner/']);
+  const owner = `arn:aws:sts::${original.account}:assumed-role/Owner/`;
+  assert.deepEqual(loadDeployProfile(variant(p => { p.ownerPrincipalArns = [owner]; }), env).ownerPrincipalArns, [owner]);
 });

@@ -125,7 +125,8 @@
     "footer": {
       "tagline": "Fatturazione elettronica per partite IVA.",
       "guide": "Guida per le aziende",
-      "independent": "Progetto indipendente · Openfatture"
+      "independent": "Progetto indipendente · Openfatture",
+      "source": "Codice sorgente (AGPLv3)"
     },
     "demo": {
       "try": "Prova la demo",
@@ -133,6 +134,7 @@
     },
     "hero": {
       "badge": "Fatturazione elettronica · Italia",
+      "source": "Open source su GitHub",
       "title": "La tua fattura<br/><accent>in chiaro.</accent>",
       "lead": "Hai una partita IVA in regime forfettario? Parti dal compenso, controlla il bollo e i contributi e verifica il file XML prima di simulare l’invio.",
       "signIn": "Accedi al tuo spazio",

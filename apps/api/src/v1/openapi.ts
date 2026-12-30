@@ -19,7 +19,7 @@ export const openapiOptions: FastifyDynamicSwaggerOptions = {
         'Changes inside `/v1` are additive: clients must tolerate unknown fields, enum values and problem codes.',
       ].join('\n'),
       contact: { name: 'OpenFatture', url: 'https://openfatture.com' },
-      license: { name: 'AGPL-3.0-or-later (proposed)', identifier: 'AGPL-3.0-or-later' },
+      license: { name: 'GNU Affero General Public License v3.0 only', identifier: 'AGPL-3.0-only' },
     },
     servers: [{ url: 'https://api.openfatture.com', description: 'Hosted OpenFatture' }],
     tags: [

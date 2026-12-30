@@ -4,6 +4,10 @@
 .landing-hero,.landing-section,.workflow-section { max-width: 1320px; margin-inline: auto; padding-inline: var(--inset); }
 .landing-hero { padding-block: clamp(44px,5.6vw,80px); display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: center; gap: clamp(35px,6vw,92px); }
 .hero-copy .eyebrow,.hero-note,.hero-actions,.principles-strip,.principles-strip>span,.sample-heading,.sample-heading h2,.sample-total,.feature-top,.feature-card a,.landing-final { display: flex; align-items: center; gap: 10px; }
+.hero-context { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 20px; }
+.hero-context .eyebrow { margin-bottom: 0; }
+.hero-source { display: inline-flex; align-items: center; gap: 3px; min-height: 28px; color: var(--text-accent); font-size: 13px; font-weight: 550; text-underline-offset: 4px; }
+.hero-source:hover,.hero-source:focus-visible { text-decoration: underline; }
 .hero-copy>h1 { font-size: clamp(48px,5.85vw,80px); font-weight: 565; letter-spacing: -.062em; line-height: 1.03; margin-top: 21px; }
 .hero-copy>h1 span,.hero-note svg,.sample-heading svg,.sample-total strong,.principles-strip svg,.feature-top,.feature-card a,.workflow-step>span { color: var(--text-accent); }
 .hero-copy>p { max-width: 465px; font-size: clamp(16px,1.3vw,18px); line-height: 1.65; color: var(--muted-foreground); margin-top: 24px; text-wrap: pretty; }

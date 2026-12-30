@@ -105,7 +105,7 @@ The full finding-by-finding table is in [roadmap-review-response.md](roadmap-rev
    - the legal controller identity for the privacy notice and terms;
    - operator KYC for the pilot;
    - a commercialista sign-off on the [U] defaults;
-   - the licence and publishing decisions.
+   - the npm publication decision. The owner selected [AGPLv3](adr/0022-licence-and-publication.md) on 30 December 2026.
 
 ---
 
@@ -1674,7 +1674,7 @@ The journey is run by a pilot forfettario. No real personal data goes into the r
 - **Before merge:**
   - CI green: `npm run check`, docker build, `sdi:check`, `test:integration`, `infra:synth` (including the cross-stack cycle test), e2e, plus the gates as they arrive (OpenAPI diff, Spectral, oasdiff, docs parity, XSD golden fixtures, CSP check).
   - An adversarial review (usability, API design, security) is completed and addressed.
-  - While the repo is private on the current GitHub plan, **these gates are procedural and mandatory** (D-11). Branch protection is enabled the day the repo goes public.
+  - [ADR-0011](adr/0011-procedural-merge-gating.md) records the required checks and merge rules for the public repository.
 - **Lockfile conflicts** are resolved by rebasing and rerunning `npm install`, never by hand-merging `package-lock.json`. CI uses `npm ci --ignore-scripts` (SEC-12).
 - **Deploys and the deploy boundary** (ROAD-04):
   - Only via `npm run deploy:prod`, from a frozen `cdk synth`, after a saved `cdk diff` attached to the PR. No `--hotswap` or `--express`. Use the [reviewed production release steps](deployment.md#production-release-steps). Never run `cdk deploy '*'` against production.
@@ -1765,7 +1765,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **Goal:** put this plan in the repo (sanitised), record every decision, and fix stale facts.
 - **Scope:**
   - `docs/roadmap.md`: this plan without sensitive data. No account IDs, no owner personal situation, no Aruba commercial terms beyond public list prices, no secret names beyond generic patterns. `docs/roadmap.it.md` carries an IT summary.
-  - `docs/adr/0001…0026-*.md`: decisions D-01…D-26 (§9.1). The **proposals** for licence, publication, npm scope, CLI name and pricing are marked "proposed: owner decision".
+  - `docs/adr/0001…0026-*.md`: decisions D-01…D-26 (§9.1). The **proposals** for npm scope, CLI name and pricing are marked "proposed: owner decision".
   - `docs/deployment.md`:
     - registrant email verification is **done**; the domain is `ACTIVE`;
     - the test counts are updated; CI was restored by PR #1;
@@ -2360,7 +2360,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - `apps/web` routes `/privacy`, `/termini`, `/dpa`, `/cookie` (IT and EN), rendered from versioned Markdown in `legal/` with **placeholders for the controller's identity** (name, address, VAT, contact). The build **fails** if placeholders remain while `signupGate=open`.
   - `POST /v1/me/consents` and a pre-sign-up check: the terms and privacy versions are recorded per user (user, version, timestamp, IP hash). Amended in PR-24: also the specific approval of the terms' onerous clauses (arts. 1341–1342 c.c.), per terms version; sign-up records carry no IP hash, because Cognito gives the trigger no client address.
   - `signupGate: invite|open` context in the Identity stack (the pre-sign-up trigger reads it), default `invite`.
-  - `security.txt` (contact `security@openfatture.com` once the mailbox exists, otherwise a GitHub security-advisory URL) and `/status` (static). Amended in PR-24: the repository is private, so the GitHub fallback reaches no one; the contact is the `security@` mailbox. Before the first App deploy that publishes it, the owner either makes the mailbox receive mail (PR-45, or an interim forwarding) or accepts in writing a contact that does not work yet.
+  - `security.txt` and [SECURITY.md](../SECURITY.md) direct private reports to `security@openfatture.com`. The operator maintains the mailbox. The public status page is `/status`.
 - **Acceptance:**
   - the pages render in both locales;
   - consent is recorded at sign-up and on version change (the web steps that ask for it are PR-30's; amended in PR-24);
@@ -3253,7 +3253,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **OPS-B:** remove the legacy Cognito export, then delete the empty legacy pool manually (owner).
 - **OPS-C:** the SdI pin rotation deploy with the real fingerprint (PR-06 mechanics).
 - **OPS-D:** cleanup of `TENANT#` remnants and the legacy `cloudfront.net` origins (folded into PR-57).
-- **OPS-E:** add `LICENSE` files and package `license` fields per D-22, enable branch protection, and register the `of_` secret-scanning pattern when the repo goes public.
+- **OPS-E:** [AGPLv3](../LICENSE) and [branch protection](adr/0011-procedural-merge-gating.md). Registration of the `of_` secret-scanning pattern remains a separate follow-up.
 - **OPS-F:** open the sign-up gate (Identity context `signupGate=open`) once its three conditions hold (§2.1.1). Owner-approved.
 - **OPS-G:** if Aruba answers Q-4 (0034 semantics), a config change enabling automatic same-bytes resubmission inside the confirmed window.
 - **BL-01** (from PR-17): a business-activity forfettario's invoices to EU businesses. A per-line goods/services input, then the services path (U-05, U-20, VIES and Intrastat, as for a professional) and the goods path (art. 41 c. 2-bis DL 331/1993 annotation, no VIES or Intrastat [V: R:forfettario §7.5]). Until then `derive()` refuses them with `derivation.feature_pending` (`rf19_eu_b2b_business`, `planned_in: 'BL-01'`).
@@ -3296,7 +3296,7 @@ Each decision D-NN is recorded as `docs/adr/00NN-*.md`; see the [ADR index](adr/
 | D-08 | Aruba callbacks via **REST API → S3 direct integration**, prod path only in prod | Avoids Lambda's 6 MB limit and Fargate cost; durable storage before the ACK |
 | D-09 | Keep the SdI TEST stack; add `desiredCount` control; scale down outside test windows after the rotation (owner approval for any teardown) | About $47/month idle; the stack is deliberately protected |
 | D-10 | Docs at **`openfatture.com/docs`**, in their own CloudFront behaviour with a **hash-based CSP**. API at **`api.openfatture.com`** on a **regional REST API** | No us-east-1 bootstrap needed; Starlight's inline scripts allowed by hash only (ARCH-07); WAF attaches to REST APIs, not HTTP APIs (SEC-05) |
-| D-11 | Merge gating is **procedural** (CI green + adversarial review) while the repo is private on the current plan; **branch protection on the day the repo goes public** | [R:repo-map §1]; branch protection is free for public repositories (ROAD-03) |
+| D-11 | [Protect main](adr/0011-procedural-merge-gating.md) with required pull requests and checks, including administrator changes. | [R:repo-map `1] |
 | D-12 | **No FIC API usage**; file-based migration only; FIC proxy removed | AUP §6 plus the token leak [R:fattureincloud-api §13] |
 | D-13 | Money as **decimal strings only** in the API, BigInt micro-units internally; negative unit prices allowed with half-away-from-zero rounding; generation with zero tolerance | Matches SdI algorithms; one schema per field; stable idempotency fingerprints (API-05) |
 | D-14 | Rule packs as versioned code data with sources and confidence; fiscal parameters never hard-coded in handlers | At least 6 parameter changes in 18 months [R:forfettario intro] |
@@ -3307,7 +3307,7 @@ Each decision D-NN is recorded as `docs/adr/00NN-*.md`; see the [ADR index](adr/
 | D-19 | Sign-up stays **invite-only** until onboarding, legal pages with a named controller and D-01 exist | GDPR and the cost of later account migration (ROAD-01) |
 | D-20 | **Session token handler**: an HttpOnly, SameSite=Strict, encrypted refresh-token cookie on `api.openfatture.com`, with a CSRF header and an Origin check; access tokens in memory | "In memory" alone logs users out on every reload (UX-07) |
 | D-21 | Storage classes: `Workspace` (unlocked, lifecycle), `FiscalArchive` (Object Lock, **only live fiscal originals and receipts at the terminal SdI outcome**, audit 11 years), `Backups` (90-day expiry), `ProviderInbox` (90 days); `Artifacts` untouched | Avoids locking test, unsent and rejected documents and backups for 11 years; makes erasure promises true (SEC-10, SEC-11) |
-| D-22 | **Licence (proposed, owner decision before the repo goes public):** Apache-2.0 for the embeddable libraries (`domain`, `fatturapa`, `providers`, `storage`, `sdk`, `cli`, `mcp`); AGPL-3.0-or-later for the server, web app, workers, gateway and infra. **Repo goes public (proposed)** after M1 is deployed and a security review of M1 passes | Integrators can embed the libraries; hosted forks must share server changes (ROAD-03) |
+| D-22 | [GNU AGPL version 3 only](adr/0022-licence-and-publication.md) for OpenFatture code. The source is public. | Owner decision of 30 December 2026 (ROAD-03) |
 | D-23 | npm scope `@openfatture`: the owner registers the npm organisation; **only the owner publishes**, with npm provenance from CI; nothing is published before D-22 | Supply chain and ownership (ROAD-03, SEC-12) |
 | D-24 | CLI binary **`ofa`** (working name); the product-name collision with the PyPI "openfatture" project is an owner/legal decision (R-10) | `openfatture` is already a command installed by another project [R:dx-benchmark §0.7] |
 | D-25 | **Pricing:** "free during the pilot, no card" on the sign-up page; the Aruba per-cedente cost (€15 + IVA/year) is borne by the operator during the pilot (**proposed; owner confirms**) | Sign-up must not show an undefined price (ROAD-03) |
@@ -3357,7 +3357,7 @@ Each decision D-NN is recorded as `docs/adr/00NN-*.md`; see the [ADR index](adr/
 11. FIC AUP §6 confirmation for file-based import, and the brand.
 12. The "OpenFatture" name collision.
 13. Assess whether the private `operator_kyc` procedure and retention policy meet the service provider’s obligations. Review the notice, the necessity of each item, mitigations against identity misuse and access controls before opening intake.
-14. The licence choice (D-22) and contributor terms (DCO or CLA).
+14. Contributor terms (DCO or CLA). [D-22](adr/0022-licence-and-publication.md) records the software license.
 
 **Commercialista** (sign-off of §3.9 before the pilot goes live with automated routes; the manual route shows unconfirmed items to the user):
 15. U-01…U-25, especially the 2027 wording (U-01), bollo Natura (U-02), total with `absorb` (U-03), the EU services Natura and annotation (U-05, U-20), rivalsa base (U-19), c.67 on business invoices (U-23), chronology (U-24), the foreign-consumer placeholder (U-22) and the reverse-charge F24 code and frequency (U-08, U-21).
@@ -3366,7 +3366,7 @@ Each decision D-NN is recorded as `docs/adr/00NN-*.md`; see the [ADR index](adr/
 16. Account placement (D-01), before the gate opens.
 17. The SdI TEST stack's future (D-09).
 18. The alarm email; the support mailbox provider (ROAD-05).
-19. Licence and public-repo timing (D-22); the npm organisation (D-23); the CLI name (D-24); pilot pricing and the per-cedente cost owner (D-25).
+19. The npm organisation (D-23), CLI name (D-24), pilot pricing and per-cedente cost owner (D-25).
 20. SPID/CIE verification via an OIDC aggregator (cost, contract) for v1.1.
 21. Whether to evaluate a second intermediary with a provisioning API if Q-1 confirms human-only onboarding.
 22. Pilot users enter their own ATECO code, social-security scheme and linked companies in the product; these are never written to repo artifacts. The prevalence and controlled-SRL warnings must be read with the commercialista **before** a pilot user invoices any SRL they direct or control.

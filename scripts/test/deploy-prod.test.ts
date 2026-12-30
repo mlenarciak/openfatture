@@ -18,7 +18,7 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const fixtures = path.join(repo, 'scripts/test/fixtures');
 const load = (name: string): CfnTemplate => JSON.parse(readFileSync(path.join(fixtures, name), 'utf8'));
 const DATA = 'Openfatture-prod-Data', IDENTITY = 'Openfatture-prod-Identity', APP = 'Openfatture-prod-App', SDI = 'Openfatture-prod-SdiTest';
-const ACCOUNT = '509581811464';
+const ACCOUNT: string = JSON.parse(readFileSync(path.join(repo, 'infra/deploy/prod.context.json'), 'utf8')).account;
 const readiness = syntheticReadinessFile();
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Deploy Test', '-c', 'user.email=deploy@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
 
@@ -212,7 +212,7 @@ test('owner-gated diffs need the owner at an interactive terminal and keep the b
   named.synth[DATA].Resources!.DataKey17AFBB84.Properties!.EnableKeyRotation = false;
   named.answer = 'anything';
   assert.equal(run(named), 0);
-  assert.throws(() => run(named, 'deploy', '--owner-approved', diffSha(named)), /caller arn:aws:sts::509581811464:assumed-role\/Agent\/session is not one of the profile's ownerPrincipalArns/);
+  assert.throws(() => run(named, 'deploy', '--owner-approved', diffSha(named)), new RegExp(`caller arn:aws:sts::${ACCOUNT}:assumed-role/Agent/session is not one of the profile's ownerPrincipalArns`));
 });
 
 test('a narrower key policy is not deployed while a log group outside it uses the key (ADR-0027)', () => {
@@ -294,7 +294,7 @@ test('the next-step hint matches the diff: nothing to deploy, domain changes and
 
   const region = world();
   region.environment = `aws://${ACCOUNT}/us-east-1`;
-  assert.throws(() => run(region), /synthesized for aws:\/\/509581811464\/us-east-1, the profile deploys to aws:\/\/509581811464\/eu-south-1/);
+  assert.throws(() => run(region), new RegExp(`synthesized for aws://${ACCOUNT}/us-east-1, the profile deploys to aws://${ACCOUNT}/eu-south-1`));
   assert.equal(region.calls.find(args => args[0] === 'synth')!.length > 0, true);
 });
 
