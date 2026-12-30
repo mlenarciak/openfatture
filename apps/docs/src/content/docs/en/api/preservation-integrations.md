@@ -50,6 +50,8 @@ The `coverage` field uses the document date for sales and imports and the receip
 
 ## Retrieve the exact bytes
 
+The connector only prepares originals with an `.xml` extension. For a signed `.xml.p7m` envelope or unsupported format, keep the container intact and agree a route with the service. Never rename it or substitute an extracted copy. If the SdI transit date differs from the document date, keep the agreement dates accurate and reconcile the difference separately.
+
 Before sharing anything, check the seller or buyer VAT number, direction, SdI ID and original file name against independent evidence. Historical IDs can come from an importer. Routing an incoming file to a workspace alone does not establish that the current agreement covers it. Stop if anything differs.
 
 GET `transfer.download_path` on the same API host, verifying the path and ID. The `base64` response uses `content_base64` on a received file or import file zero. For a live sale the path selects the specific transmission attempt and its `fiscal_original`. Avoid the working XML and courtesy PDF.
@@ -72,6 +74,17 @@ The example uses a base64 `invoice` and the `invoice_file_name` and `sdi_id` var
 ### Package-based providers
 
 With `generic` the file contains `file.content_base64`, a file name and SdI ID. Build the submission package required by your contract. For example, [LegalDoc’s technical annex](https://www.infocert.it/pdf/conservazione/Allegato-Tecnico-LegalDoc.pdf#page=8) describes documents, metadata, checks and return of the index. Agree document classes, formats, channel, signatures, rejection handling, report and distribution package. The generic JSON is input for your adapter. This guide has not activated or tested a third-party service.
+
+## Before going live
+
+Exercise your adapter with synthetic data in the provider’s test environment where available. Agree how to check any features the provider offers only in production.
+
+| Test | Expected outcome |
+| --- | --- |
+| One issued and one received invoice | Two distinct imports under the correct VAT number, with no submission to SdI. |
+| Lost response or repeated event | You recover the existing reference and prevent a second deposit. |
+| Rejection and correction | You retain the first outcome, track the correction and distinguish the new attempt. |
+| Retrieval and end-of-contract export | You recover originals, evidence and indexes, verify signatures with the agreed tools and compare the original bytes. |
 
 ## Avoid duplicates and close the loop
 
