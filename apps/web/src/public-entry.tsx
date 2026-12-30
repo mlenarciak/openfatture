@@ -156,6 +156,20 @@ function Landing() {
         <span>{step.n}</span><div><h3>{t(`public.workflow.steps.${step.key}.title`)}</h3><p>{t(`public.workflow.steps.${step.key}.description`)}</p></div>
       </li>)}</ol>
     </section>
+    <section className="landing-section preservation-intro" id="conservazione" aria-labelledby="preservation-title">
+      <div>
+        <span className="eyebrow">{t('public.preservation.eyebrow')}</span>
+        <h2 id="preservation-title">{t('public.preservation.title')}</h2>
+        <p>{t('public.preservation.lead')}</p>
+        <Button variant="outline" asChild><a href={`/docs/${locale}/guides/conservazione/`}>{t('public.preservation.guide')} <ArrowUpRight data-icon="inline-end" /></a></Button>
+      </div>
+      <dl>
+        {(['enrol', 'check', 'retrieve'] as const).map(step => <div key={step}>
+          <dt>{t(`public.preservation.${step}.when`)}</dt>
+          <dd>{t(`public.preservation.${step}.action`)}</dd>
+        </div>)}
+      </dl>
+    </section>
     {demo && <section className="landing-final">
       <div><span className="eyebrow">{t('public.final.eyebrow')}</span><h2>{t('public.final.title')}</h2><p>{t('public.final.lead')}</p></div>
       <DemoButton />

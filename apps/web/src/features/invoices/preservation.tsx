@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { todayInRome } from '@openfatture/domain/civil-date';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useArchiveOperator } from './archive-operator';
 import { unwrap, V1ProblemError } from '@/api/v1-client';
@@ -11,7 +12,26 @@ import { Loading, Problem, Time } from '../access/shared';
 import { assertCurrent, useBilling } from './billing';
 import { Pager, usePages } from './pagination';
 import { Agreement, Evidence } from './preservation-forms';
-import { inspectRow, mismatch, verifiedExport, type Head, type Item, type Proof, type Row, type Terms } from './preservation-model';
+import { agreementReview, inspectRow, mismatch, verifiedExport, type Head, type Item, type Proof, type Row, type Terms } from './preservation-model';
+
+function PreservationSteps({ head }: { head: Head }) {
+  const { t, locale } = useI18n();
+  const review = agreementReview(head, todayInRome());
+  const ade = !head.policy || head.policy.provider === 'agenzia_entrate';
+  return <div className="preservation-facts preservation-steps">
+    <strong>{t(`preservation.review.${review}`)}</strong>
+    {ade && <>
+      <ol>
+        <li>{t('preservation.ade.select')}</li>
+        <li>{t('preservation.ade.coverage')}</li>
+        <li>{t('preservation.ade.reconcile')}</li>
+      </ol>
+      {head.livemode && <a href="https://www.agenziaentrate.gov.it/portale/schede/comunicazioni/fatture-e-corrispettivi/acc-servizio-fatture-e-corrispettivi"
+        target="_blank" rel="noopener noreferrer">{t('preservation.ade.portal')} <span className="sr-only">{t('signup.newTab')}</span></a>}
+    </>}
+    <a href={`/docs/${locale}/guides/conservazione/`}>{t('public.preservation.guide')}</a>
+  </div>;
+}
 
 function Coverage({ policy }: { policy: NonNullable<Head['policy']> }) {
   const { t, date } = useI18n();
@@ -170,9 +190,14 @@ export default function Preservation({ company, source, digest }: {
   return <div className="preservation-panel" aria-busy={disabled}>
     <p>{t('preservation.lead')} <a href={`/docs/${locale}/api/preservation/`}>{t('preservation.guide')}</a></p>
     <strong>{t(live ? 'preservation.live' : 'preservation.test', { vat: who.vat })}</strong>
-    {head.policy ? <Coverage policy={head.policy} /> : <p>{t('preservation.coverage.no_policy')}</p>}
+    {head.policy && <Coverage policy={head.policy} />}
     {head.policy && !head.policy_matches_profile && <p role="alert">{t('preservation.coverage.issuer_changed')}</p>}
-    {item ? <Original item={item} busy={disabled} save={input => void act(input)} /> : <>
+    {item ? <>
+      {head.policy?.provider === 'agenzia_entrate' && <p>{t('preservation.ade.transit')}</p>}
+      <a href={`/docs/${locale}/guides/conservazione/`}>{t('public.preservation.guide')}</a>
+      <Original item={item} busy={disabled} save={input => void act(input)} />
+    </> : <>
+      <PreservationSteps head={head} />
       {owner && <Agreement head={head} key={head.policy_token} busy={disabled} save={input => void act(input)} />}
       {!!head.sequence && <>
         <p>{t('preservation.root', { sequence: head.sequence })} <code>{head.root_sha256}</code></p>

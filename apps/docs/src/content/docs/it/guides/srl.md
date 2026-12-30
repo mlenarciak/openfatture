@@ -118,7 +118,7 @@ L’anteprima e i controlli XML non impegnano le quantità. Se inserisci il bloc
 
 1. Fai confermare al commercialista la classificazione, le date, il bollo e i [tipi documento](https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf#page=6). Le combinazioni ammesse dal software sono limitate. Tieni separati i casi non coperti, incluse le autofatture con ruoli invertiti.
 2. Riconcilia registro, invii, notifiche e archivio. Per ogni [sezionale annuale](/docs/it/api/invoices/) conferma il primo numero libero. Disattiva anche gli invii manuali del vecchio gestore per le nuove fatture. Mantieni la consultazione delle notifiche precedenti.
-3. Prova gli invii in **Test**. Per l’operatività reale verifica la [delega, l’attivazione e le ricevute SdI](/docs/it/api/sdicoop/). Registra il recapito per gli acquisti solo dopo aver verificato la ricezione. L’accesso agli originali non sostituisce la conservazione a norma.
+3. Prova gli invii in **Test**. Per l’operatività reale verifica la [delega, l’attivazione e le ricevute SdI](/docs/it/api/sdicoop/). Registra il recapito per gli acquisti solo dopo aver verificato la ricezione. Prima di usare la produzione, [verifica la conservazione per ogni partita IVA](/docs/it/guides/conservazione/). La guida spiega come aderire al servizio gratuito dell’Agenzia delle Entrate e controllare il pregresso.
 
 ## Emetti con l’azienda abilitata
 

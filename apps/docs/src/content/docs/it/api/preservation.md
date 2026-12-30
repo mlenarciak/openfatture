@@ -4,21 +4,24 @@ description: Registra l’accordo e gli esiti per ciascun originale, confronta u
 sidebar:
   order: 4.95
 fiscal: true
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-30
 sources:
-  - https://www.agid.gov.it/sites/default/files/repository_files/linee_guida_sul_documento_informatico.pdf
+  - https://agenziaentrate.gov.it/portale/documents/d/guest/guida_fattura_elettronica_dicembre_2025
+  - https://www.agid.gov.it/sites/agid/files/2024-06/Linee_guida_sul_documento_informatico.pdf
   - https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/knowledgebases2/FattElettr_UIKIT/attach/ConservaFattura/ManualeConservazionev2.2.pdf
 ---
+
+Prima di usare la produzione, [verifica la conservazione per ogni partita IVA](/docs/it/guides/conservazione/). La guida spiega come aderire al servizio gratuito dell’Agenzia delle Entrate e controllare il pregresso.
 
 :::caution[Custodia dei documenti]
 OpenFatture registra le tue osservazioni. L’app **non** attiva un servizio di conservazione, non versa documenti, non autentica la firma del conservatore, non certifica la conformità e non custodisce il pacchetto del servizio. Gli oggetti relativi alle prove riportano sempre `preservation_verified: false`. Conserva separatamente l’accordo, i file e i rapporti. Una ricevuta di consegna dello SdI riguarda la trasmissione della fattura.
 :::
 
-Concorda responsabilità, formati, ambito, recupero del pregresso, costi, consegna dei pacchetti di distribuzione e modalità di uscita con il responsabile della conservazione e con il fornitore. Consulta le [linee guida AgID, capitolo 4](https://www.agid.gov.it/sites/default/files/repository_files/linee_guida_sul_documento_informatico.pdf#page=36) per pacchetti, controlli e rapporti. Se usi il servizio dell’Agenzia delle Entrate, verifica l’accordo in vigore e il [manuale del servizio](https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/knowledgebases2/FattElettr_UIKIT/attach/ConservaFattura/ManualeConservazionev2.2.pdf) per la partita IVA interessata.
+Concorda responsabilità, formati, ambito, recupero del pregresso, costi, consegna dei pacchetti di distribuzione e modalità di uscita con il responsabile della conservazione e con il fornitore. Consulta le [linee guida AgID, capitolo 4](https://www.agid.gov.it/sites/agid/files/2024-06/Linee_guida_sul_documento_informatico.pdf#page=31) per pacchetti, controlli e rapporti. Se usi il servizio dell’Agenzia delle Entrate, verifica l’accordo in vigore e il [manuale del servizio](https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/knowledgebases2/FattElettr_UIKIT/attach/ConservaFattura/ManualeConservazionev2.2.pdf) per la partita IVA interessata.
 
 ## Controllare i file nell’app
 
-Apri **Scadenziario → Registro di conservazione**. Il titolare può registrare l’accordo. Apri **Prove di conservazione** sul documento emesso con esito confermato, nel controllo della fattura ricevuta o accanto a un’importazione riconciliata. Ricontrolla partita IVA e ambiente. Seleziona un file fino a 32 MiB per calcolare l’impronta in locale. Per un recupero servono il pacchetto e l’originale estratto. La conferma si attiva solo se l’originale coincide.
+Apri **Profilo → Registro di conservazione** o **Scadenziario → Registro di conservazione**. Il titolare può registrare l’accordo. Apri **Prove di conservazione** sul documento emesso con esito confermato, nel controllo della fattura ricevuta o accanto a un’importazione riconciliata. Ricontrolla partita IVA e ambiente. Seleziona un file fino a 32 MiB per calcolare l’impronta in locale. Per un recupero servono il pacchetto e l’originale estratto. La conferma si attiva solo se l’originale coincide.
 
 Il commercialista può consultare il registro ed esportarlo nello stesso formato dello strumento qui sotto. **Verifica ed esporta JSON** controlla impronte e sequenza e interrompe il download se il registro cambia durante la lettura. Per registri oltre 24 MiB usa lo strumento o l’API.
 

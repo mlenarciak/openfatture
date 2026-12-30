@@ -67,3 +67,7 @@ Le risposte sono temporanee e legate a questa scheda del browser e all’utente.
 Nel riepilogo scegli l’account a cui assegnare l’attività se ne possiedi più di uno. Usa **Correggi** per tornare al campo. Controlla identità, impostazioni fiscali, bollo, IBAN e numero prima di scegliere **Crea la mia attività**. Se la connessione cade, controlla se l’attività compare già in **Inizio** prima di ricominciare.
 
 Alla creazione, l’app cancella le risposte temporanee. L’area di lavoro si apre in modalità test. Scegli **Crea la prima fattura**. Se hai scelto il forfettario, segui la [prova RF19](/docs/it/guides/forfettario/). In **Profilo** puoi rivedere le impostazioni. Identità e numerazione restano protette. Se manca il comando di modifica, verifica attività e ruolo. Se qualcun altro ha salvato nel frattempo, ricarica la versione aggiornata e riapplica solo le modifiche necessarie.
+
+## Prima della prima fattura in produzione
+
+Prima di usare la produzione, [verifica la conservazione per ogni partita IVA](/docs/it/guides/conservazione/). La guida spiega come aderire al servizio gratuito dell’Agenzia delle Entrate e controllare il pregresso.

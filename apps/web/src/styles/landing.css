@@ -49,8 +49,8 @@
 .principles-strip { justify-content: center; gap: 20px 6vw; flex-wrap: wrap; padding: 23px var(--inset); border-block: 1px solid var(--border); font-size: 14px; font-weight: 500; }
 .landing-section { padding-block: var(--section); }
 .section-intro { display: flex; align-items: end; justify-content: space-between; gap: 26px; margin-bottom: 36px; }
-.section-intro h2,.workflow-section h2,.landing-final h2 { font-size: clamp(30px,3vw,42px); font-weight: 550; letter-spacing: -.048em; line-height: 1.15; text-wrap: balance; }
-.section-intro>p,.workflow-section p,.landing-final p { font-size: 15px; line-height: 1.7; color: var(--muted-foreground); text-wrap: pretty; }
+.section-intro h2,.workflow-section h2,.preservation-intro h2,.landing-final h2 { font-size: clamp(30px,3vw,42px); font-weight: 550; letter-spacing: -.048em; line-height: 1.15; text-wrap: balance; }
+.section-intro>p,.workflow-section p,.preservation-intro p,.landing-final p { font-size: 15px; line-height: 1.7; color: var(--muted-foreground); text-wrap: pretty; }
 .section-intro>p { max-width: 370px; }
 .feature-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px; }
 .feature-card { --card-spacing: clamp(18px,2vw,26px); }
@@ -67,6 +67,12 @@
 .workflow-step>span { font-size: 13px; font-weight: 600; margin-top: 4px; }
 .workflow-step h3 { margin-bottom: 5px; }
 .workflow-step p { font-size: 14px; }
+.preservation-intro { display: grid; grid-template-columns: 1fr 1.1fr; align-items: center; gap: 7vw; border-top: 1px solid var(--border); }
+.preservation-intro p { margin-block: 20px; max-width: 48ch; }
+.preservation-intro dl { padding-inline: clamp(18px,3vw,36px); border-block: 2px solid var(--primary); background: color-mix(in srgb,var(--primary) 5%,var(--background)); }
+.preservation-intro dl>div { display: grid; grid-template-columns: minmax(7.5rem,1fr) 2fr; gap: 16px; padding-block: 22px; font-size: 14px; line-height: 1.6; }
+.preservation-intro dl>div+div { border-top: 1px dashed var(--border); }
+.preservation-intro dt { color: var(--text-accent); font-weight: 600; }
 .landing-final { max-width: 1224px; width: calc(100% - var(--inset) * 2); margin: 0 auto var(--section); padding: var(--inset); gap: 30px; background: var(--muted); border-left: 4px solid var(--primary); }
 .landing-final p { max-width: 620px; margin-top: 16px; }
 @media (max-width: 1000px) {
@@ -76,7 +82,7 @@
   .principles-strip { column-gap: 22px; font-size: 13px; }
 }
 @media (max-width: 800px) {
-  .landing-hero,.feature-grid,.workflow-section { grid-template-columns: minmax(0,1fr); gap: 24px; }
+  .landing-hero,.feature-grid,.workflow-section,.preservation-intro { grid-template-columns: minmax(0,1fr); gap: 24px; }
   .landing-hero { gap: 36px; max-width: 615px; }
   .hero-copy>h1 { font-size: clamp(43px,11vw,66px); }
   .hero-actions { margin-top: 22px; }
@@ -86,6 +92,7 @@
   .principles-strip { display: grid; justify-content: start; gap: 15px; }
 }
 @media (max-width: 460px) {
+  .preservation-intro dl>div { grid-template-columns: 1fr; gap: 4px; padding-block: 16px; }
   .invoice-example { padding: 22px 14px; margin-inline: -8px; }
   .sample-sheet { padding: 18px 14px; }
   .sample-sheet::before { transform: rotate(2.5deg); }

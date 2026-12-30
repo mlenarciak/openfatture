@@ -110,6 +110,10 @@
 .preservation-panel { min-width: 0; display: grid; gap: .85rem; margin-block-start: 1rem; font-size: .9375rem; }
 .preservation-facts { background-color: var(--muted); color: var(--foreground); border-radius: .55rem; padding: .8rem; display: grid; gap: .3rem; }
 .preservation-facts strong { font-variant-numeric: tabular-nums; }
+.preservation-steps { border-inline-start: .2rem solid var(--primary); gap: .65rem; }
+.preservation-steps ol { padding-inline-start: 1.3rem; list-style: decimal; display: grid; gap: .4rem; }
+.preservation-steps li::marker { color: var(--text-accent); font-weight: 600; }
+.preservation-steps a { justify-self: start; color: var(--text-accent); }
 
 .attempt-evidence { display: grid; min-width: 0; gap: .6rem; overflow-wrap: anywhere; }
 .attempt-evidence summary { cursor: pointer; font-weight: 600; }

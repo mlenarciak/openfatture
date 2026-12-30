@@ -224,7 +224,7 @@ export function buildApp(options: AppOptions = {}) {
       ...(env.AUTH_MODE === 'cognito' && request.membership?.role === 'admin' && request.membership.tenantId === sdiOperatorTenantId && sdiReadiness ? { operatorReadiness: sdiReadiness } : {}),
     },
     { id: 'sdicoop', name: 'Agenzia delle Entrate · SMTS', status: 'not_configured', description: 'Servizi massivi: richieste locali, nessun collegamento al canale accreditato.', capabilities: ['Download fatture', 'Corrispettivi', 'Elenchi bollo A/B'] },
-    { id: 'conservation', name: 'Conservazione digitale', status: 'unavailable', description: 'Conservazione a norma non attiva. Il backup dei file non sostituisce la conservazione.', capabilities: [] },
+    { id: 'conservation', name: 'Conservazione digitale', status: 'unavailable', description: 'Per la conservazione consigliamo il servizio gratuito dell’Agenzia delle Entrate, da attivare sul suo portale.', capabilities: [] },
   ]);
   app.get('/api/dashboard', async request => dashboard(await stateFor(request), now()));
   const fatturapaWorker = options.fatturapaWorker ?? (env.FATTURAPA_WORKER_FUNCTION ? lambdaWorker(env.FATTURAPA_WORKER_FUNCTION) : undefined);

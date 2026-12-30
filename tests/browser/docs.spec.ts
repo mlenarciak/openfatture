@@ -530,3 +530,17 @@ test.describe('offline readers', () => {
     await expect(page.locator('[data-rejection="00311"]')).toContainText('NS00311');
   });
 });
+
+for (const language of ['it', 'en']) test(`${language} preservation guide links to the Agency and journal without a portal request`, async ({ page }) => {
+  const outbound: string[] = [];
+  await page.route('https://**.agenziaentrate.gov.it/**', route => {
+    outbound.push(route.request().url());
+    return route.abort();
+  });
+  await page.goto(`/docs/${language}/guides/conservazione/`);
+  const guide = page.locator('.sl-markdown-content');
+  await expect(guide.locator('a[href="https://www.agenziaentrate.gov.it/portale/schede/comunicazioni/fatture-e-corrispettivi/acc-servizio-fatture-e-corrispettivi"]')).toBeVisible();
+  await expect(guide).toContainText('Aderisci al servizio di conservazione');
+  await expect(guide.locator(`a[href="/docs/${language}/api/preservation/"]`).first()).toBeVisible();
+  expect(outbound).toEqual([]);
+});

@@ -14,6 +14,8 @@ Open **Invoices** and select an invoice for the current business. If it is missi
 Every outcome below is simulated. The software reproduces exchange steps without issuing a fiscal invoice, emailing a customer or recording a payment. For the real channel see the [Italian Revenue Agency’s guide](https://www1.agenziaentrate.gov.it/web_app_entrate/fatturazione_elettronica.html).
 :::
 
+Before going live, [check preservation for each VAT number](/docs/en/guides/conservazione/). The guide covers the Italian Revenue Agency’s free service and how to check earlier invoices.
+
 ## Before sending
 
 **Save the draft** stores the data without assigning a number. The preview calculates lines and totals. **Check the file** checks the XML with a placeholder number. Repeat the check after changes. If a profile or customer has changed, compare the new preview with the last saved version.

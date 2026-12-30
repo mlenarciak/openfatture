@@ -24,7 +24,7 @@ const officialDocs: Record<string, string> = {
   'sdi-channel': 'https://www.fatturapa.gov.it/it/norme-e-regole/DocumentazioneSDI/',
   sdicoop: 'https://www.agenziaentrate.gov.it/portale/servizi-massivi-sdicoop',
 };
-const conservationDocs = 'https://www.agenziaentrate.gov.it/portale/web/guest/schede/comunicazioni/fatture-e-corrispettivi/conservazione-fatture-elettroniche';
+const conservationDocs = 'https://agenziaentrate.gov.it/portale/documents/d/guest/guida_fattura_elettronica_dicembre_2025#page=30';
 
 /**
  * The legacy `/api` describes its three fixed channels in Italian; they are written here from the catalogue, by id.

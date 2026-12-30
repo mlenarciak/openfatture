@@ -1,3 +1,4 @@
+import { addDays, formatCivilDate, isCivilDate, parseCivilDate } from '@openfatture/domain/civil-date';
 import type { components } from '@/api/v1-schema';
 import { LocalizedError } from '@/i18n';
 import { canonical, checksum } from '@/lib/checksum';
@@ -11,6 +12,21 @@ type Page = components['schemas']['PreservationRecordList'];
 
 export const mismatch = () => new LocalizedError('preservation.changed');
 export const validReference = (text: string) => /^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$/.test(text);
+
+/** Current AdE terms. A planning aid only, never a statement about a specific agreement or file. */
+export function adeDates(joined: string) {
+  if (!isCivilDate(joined) || joined < '0003-01-01' || joined === '9999-12-31') return null;
+  const { year } = parseCivilDate(joined);
+  return { automatic: addDays(joined, 1), earliest: formatCivilDate(year - 2, 1, 1) };
+}
+
+export function agreementReview({ policy, policy_matches_profile }: Pick<Head, 'policy' | 'policy_matches_profile'>, day: string) {
+  if (!policy) return 'missing';
+  if (!policy_matches_profile) return 'changed';
+  if (policy.coverage_through && policy.coverage_through < day) return 'ended';
+  if (day < policy.coverage_from) return 'scheduled';
+  return policy.direction === 'both' ? 'review' : 'partial';
+}
 
 export async function inspectRow(row: Row, head: Head) {
   const { record_sha256, ...entry } = row;

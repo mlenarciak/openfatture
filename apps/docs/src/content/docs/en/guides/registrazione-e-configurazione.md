@@ -67,3 +67,7 @@ Temporary answers belong to this browser tab and user. Return to the start to **
 On the summary, select the account that will own this business if you own several. Use the correction link to return to a field. Check identity, fiscal settings, stamp duty, IBAN and numbering before selecting **Create my business**. If the connection drops, look on **Home** for the new business before starting over.
 
 Creation clears the temporary answers. The workspace opens in test mode. Select **Create the first invoice**. For a forfettario profile, follow the [RF19 exercise](/docs/en/guides/forfettario/). You can review settings in **Profile**. Identity and numbering stay protected. If you cannot edit, check the selected business and your role. If someone else has saved changes, load the latest version and reapply only what you still need.
+
+## Before your first live invoice
+
+Before going live, [check preservation for each VAT number](/docs/en/guides/conservazione/). The guide covers the Italian Revenue Agency’s free service and how to check earlier invoices.

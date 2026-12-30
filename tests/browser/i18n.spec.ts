@@ -285,7 +285,7 @@ async function mockSignedIn(page: Page, options: { companies?: Company[]; readin
   const integrations: Integration[] = [
     { id: 'sdi-channel', name: 'Canale SdI · collaudo', status: 'not_configured', description: 'Ricezione SOAP sul canale di collaudo. Nessun invio reale da questa schermata.', capabilities: ['Fatture di test', 'Notifiche di test'], ...(options.readiness ? { operatorReadiness: readiness } : {}) },
     { id: 'sdicoop', name: 'Agenzia delle Entrate · SMTS', status: 'not_configured', description: 'Servizi massivi: richieste locali, nessun collegamento al canale accreditato.', capabilities: ['Download fatture', 'Corrispettivi', 'Elenchi bollo A/B'] },
-    { id: 'conservation', name: 'Conservazione digitale', status: 'unavailable', description: 'Conservazione a norma non attiva. Il backup dei file non sostituisce la conservazione.', capabilities: [] },
+    { id: 'conservation', name: 'Conservazione digitale', status: 'unavailable', description: 'Per la conservazione consigliamo il servizio gratuito dell’Agenzia delle Entrate, da attivare sul suo portale.', capabilities: [] },
   ];
   const bulkJobs = [{ id: 'job_001', type: 'invoice_download', dateFrom: '2026-10-01', dateTo: '2026-10-31', status: 'awaiting_configuration', createdAt: '2026-11-01T09:00:00.000Z', records: 0, message: 'Richiesta locale. Necessari canale SdICoop accreditato, certificati, deleghe e XML firmato. Nessuna richiesta inviata all’Agenzia.' }];
   await page.route(`${origin}/api/**`, async route => {
