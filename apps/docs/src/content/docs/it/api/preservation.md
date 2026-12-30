@@ -48,6 +48,18 @@ Un titolare o amministratore con accesso diretto può [registrare un’osservazi
 | `retrieved` | Indica l’impronta del pacchetto di distribuzione e in `retrieved_original_sha256` quella del file estratto. La seconda deve coincidere con quella dell’originale. Negli altri casi usa `null`. |
 | `disputed` | Segnala un problema con una prova precedente. Chiariscilo con il fornitore prima di un nuovo riscontro. |
 
+### Primo esito di esibizione AdE
+
+Per un originale senza osservazioni, con accordo `agenzia_entrate` già iniziato e copertura `included` o `backfill`, controlla `allowed_actions`. Puoi registrare direttamente `retrieved` oppure `retrieval_failed`. Il rapporto di versamento non è un prerequisito del registro per questo percorso. Conserva comunque tutte le prove disponibili.
+
+- In `deposit_reference` indica un codice interno stabile della pratica, senza dati personali. In `observed_on` indica la data effettiva del controllo, a partire dalla più recente tra `coverage_from` e `source_date`. Questo vale anche per il pregresso.
+- Per `retrieved` usa in `evidence_sha256` l’impronta del pacchetto di distribuzione verificato e confronta l’originale estratto. Per `retrieval_failed` usa l’impronta della comunicazione di anomalia e imposta `retrieved_original_sha256` a `null`. Una richiesta in lavorazione non è un errore.
+- La prova deve essere distinta dall’accordo e dall’originale. Non usare la ricevuta SdI. In caso di anomalia mantieni il codice per il successivo recupero. Se hai già registrato un esito, segui le azioni proposte dalla scheda.
+
+Per i servizi esterni e la gestione interna, la sequenza continua a partire da `submitted` o `receipt`. Per verificare questo percorso con un’esportazione recente, usa l’[esempio aggiornato](/docs/examples/preservation.mjs).
+
+### Rilettura e conflitti
+
 La stessa richiesta dello stesso operatore restituisce la voce già registrata. Dopo `409 preservation_changed` rileggi la scheda e la copertura. Un versamento in corso resta legato all’accordo iniziale anche dopo un cambio di fornitore. I due ambienti sono separati. In prova usa documenti fittizi.
 
 ## Esportare e controllare

@@ -51,6 +51,67 @@ test('the Profile guide estimates AdE dates locally, clears provider changes and
   expect(log.filter(entry => entry.method !== 'GET' && entry.path.startsWith('/v1/preservation'))).toEqual([]);
 });
 
+for (const locale of ['it', 'en'] as const) test(locale + ' records the first AdE package from the received original without a deposit report', async ({ team, page, request }) => {
+  const en = locale === 'en';
+  const file = await team.post('anna', '/test_helpers/received_invoices', {
+    sdi_id: '18201', sample: 'domestic', file_name: 'example.xml',
+  }, team.company);
+  const get = async (path: string) => {
+    const response = await request.get(team.api + '/v1' + path, { headers: {
+      authorization: 'Bearer user:anna', 'openfatture-company': team.company, 'openfatture-mode': 'test',
+    } });
+    expect(response.ok()).toBe(true);
+    return response.json();
+  };
+  await team.post('anna', '/preservation/policies', {
+    policy_token: (await get('/preservation')).policy_token, agreement_sha256: sha('demo agreement'),
+    direction: 'both', coverage_from: '2025-01-01', coverage_through: null, backfill_from: null,
+    provider: 'agenzia_entrate', provider_reference: 'agency-1', responsibility_reviewed: true,
+  }, team.company);
+  const bytes = Buffer.from((await get('/received_invoices/' + file.id + '/files/original')).content_base64, 'base64');
+  const sent: string[] = [];
+  page.on('request', req => {
+    if (req.url().includes('/v1/preservation') && req.method() === 'POST') sent.push(req.postData()!);
+  });
+  await team.browser(page, 'anna', locale);
+  await page.locator('.workspace-nav a[href="/ricevute"]').click();
+  await page.getByRole('button', { name: en ? 'Review' : 'Controlla', exact: true }).click();
+  await page.setViewportSize({ width: 360, height: 800 });
+  const panel = await open(page);
+  await expect(panel).toContainText(en ? 'wait for the outcome' : 'aspetta l’esito');
+  const action = panel.getByRole('combobox');
+  await action.selectOption('retrieval_failed');
+  await expect(panel.getByLabel(/Agency error notice|Comunicazione di anomalia/)).toBeVisible();
+  const code = panel.getByRole('textbox', { name: /Internal reference|Codice interno/ });
+  await code.fill('other-file');
+  await panel.locator('[name=evidence]').setInputFiles(synthetic('demo notice'));
+  await panel.getByRole('checkbox').check();
+  await action.selectOption('retrieved');
+  await expect(panel.getByRole('checkbox')).not.toBeChecked();
+  await expect(code).toHaveValue('');
+  await code.fill('case-2');
+  await panel.locator('[name=evidence]').setInputFiles(synthetic('demo agreement'));
+  await expect(panel.getByRole('alert')).toContainText(en ? 'differ from the agreement' : 'diverso dall’accordo');
+  await panel.locator('[name=evidence]').setInputFiles(synthetic('demo package'));
+  await panel.locator('[name=original]').setInputFiles(synthetic('wrong file'));
+  await expect(panel.getByRole('alert')).toContainText(en ? 'differs' : 'diverso');
+  await expect(panel.getByRole('checkbox')).toBeDisabled();
+  await panel.locator('[name=original]').setInputFiles(synthetic(bytes));
+  await panel.getByRole('checkbox').check();
+  await fits(page);
+  await inLanguage(page, locale, 'Agency retrieval');
+  await accessible(page, 'Agency retrieval');
+  await panel.locator('button[type=submit]').click();
+  await expect(panel).toContainText(en ? 'Entry 2 recorded' : 'Voce 2 registrata');
+  expect(sent).toHaveLength(1);
+  expect(JSON.parse(sent[0]!)).toMatchObject({
+    action: 'retrieved', deposit_reference: 'case-2', evidence_sha256: sha('demo package'), retrieved_original_sha256: sha(bytes),
+  });
+  expect(sent[0]).not.toMatch(/demo |private-test-file|base64/);
+  expect((await get('/preservation')).preservation_verified).toBe(false);
+  expect((await get('/preservation/records')).data.map((r: { observation?: { action: string } }) => r.observation?.action)).toEqual(['retrieved', undefined]);
+});
+
 for (const locale of ['it', 'en'] as const) test(locale + ' checks a supplier original locally and exports the preservation journal as an accountant', async ({ team, page, context, request }) => {
   const en = locale === 'en';
   const file = await team.post('anna', '/test_helpers/received_invoices', {

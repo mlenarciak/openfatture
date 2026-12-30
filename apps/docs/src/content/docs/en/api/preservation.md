@@ -48,6 +48,18 @@ A direct owner or administrator can [record an observation](/docs/en/api/operati
 | `retrieved` | Use the digest of the distribution package and `retrieved_original_sha256` of the exact extracted file. This second digest must match the workspace original. Use `null` at every other step. |
 | `disputed` | Record an issue with earlier evidence. Reconcile with the provider before a new observation. |
 
+### First Agency retrieval outcome
+
+For an original without observations, a started `agenzia_entrate` agreement and `included` or `backfill` coverage, check `allowed_actions`. You can start with `retrieved` or `retrieval_failed`. This journal path does not require a separate deposit report. Keep all available evidence.
+
+- Set `deposit_reference` to a stable internal case code without personal details. Use the actual check date in `observed_on`, on or after the later of `coverage_from` and `source_date`. This also applies to historical coverage.
+- For `retrieved` put the verified distribution package digest in `evidence_sha256` and compare the extracted original. For `retrieval_failed` use the Agency error notice digest and set `retrieved_original_sha256` to `null`. A pending request is still in progress.
+- The evidence must differ from the agreement and original. Never substitute an SdI receipt. After a failure keep the case code for a subsequent retrieval. If you have already recorded an outcome, follow the actions returned for that item.
+
+External and in-house processes still begin with `submitted` or `receipt`. Use the [updated example](/docs/examples/preservation.mjs) to check recent exports with Agency results.
+
+### Rereading after a conflict
+
 Repeating an identical request as the same operator returns the stored record. After `409 preservation_changed`, read the original and coverage again. A continuing deposit retains its initial agreement even if the current provider changes. Both modes are separate. Use synthetic proof in test.
 
 ## Export and verify

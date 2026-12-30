@@ -197,6 +197,81 @@ it('recommends a separate portal check for AdE, never a second deposit even outs
   expect(await planFor(t, file.id)).toMatchObject({ next_action: 'review_coverage', coverage: 'included', transfer: null });
 });
 
+it('records a first AdE package against the exact covered original, with no fabricated deposit or independent verification claim', async () => {
+  const t = await books();
+  await t.join(t.company, 'manager', 'admin');
+  const { id } = await t.incoming('12345672', 'generate', false);
+  const agreement = 'synthetic portal agreement';
+  const bundle = 'synthetic sealed package';
+  const bytes = Buffer.from((await t.get('/v1/received_invoices/' + id + '/files/original')).json().content_base64, 'base64');
+  await configure(t, { provider: 'agenzia_entrate', agreement_sha256: sha256(agreement) });
+  expect((await inspect(t, id)).allowed_actions).not.toContain('retrieved');
+  t.advance(1);
+  const view = await inspect(t, id);
+  expect(view).toMatchObject({ latest: null, coverage: 'backfill', allowed_actions: ['submitted', 'receipt', 'retrieved', 'retrieval_failed'] });
+  const result = { ...evidence(view, 'retrieved', 'exhibition-1'), observed_on: config.coverage_from, evidence_sha256: sha256(bundle) };
+  const headers = { ...t.keyFor('exports:read', 'invoices:read', 'received_invoices:read'),
+    'openfatture-company': t.company.id, 'openfatture-mode': 'test' };
+  expect((await t.post(observe(id), result, headers)).statusCode).toBe(403);
+  for (const invalid of [{ observed_on: day }, { evidence_sha256: sha256(agreement) }, { evidence_sha256: view.original_sha256 },
+    { retrieved_original_sha256: null }, { retrieved_original_sha256: sha256('wrong file') }, { evidence_reviewed: false }]) {
+    expect((await t.post(observe(id), { ...result, ...invalid })).statusCode).toBe(422);
+  }
+  const saved = await t.post(observe(id), result, t.as('manager'));
+  expect(saved.statusCode, saved.body).toBe(201);
+  expect(record.parse(saved.json())).toMatchObject({ sequence: 2, preservation_verified: false, observation: {
+    prior_observation: null, policy_sequence: 1, action: 'retrieved', retrieved_original_sha256: sha256(bytes),
+  } });
+  expect((await t.post(observe(id), result, t.as('manager'))).statusCode).toBe(200);
+  expect(await planFor(t, id)).toMatchObject({ next_action: 'review_existing', transfer: null, preservation_verified: false });
+  const head = await status(t);
+  const records = (await t.get(log)).json().data;
+  expect(records).toHaveLength(2);
+  const dir = await mkdtemp(join(tmpdir(), 'openfatture-agency-'));
+  try {
+    const journal = join(dir, 'journal.json');
+    const cli = fileURLToPath(new URL('../../docs/public/examples/preservation.mjs', import.meta.url));
+    const run = () => promisify(execFile)(process.execPath, [cli, 'verify', journal, head.root_sha256, dir], { env: {} });
+    await writeFile(journal, JSON.stringify({ head, records }));
+    for (const file of [agreement, bundle]) await writeFile(join(dir, sha256(file) + '.bin'), file);
+    await writeFile(join(dir, '2.original'), bytes);
+    expect(JSON.parse((await run()).stdout)).toMatchObject({ records: 2, checked_local_files: 3, preservation_verified: false });
+    await writeFile(join(dir, '2.original'), 'different extracted original');
+    await expect(run()).rejects.toThrow('digest differs');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+it('keeps the original AdE reference after an anomaly, blocks shortcuts after disputes and requires an eligible agreement', async () => {
+  const t = await books();
+  const { id } = await t.issue();
+  const agency = { provider: 'agenzia_entrate', coverage_from: day };
+  for (const policy of [{ provider: 'external' }, { provider: 'in_house' }, { ...agency, direction: 'received' },
+    { provider: 'agenzia_entrate', backfill_from: null }]) {
+    await configure(t, policy);
+    const view = await inspect(t, id);
+    for (const step of ['retrieval_failed', 'retrieved'] as const) {
+      expect(view.allowed_actions).not.toContain(step);
+      expect((await t.post(observe(id), evidence(view, step))).statusCode).toBe(409);
+    }
+  }
+  const { data } = await configure(t, agency);
+  const view = await inspect(t, id);
+  const failed = evidence(view, 'retrieval_failed', 'case-4');
+  expect((await t.post(observe(id), { ...failed, retrieved_original_sha256: view.original_sha256 })).statusCode).toBe(422);
+  expect((await t.post(observe(id), failed)).statusCode).toBe(201);
+  await configure(t, { coverage_from: day, provider_reference: 'another' });
+  const after = await inspect(t, id);
+  expect((await t.post(observe(id), evidence(after, 'retrieved', 'other'))).statusCode).toBe(422);
+  const recovered = await t.post(observe(id), evidence(after, 'retrieved', 'case-4'));
+  expect(recovered.statusCode).toBe(201);
+  expect(recovered.json().observation).toMatchObject({ policy_sequence: data.sequence, deposit_reference: 'case-4' });
+  expect((await t.post(observe(id), evidence(await inspect(t, id), 'disputed', 'case-4'))).statusCode).toBe(201);
+  await configure(t, agency);
+  const disputed = await inspect(t, id);
+  expect(disputed.allowed_actions).toEqual(['submitted', 'receipt']);
+  expect((await t.post(observe(id), evidence(disputed, 'retrieved'))).statusCode).toBe(409);
+});
+
 it('plans an exact external original with a stable identity but creates no deposit, dispatch, working XML or observation', async () => {
   const t = await books();
   const file = await t.incoming('12345676', 'generate', false);
