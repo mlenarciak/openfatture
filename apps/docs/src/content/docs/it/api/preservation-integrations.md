@@ -50,6 +50,8 @@ Il campo `coverage` usa la data del documento per emesse e importate e la data d
 
 ## Recuperare i byte esatti
 
+Il connettore prepara solo originali con estensione `.xml`. Per una busta firmata `.xml.p7m` o un formato non supportato, conserva il contenitore integro e concorda il percorso con il servizio. Non rinominare il file e non sostituirlo con una copia estratta. Se la data di transito SdI diverge dalla data del documento, mantieni i dati dell’accordo e riconcilia la differenza separatamente.
+
 Prima di condividere il file, riscontra partita IVA del cedente o del cessionario, direzione, identificativo SdI e nome originale su prove indipendenti. Per lo storico, l’ID può provenire da chi ha importato il file. Il solo recapito di una fattura nella propria area non dimostra che l’accordo attuale la copra. In caso di differenze, fermati.
 
 Usa `transfer.download_path` con una GET sullo stesso host API, verificando percorso e ID. `base64` identifica il campo `content_base64` del file ricevuto o dell’importazione all’indice zero. Per un’emessa reale il percorso identifica il tentativo e il suo `fiscal_original`. Evita l’XML di lavoro e la copia PDF.
@@ -72,6 +74,17 @@ L’esempio usa `invoice` in base64 e la variante `invoice_file_name` e `sdi_id`
 ### Servizi a pacchetti
 
 Con `generic` il file contiene `file.content_base64`, nome e ID SdI. Prepara poi il pacchetto di versamento secondo il contratto. Per esempio, l’[allegato tecnico di LegalDoc](https://www.infocert.it/pdf/conservazione/Allegato-Tecnico-LegalDoc.pdf#page=8) descrive documenti, metadati, controlli e restituzione dell’indice. Concorda classe documentale, formati, canale, firme, gestione degli scarti, rapporto e pacchetto di distribuzione. Il JSON generico è un input per l’adattatore. Nessun servizio terzo è attivato o collaudato da questa guida.
+
+## Prima di passare in produzione
+
+Prova il tuo adattatore con dati fittizi nell’ambiente di prova del fornitore, se disponibile. Concorda come verificare le funzioni che il fornitore offre soltanto in produzione.
+
+| Prova | Risultato da ottenere |
+| --- | --- |
+| Fattura emessa e fattura ricevuta | Due importazioni distinte nella partita IVA corretta, nessun invio allo SdI. |
+| Risposta persa o evento ripetuto | Recuperi il riferimento già assegnato e impedisci un secondo versamento. |
+| Rifiuto e successiva correzione | Mantieni il primo esito, tracci la correzione e distingui il nuovo tentativo. |
+| Esibizione ed esportazione di fine contratto | Recuperi originali, prove e indici, verifichi le firme con gli strumenti previsti e confronti i byte degli originali. |
 
 ## Evitare duplicati e chiudere la verifica
 
