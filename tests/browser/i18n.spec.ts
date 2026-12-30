@@ -14,6 +14,14 @@ const config = {
 async function publicConfig(page: Page) {
   await page.route('**/config.json', route => route.fulfill({ json: config }));
 }
+
+async function watchPublicPages(page: Page) {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await publicConfig(page);
+  return errors;
+}
+
 // Navigation links by their label (the channels link also carries an "API" badge).
 const navLink = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name: new RegExp(`^${name}`) });
 /** WCAG 1.4.10: no horizontal scrolling (the page is no wider than the viewport). */
@@ -38,15 +46,17 @@ async function dialog(page: Page, locale: Locale, open: () => Promise<void>, whe
 
 for (const locale of ['it', 'en'] as const) {
   const copy = screens[locale];
+  const sourceLabel = locale === 'it' ? 'Codice sorgente (AGPLv3)' : 'Source code (AGPLv3)';
+  const legal = locale === 'it'
+    ? { footer: 'Informazioni legali', pages: { 'Informativa privacy': '/privacy', 'Termini di servizio': '/termini', 'Accordo sul trattamento dei dati (DPA)': '/dpa', 'Informativa sui cookie': '/cookie' }, titles: ['Informativa privacy', 'Termini di servizio', 'Accordo sul trattamento dei dati', 'Informativa sui cookie'], draft: 'Bozza in attesa di revisione legale', missing: '[da completare: denominazione del titolare]', version: (date: string) => `Versione del ${date}`, dates: { privacy: '7 dicembre 2026', terms: '7 dicembre 2026', dpa: '7 dicembre 2026', cookie: '8 dicembre 2026' }, status: 'Stato del servizio' }
+    : { footer: 'Legal information', pages: { 'Privacy notice': '/privacy', 'Terms of service': '/termini', 'Data processing agreement (DPA)': '/dpa', 'Cookie notice': '/cookie' }, titles: ['Privacy notice', 'Terms of service', 'Data processing agreement', 'Cookie notice'], draft: 'Draft awaiting legal review', missing: '[to be completed: name of the controller]', version: (date: string) => `Version of ${date}`, dates: { privacy: '7 December 2026', terms: '7 December 2026', dpa: '7 December 2026', cookie: '8 December 2026' }, status: 'Service status' };
   test.describe(`every screen in ${locale === 'it' ? 'Italian' : 'English'}`, () => {
     // The browser's language does not choose the app's (Italian first): an English page is one the visitor chose.
     test.use({ locale: locale === 'it' ? 'it-IT' : 'en-GB' });
     test.beforeEach(async ({ page }) => { if (locale === 'en') await chooseLanguage(page, 'en'); });
 
-    test(`public pages, the demo workspace and every dialog are translated and pass axe (${locale})`, async ({ page }) => {
-      const errors: string[] = [];
-      page.on('pageerror', error => errors.push(error.message));
-      await publicConfig(page);
+    test(`public pages and the demo workspace are translated and pass axe (${locale})`, async ({ page }) => {
+      const errors = await watchPublicPages(page);
       await page.goto('/');
       await expect(page.locator('html')).toHaveAttribute('lang', locale);
       await expect(page.getByRole('button', { name: copy.other })).toBeVisible();
@@ -64,6 +74,13 @@ for (const locale of ['it', 'en'] as const) {
         await inLanguage(page, locale, name);
         await accessible(page, name);
       }
+      expect(errors).toEqual([]);
+    });
+
+    test(`demo dialogs, notifications and unknown routes are translated and pass axe (${locale})`, async ({ page }) => {
+      const errors = await watchPublicPages(page);
+      await page.goto('/');
+      await page.getByRole('button', { name: copy.try }).first().click();
       await navLink(page, copy.nav[1]).click();
       await dialog(page, locale, () => page.getByRole('button', { name: copy.newDocument }).click(), 'new document dialog');
       await dialog(page, locale, () => page.getByRole('button', { name: copy.openDocument }).first().click(), 'document dialog');
@@ -96,15 +113,11 @@ for (const locale of ['it', 'en'] as const) {
       expect(errors).toEqual([]);
     });
 
-    test(`the legal pages are linked from every public screen, translated, readable at 320 px and pass axe (${locale})`, async ({ page }) => {
-      const legal = locale === 'it'
-        ? { footer: 'Informazioni legali', pages: { 'Informativa privacy': '/privacy', 'Termini di servizio': '/termini', 'Accordo sul trattamento dei dati (DPA)': '/dpa', 'Informativa sui cookie': '/cookie' }, titles: ['Informativa privacy', 'Termini di servizio', 'Accordo sul trattamento dei dati', 'Informativa sui cookie'], draft: 'Bozza in attesa di revisione legale', missing: '[da completare: denominazione del titolare]', version: (date: string) => `Versione del ${date}`, dates: { privacy: '7 dicembre 2026', terms: '7 dicembre 2026', dpa: '7 dicembre 2026', cookie: '8 dicembre 2026' }, status: 'Stato del servizio' }
-        : { footer: 'Legal information', pages: { 'Privacy notice': '/privacy', 'Terms of service': '/termini', 'Data processing agreement (DPA)': '/dpa', 'Cookie notice': '/cookie' }, titles: ['Privacy notice', 'Terms of service', 'Data processing agreement', 'Cookie notice'], draft: 'Draft awaiting legal review', missing: '[to be completed: name of the controller]', version: (date: string) => `Version of ${date}`, dates: { privacy: '7 December 2026', terms: '7 December 2026', dpa: '7 December 2026', cookie: '8 December 2026' }, status: 'Service status' };
-      const errors: string[] = [];
-      page.on('pageerror', error => errors.push(error.message));
-      await publicConfig(page);
+    test(`the public footer links to source and translated legal pages that pass axe (${locale})`, async ({ page }) => {
+      const errors = await watchPublicPages(page);
       await page.goto('/');
       const footer = page.getByRole('navigation', { name: legal.footer });
+      await expect(footer.getByRole('link', { name: sourceLabel, exact: true })).toHaveAttribute('href', 'https://github.com/mlenarciak/openfatture');
       for (const [name, href] of [...Object.entries(legal.pages), [legal.status, '/status']]) await expect(footer.getByRole('link', { name, exact: true })).toHaveAttribute('href', href!);
       await footer.getByRole('link', { name: Object.keys(legal.pages)[0]!, exact: true }).click();
       for (const [index, route] of Object.values(legal.pages).entries()) {
@@ -118,6 +131,11 @@ for (const locale of ['it', 'en'] as const) {
         await inLanguage(page, locale, route);
         await accessible(page, route);
       }
+      expect(errors).toEqual([]);
+    });
+
+    test(`legal pages reflow at 320 px, recover from errors and show an accessible status page (${locale})`, async ({ page }) => {
+      const errors = await watchPublicPages(page);
       await page.setViewportSize({ width: 320, height: 720 });
       for (const route of Object.values(legal.pages)) {
         await page.goto(route);
@@ -158,7 +176,8 @@ for (const locale of ['it', 'en'] as const) {
       await mockSignedIn(page, {});
       await page.goto('/');
       await expect(page.getByRole('heading', { level: 1, name: copy.headings[0] })).toBeVisible();
-      const footer = page.getByRole('navigation', { name: locale === 'it' ? 'Informazioni legali' : 'Legal information' });
+      const footer = page.getByRole('navigation', { name: legal.footer });
+      await expect(footer.getByRole('link', { name: sourceLabel, exact: true })).toHaveAttribute('href', 'https://github.com/mlenarciak/openfatture');
       await footer.getByRole('link', { name: locale === 'it' ? 'Termini di servizio' : 'Terms of service', exact: true }).click();
       await expect(page.getByRole('heading', { level: 1, name: locale === 'it' ? 'Termini di servizio' : 'Terms of service', exact: true })).toBeVisible();
       await expect(page.getByRole('link', { name: locale === 'it' ? 'Accedi' : 'Sign in' })).toHaveCount(0);

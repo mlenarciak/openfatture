@@ -15,6 +15,8 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Separator } from '@/components/ui/separator';
 
+const sourceUrl = 'https://github.com/mlenarciak/openfatture';
+
 function initialTheme() {
   try { const stored = localStorage.getItem('openfatture.theme'); if (stored === 'dark' || stored === 'light') return stored; } catch { /* Optional preference storage. */ }
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -68,7 +70,14 @@ function PublicFooter() {
 /** The legal pages and the status page, on every public screen and in the workspace footer (PR-24, plan §2.1.1). */
 export function LegalLinks() {
   const { t } = useI18n();
-  return <nav className="legal-links" aria-label={t('legal.footer')}><a href={LEGAL_PATHS.privacy}>{t('legal.documents.privacy')}</a><a href={LEGAL_PATHS.terms}>{t('legal.documents.terms')}</a><a href={LEGAL_PATHS.dpa}>{t('legal.documents.dpa')}</a><a href={LEGAL_PATHS.cookie}>{t('legal.documents.cookie')}</a><a href="/status">{t('legal.status')}</a></nav>;
+  return <nav className="legal-links" aria-label={t('legal.footer')}>
+    <a href={LEGAL_PATHS.privacy}>{t('legal.documents.privacy')}</a>
+    <a href={LEGAL_PATHS.terms}>{t('legal.documents.terms')}</a>
+    <a href={LEGAL_PATHS.dpa}>{t('legal.documents.dpa')}</a>
+    <a href={LEGAL_PATHS.cookie}>{t('legal.documents.cookie')}</a>
+    <a href="/status">{t('legal.status')}</a>
+    <a href={sourceUrl} rel="noreferrer">{t('public.footer.source')}</a>
+  </nav>;
 }
 /** A page anyone reads, signed in or not (the legal pages): skip link, header, the given main content, footer. */
 export function PublicPage({ children }: { children: ReactNode }) {
@@ -99,7 +108,12 @@ function Landing() {
   return <main id="public-content" className="landing">
     <section className="landing-hero">
       <div className="hero-copy">
-        <span className="eyebrow"><span className="badge-dot" />{t('public.hero.badge')}</span>
+        <div className="hero-context">
+          <span className="eyebrow"><span className="badge-dot" />{t('public.hero.badge')}</span>
+          <a className="hero-source" href={sourceUrl} rel="noreferrer">
+            {t('public.hero.source')} <ArrowUpRight size={14} aria-hidden="true" />
+          </a>
+        </div>
         <h1><Trans k="public.hero.title" components={{ br: <br />, accent: <span /> }} /></h1>
         <p>{t('public.hero.lead')}</p>
         <div className="hero-actions">

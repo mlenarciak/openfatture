@@ -1,8 +1,18 @@
 # OpenFatture
 
-OpenFatture is an Italian invoicing workspace with a React app, a Fastify API, shared TypeScript contracts and AWS CDK infrastructure. The RF19 workspace supports a complete **test** invoice from setup through simulated SdI delivery and correction.
+OpenFatture is an **open-source** Italian invoicing workspace with a React app, a Fastify API, shared TypeScript contracts and AWS CDK infrastructure. The RF19 workspace supports a complete **test** invoice from setup through simulated SdI delivery and correction.
+
+OpenFatture è un progetto open source per la fatturazione elettronica in Italia. Il codice è disponibile con [licenza GNU AGPLv3](LICENSE).
 
 [Guida in italiano](apps/docs/src/content/docs/it/guides/forfettario.md) · [English walkthrough](apps/docs/src/content/docs/en/guides/forfettario.md) · [API quickstart](apps/docs/src/content/docs/en/api/quickstart.mdx) · [OpenAPI](openapi/openapi.v1.yaml) · [Deployment record](docs/deployment.md)
+
+## License and source
+
+The [source code](https://github.com/mlenarciak/openfatture) is licensed under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). This covers the application, services, libraries, integration examples and deployment code. The software is distributed without warranty as described in the license.
+
+Third-party materials retain their own terms, including the [DM Sans](apps/web/public/fonts/dmsans-OFL.txt) and [Manrope](apps/web/public/fonts/manrope-OFL.txt) fonts, the [W3C signature schema](packages/fatturapa/references/W3C-SOFTWARE-LICENSE.txt) and the [official exchange specifications](docs/references/fatturapa/README.md). The [terms of the hosted service](https://openfatture.com/termini) are separate.
+
+Use synthetic examples in issues and pull requests. Keep invoices, fiscal identifiers, identity documents, keys and credentials private. See [SECURITY.md](SECURITY.md) for private reporting.
 
 ## Try the product
 
@@ -60,18 +70,18 @@ For one local demo company, run:
 MULTI_TENANT=false SELF_HOSTED_COMPANY_ID=company_demo npm run dev
 ```
 
-Also set `features.multiTenant` to `false` in `apps/web/public/config.json` to hide company switching. For AWS, CDK generates matching frontend/backend settings:
+Also set `features.multiTenant` to `false` in `apps/web/public/config.json` to hide company switching. For AWS, CDK generates matching frontend and backend settings. Replace `openfatture-dev` with your own development profile in the examples below.
 
 ```sh
-AWS_PROFILE=dlt npm run infra:synth -- -c stage=dev
-AWS_PROFILE=dlt npm run infra:synth -- -c stage=dev -c multiTenant=false -c selfHostedCompanyId=company_acme
+AWS_PROFILE=openfatture-dev npm run infra:synth -- -c stage=dev
+AWS_PROFILE=openfatture-dev npm run infra:synth -- -c stage=dev -c multiTenant=false -c selfHostedCompanyId=company_acme
 ```
 
 Build the web assets before synthesizing. A single-company deployment still requires authentication and membership in its pinned company. Changing the flag does not migrate or delete data.
 
 ## Deploy on AWS
 
-The reviewed target is the `dlt` AWS profile in **eu-south-1 (Milan)**. The new application uses its own resources and does not depend on the existing DLT MySQL database or VPC.
+The hosted service runs in **eu-south-1 (Milan)**. For your own deployment, substitute a profile for an AWS account you control. Review the selected account, region and CDK plan before deploying.
 
 ```mermaid
 flowchart LR
@@ -92,14 +102,14 @@ flowchart LR
   Receiver --> Inbox["Isolated encrypted TEST inbox"]
 ```
 
-Read the [AWS review](docs/aws-review.md) for the initial account inspection, the [deployment record](docs/deployment.md) for the live production service, and the [deployment runbook](infra/README.md) for deployment and operations. The repository's CI checks and synthesizes without deploying.
+Read the [AWS architecture overview](docs/aws-review.md) for the deployment model, the [deployment record](docs/deployment.md) for the live production service, and the [deployment runbook](infra/README.md) for deployment and operations. The repository's CI checks and synthesizes without deploying.
 
 ```sh
 npm run check
-AWS_PROFILE=dlt AWS_REGION=eu-south-1 npm run infra:synth -- -c stage=dev
-AWS_PROFILE=dlt AWS_REGION=eu-south-1 npm run infra:diff -- -c stage=dev
+AWS_PROFILE=openfatture-dev AWS_REGION=eu-south-1 npm run infra:synth -- -c stage=dev
+AWS_PROFILE=openfatture-dev AWS_REGION=eu-south-1 npm run infra:diff -- -c stage=dev
 # After reviewing bootstrap permissions and the diff:
-AWS_PROFILE=dlt AWS_REGION=eu-south-1 npm run infra:deploy -- -c stage=dev
+AWS_PROFILE=openfatture-dev AWS_REGION=eu-south-1 npm run infra:deploy -- -c stage=dev
 ```
 
 The deployment outputs the web URL, API URLs, user pool and table identifiers. For the RF19 workspace, follow [hosted sign-up and onboarding](apps/docs/src/content/docs/en/guides/registrazione-e-configurazione.md). The [operator provisioning commands](apps/api/README.md) create legacy `/api` companies and memberships. Keep demonstration invoices out of production.

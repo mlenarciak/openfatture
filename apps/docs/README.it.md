@@ -32,7 +32,7 @@ Anche `npm run build` e `npm run check` dalla radice costruiscono la documentazi
 - Una pagina che espone regole fiscali o procedure ufficiali ha `fiscal: true`, `last_reviewed: AAAA-MM-GG` e `sources:` (l'elenco degli URL ufficiali su cui è stata verificata). `npm run docs:site` fallisce per una pagina fiscale senza questi campi, e quando una pagina e la sua traduzione non concordano su `fiscal` (piano §6).
 - `migrated_from` indica il file del repository da cui una pagina è stata spostata. Una pagina migrata da riscrivere porta l'avviso «Da aggiornare» (`banner.content`).
 - Ogni tabella sta in una regione con un nome, che riceve il focus da tastiera e scorre in orizzontale quando la tabella è più larga della pagina (`src/docs-markdown.ts`, `src/styles/docs.css`). Parole e codici non vanno mai a capo al loro interno. I blocchi di codice vanno a capo invece di scorrere.
-- Finché il repository è privato (`REPOSITORY_PUBLIC` in `astro.config.mjs`), le pagine non hanno il link di modifica né l'icona GitHub, e i link al repository diventano testo semplice: per i lettori risponderebbero 404. L'intestazione di ogni pagina rimanda all'app.
+- L’intestazione rimanda all’app e a [GitHub](https://github.com/mlenarciak/openfatture). I link di modifica aprono il file corrispondente sul ramo `main`. Per un’installazione con repository privato, imposta `REPOSITORY_PUBLIC` su `false` in `astro.config.mjs` per nascondere i link al repository.
 - A Starlight mancano alcuni testi dell'interfaccia in italiano, come quelli della finestra di ricerca. Sono in `src/content/i18n/it.json`.
 
 ## Pagine generate

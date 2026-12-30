@@ -10,11 +10,11 @@ The server certificate chain and `sdi.openfatture.com` hostname validate against
 
 One isolated ECS diagnostic task subsequently used that same reviewed image and task role to put a **120-byte synthetic marker** under `test/dlt-viaggi/diagnostics/storage-f28d48ca-190d-4968-8d12-8a20dbb6d3ae.json`. The SSE-KMS conditional PUT returned 200; repeating the identical conditional PUT returned 412 `PreconditionFailed`. Read-only metadata inspection confirmed the exact inbox KMS key and SHA256 `b6e02b1d5febf75ac26bff4d96662f5e1ddd8a83e11d5b149cc932417f693bd8`. The diagnostic task stopped with exit code 0. This verifies actual S3/KMS access and conditional-write behavior; it is **not a SOAP exchange or SdI ACK** and did not change the running receiver, trust or peer pin.
 
-During review, IAM principal simulation returned an inherited region-SCP denial. Read-only Organizations inspection established that this deployment account is the management account; [SCPs do not restrict its roles](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html). The actual same-role diagnostic write succeeded. No organization, IAM or bucket policies were broadened to resolve the simulator result.
+The [production runbook](SDI-PRODUCTION.md) covers the shared public CA bundle, production routes and independent leaf checks.
 
-The production profile now pins a shared public CA bundle at `sdi/shared/trust/9aa1616b2a11d2cd13212ec752d893c5e76d3289dd51141cc97102e354e1e1f0.pem`, version `xzdM4tUHxR4LJxeS5eSXK722qsx_34wd`. The [production runbook](SDI-PRODUCTION.md) covers the new routes and the independent leaf checks. The following paragraph records the historical TEST deployment.
+The [reviewed deployment profile](deploy/prod.context.json) pins `sdiServerCertificateArn` and `sdiTruststoreBucketName`. Use these fields with `sdiTruststoreKey` and `sdiTruststoreVersion` to identify the public trust bundle. Keep the corresponding private keys outside Git and the image.
 
-The reviewed deployment uses regional server certificate `arn:aws:acm:eu-south-1:509581811464:certificate/3c4ef5e2-2edb-4755-94a4-a361c57a5055`, CA bucket `openfatture-prod-data-artifacts82dd59a1-sfgvyr7v8iwc`, key `sdi/test/trust/CAEntratetest.pem`, version `.DYupDvuWmH9ptSjll9RAK04mUqUq7GG`, and provider context `dlt-viaggi`. The inbox is `openfatture-prod-sditest-inboxa8e05dc3-ibbvxzjmzzqn`. These are resource identifiers and public trust metadata; private certificate keys are not in the repository or container.
+The certificate and trust store coordinate checksum is `9d2fd66d8091e695d2ea4498dd6ca2cef76b3ba6912c1b8f6ff5271e3c5df276`. It covers the four profile values above in that order. The profile test checks the SHA-256 of their compact JSON array. Review a new certificate or bundle and update the checksum at the same time as the profile.
 
 ## Trust and certificate prerequisites
 

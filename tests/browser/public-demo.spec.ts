@@ -14,6 +14,28 @@ async function accessible(page: Page) {
   expect(result.violations.map(({ id, nodes }) => ({ id, nodes: nodes.map(node => ({ target: node.target, reason: node.failureSummary })) }))).toEqual([]);
 }
 
+test('the homepage links to the repository in both languages without contacting GitHub on load', async ({ page }) => {
+  const outbound: string[] = [];
+  await page.route('https://github.com/**', route => {
+    outbound.push(route.request().url());
+    return route.abort();
+  });
+  await publicConfig(page, false);
+  await page.goto('/');
+  const repository = 'https://github.com/mlenarciak/openfatture';
+  const link = page.getByRole('main').getByRole('link', { name: 'Open source su GitHub' });
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('href', repository);
+  await expect(link).toHaveAttribute('rel', 'noreferrer');
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.getByRole('button', { name: /English/ }).click();
+  const english = page.getByRole('link', { name: 'Open source on GitHub' });
+  await expect(english).toBeVisible();
+  await expect(english).toHaveAttribute('href', repository);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(outbound).toEqual([]);
+});
+
 test('public landing, mobile login and both themes are accessible', async ({ page }) => {
   await publicConfig(page);
   await page.goto('/');

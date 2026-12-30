@@ -52,7 +52,7 @@ Il piano conta **61 PR in 13 ondate**. Ogni PR lascia `main` verde e rilasciabil
 - **Partenza:** `git fetch origin` e un branch da `origin/main`; `npm run baseline` (PR-02) fallisce se il branch non discende da `origin/main` o se ci sono modifiche estranee.
 - **Branch e descrizione:** branch `feat/pr-NN-<slug>`, un worktree per PR. La descrizione contiene: obiettivo, ambito, fuori ambito, rilievi della revisione affrontati, fonti fiscali, prove dei test, **impatto sul deploy** (sintesi del diff CloudFormation, checklist delle risorse con stato, approvazione del proprietario sì/no), documentazione IT/EN.
 - **Dimensione:** obiettivo ≤ 800 righe modificate, esclusi file generati, fixture e lockfile.
-- **Prima del merge:** CI verde (`npm run check`, build Docker, `sdi:check`, `test:integration`, `infra:synth` con il test dei cicli tra stack, e2e, più i controlli che arrivano nel tempo) e una revisione avversariale completata e risolta. Finché il repository è privato questi controlli sono procedurali e obbligatori ([ADR-0011](adr/0011-procedural-merge-gating.md)).
+- **Prima del merge:** CI verde (`npm run check`, build Docker, `sdi:check`, `test:integration`, `infra:synth` con il test dei cicli tra stack, e2e, più i controlli che arrivano nel tempo) e una revisione avversariale completata e risolta. La protezione di `main` richiede una pull request aggiornata, i controlli superati e le discussioni risolte ([ADR-0011](adr/0011-procedural-merge-gating.md)).
 - **Lockfile:** i conflitti si risolvono con rebase e `npm install`, mai a mano. La CI usa `npm ci --ignore-scripts` (da PR-02 per il workflow principale).
 - **Feature flag:** ogni flusso visibile che attraversa più PR sta dietro un flag in `config.json`, così `main` non mostra mai un percorso a metà.
 - **Contenuti fiscali:** ogni regola ha una citazione nel codice (`source_url`) e un test; le voci [U] compaiono nel registro e nell'interfaccia.
@@ -91,7 +91,7 @@ Il testo di riferimento è la sezione [Deploy boundary](deployment.md#deploy-bou
 | [0008](adr/0008-aruba-callbacks-rest-api-to-s3.md) | Notifiche Aruba tramite REST API che scrive direttamente su S3 | Accettata |
 | [0009](adr/0009-sdi-test-stack-and-desired-count.md) | Si mantiene lo stack SdI TEST, con controllo del numero di task | Accettata |
 | [0010](adr/0010-docs-path-and-regional-rest-api.md) | Documentazione su `openfatture.com/docs` con CSP a hash; API su REST API regionale con WAF | Accettata |
-| [0011](adr/0011-procedural-merge-gating.md) | Controlli prima del merge procedurali finché il repository è privato | Accettata |
+| [0011](adr/0011-procedural-merge-gating.md) | Protezione del ramo `main` e revisione delle modifiche | Accettata |
 | [0012](adr/0012-no-fatture-in-cloud-api.md) | Nessun uso delle API di Fatture in Cloud; migrazione solo tramite file | Accettata |
 | [0013](adr/0013-money-as-decimal-strings.md) | Importi come stringhe decimali nell'API, interi BigInt all'interno | Accettata |
 | [0014](adr/0014-versioned-rule-packs.md) | Parametri fiscali in *rule pack* versionati, mai nel codice dei gestori | Accettata |
@@ -102,7 +102,7 @@ Il testo di riferimento è la sezione [Deploy boundary](deployment.md#deploy-bou
 | [0019](adr/0019-invite-only-sign-up.md) | Registrazione solo su invito fino a onboarding, pagine legali e decisione sull'account | Accettata |
 | [0020](adr/0020-session-token-handler.md) | Gestore di sessione con cookie di refresh HttpOnly cifrato | Accettata |
 | [0021](adr/0021-storage-classes-and-retention.md) | Classi di archiviazione: blocco solo per gli originali fiscali live | Accettata |
-| [0022](adr/0022-licence-and-publication.md) | Licenze Apache-2.0 / AGPL-3.0-or-later; repository pubblico dopo M1 | **Proposta: decide il proprietario** |
+| [0022](adr/0022-licence-and-publication.md) | Codice OpenFatture con licenza GNU AGPL versione 3 (`AGPL-3.0-only`) | Accettata |
 | [0023](adr/0023-npm-scope-and-publishing.md) | Scope npm `@openfatture`, pubblica solo il proprietario | **Proposta: decide il proprietario** |
 | [0024](adr/0024-cli-binary-name.md) | Comando della CLI `ofa` (nome di lavoro) | **Proposta: decide il proprietario** |
 | [0025](adr/0025-pilot-pricing.md) | Gratis durante la fase pilota; costo Aruba per cedente a carico dell'operatore | **Proposta: decide il proprietario** |
@@ -115,9 +115,9 @@ Gli agenti non possono risolvere queste voci; ognuna blocca solo la parte che la
 - **Aruba:** credenziali DEMO, tier del Premium, modello commerciale per clienti terzi, semantica del codice 0034, destino delle fatture che arrivano a `KRRH6B9` prima che il cedente sia attivo.
 - **Certificato SdI TEST** sostitutivo, dal kit di accreditamento.
 - **Account AWS** (ADR-0001), prima di aprire le registrazioni.
-- **Legale:** il soggetto che gestisce `openfatture.com` (titolare del trattamento), la proprietà dei dati nella Route A, l'adeguatezza della verifica dell'operatore, la licenza e i termini per i contributori.
+- **Legale:** il soggetto che gestisce `openfatture.com` (titolare del trattamento), la proprietà dei dati nella Route A, l'adeguatezza della verifica dell'operatore e i termini per i contributori.
 - **Commercialista:** conferma dei valori predefiniti incerti U-01…U-25, prima dei percorsi automatici live.
-- **Proprietario:** licenza e pubblicazione, organizzazione npm, nome della CLI, prezzo della fase pilota (ADR-0022…0025), email degli allarmi e casella di supporto.
+- **Proprietario:** pubblicazione su npm, nome della CLI, prezzo della fase pilota (ADR-0023…0025), email degli allarmi e casella di supporto.
 
 ## Definizione di "fatto" per la v1 (in breve)
 

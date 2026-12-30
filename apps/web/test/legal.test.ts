@@ -124,7 +124,7 @@ describe('the static pages', () => {
   const publicDir = path.resolve(__dirname, '../public');
   it('security.txt (RFC 9116): a working contact, the canonical URL, and an expiry within a year that has not passed', () => {
     const fields = new Map(readFileSync(path.join(publicDir, '.well-known/security.txt'), 'utf8').split('\n').filter(line => line && !line.startsWith('#')).map(line => [line.split(':')[0]!, line.slice(line.indexOf(':') + 1).trim()]));
-    // The repository is private, so a GitHub security-advisory URL would not reach anyone: the mailbox (PR-45).
+    // SECURITY.md and security.txt share the same private reporting channel.
     expect(fields.get('Contact')).toBe('mailto:security@openfatture.com');
     expect(fields.get('Canonical')).toBe('https://openfatture.com/.well-known/security.txt');
     const expires = Date.parse(fields.get('Expires')!);

@@ -125,7 +125,8 @@
     "footer": {
       "tagline": "Italian e-invoicing for VAT holders.",
       "guide": "Guide for companies",
-      "independent": "Independent project · Openfatture"
+      "independent": "Independent project · Openfatture",
+      "source": "Source code (AGPLv3)"
     },
     "demo": {
       "try": "Try the demo",
@@ -133,6 +134,7 @@
     },
     "hero": {
       "badge": "E-invoicing · Italy",
+      "source": "Open source on GitHub",
       "title": "Your invoice,<br/><accent>explained.</accent>",
       "lead": "On Italy’s flat-rate scheme? Start with your fee, check stamp duty and contributions, then validate the XML before simulating delivery.",
       "signIn": "Open your workspace",

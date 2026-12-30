@@ -1,6 +1,6 @@
 # AWS deployment
 
-The default target is the DLT account through profile `dlt`, Region `eu-south-1` (Milan). This creates an isolated application. It does not modify the existing DLT VPC, MySQL RDS, frontends, or the Robytour account.
+The hosted service runs in Milan (`eu-south-1`). The examples use the profile name `dlt`. Substitute your own development profile, verify the target account and review the plan before you create resources.
 
 The Data and App stacks separate retained records from application code. The optional Identity stack holds the [mail identity](#mail-identity) and the sign-in pool. DynamoDB has point-in-time recovery and deletion protection. The [storage buckets](#storage-buckets) are private, encrypted and retained. The v1 ledger uses versioned per-record updates and an outbox with a dead-letter queue.
 
@@ -29,7 +29,7 @@ The initial review found no `CDKToolkit` stack in Milan. The account was subsequ
 
 ```sh
 cd infra
-AWS_PROFILE=dlt npx cdk bootstrap aws://509581811464/eu-south-1 --termination-protection
+AWS_PROFILE=dlt npx cdk bootstrap "aws://${AWS_ACCOUNT_ID:?Set the reviewed development account}/eu-south-1" --termination-protection
 AWS_PROFILE=dlt npm run diff -- -c stage=dev -c alarmEmail=you@example.com
 AWS_PROFILE=dlt npm run deploy -- -c stage=dev -c alarmEmail=you@example.com
 ```

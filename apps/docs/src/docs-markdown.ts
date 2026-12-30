@@ -2,7 +2,7 @@
  * A Sätteri hast plugin for the docs content pages (astro.config.mjs):
  * - a Markdown link from a page of one locale to a page of the other gets `hreflang`, so browsers and assistive
  *   technology know the target is in another language (the link text itself says "(in inglese)" / "(in Italian)");
- * - while the repository is private, links into it would answer 404 to every reader: they become plain text;
+ * - on private deployments, repository links render as plain text so visitors never follow inaccessible links;
  * - every table sits in a named, focusable region that scrolls sideways when the table is wider than the page, so
  *   words and codes never break inside (axe "scrollable-region-focusable", WCAG 2.1.1; src/styles/docs.css).
  * Links written as inline HTML are left as they are: they carry their own `lang` and `hreflang`.

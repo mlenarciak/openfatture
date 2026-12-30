@@ -16,7 +16,7 @@ Production is empty today: 0 Cognito users and 0 DynamoDB items. Moving now cost
 
 1. Build and run the **invite-only pilot** in the current account.
 2. The owner decides on a **dedicated member account before the sign-up gate opens** (OPS-F). The gate cannot open without this decision (ADR-0019).
-3. Everything stays **account-portable**: a non-secret context profile (`infra/deploy/prod.context.json`, PR-02), and no hard-coded account IDs or ARNs in source code or in the published planning docs (the roadmap and the ADRs, enforced by `npm run docs:check`). The existing operator records (`docs/deployment.md`, `docs/aws-review.md`, `infra/README.md`, `infra/SDI-TEST-GATEWAY.md`) and the CDK context cache `infra/cdk.context.json` still name the account; they are cleaned in the review before the repository goes public ([ADR-0022](0022-licence-and-publication.md)).
+3. The [deployment profile](../../infra/deploy/prod.context.json) pins non-secret target identifiers. Keep operator inventory and account details out of documentation and examples. The [publication decision](0022-licence-and-publication.md) describes the scope of the public tree.
 4. If production moves later, users move with a **Cognito user-migration trigger** in the new account, which authenticates against the old pool on first sign-in. With an invite-only pool this touches a handful of users (roadmap [§4.7](../roadmap.md#47-identity-cognito-v2-and-the-session-token-handler-decisions-d-04-d-19-d-20)).
 
 ## Consequences

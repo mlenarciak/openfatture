@@ -143,15 +143,11 @@ Public self-registration is disabled. An administrator email and verified compan
 
 ## Registered domain: openfatture.com
 
-**openfatture.com is registered in the DLT AWS account.** Route 53 Domains completed registration operation `9a4769e4-32d2-4de4-b73f-eed9de188c62` on 12 November 2026 for one year at **USD 16**. The domain expires on **12 November 2027**; automatic renewal and registrar contact privacy are enabled. The legal registrant is DLT Viaggi S.r.l. No private address, phone number or registrar contact details are stored in this repository.
+**openfatture.com is registered by DLT Viaggi S.r.l.** Registration completed on 12 November 2026. Automatic renewal and registrar privacy are enabled.
 
 **Registrant email verification is complete, and the domain is `ACTIVE`.** A read-only check on 30 November 2026 found the Route 53 Domains status `ACTIVE` (the earlier `clientHold` is gone) and the registry status `ok`. The registration record was last updated at **23:50:54 UTC on 29 November 2026**, when the verification completed. The domain resolves through the Route 53 name servers and `https://openfatture.com/` returns HTTP 200.
 
-The automatically created public hosted zone is `Z0205029353SA9C8BO1GN`. Its ACM DNS-validation CNAME is published; retain it for certificate validation and renewal. Do not create a duplicate hosted zone.
-
-ACM issued the `openfatture.com` certificate in **us-east-1**, valid through **29 May 2027**:
-
-`arn:aws:acm:us-east-1:509581811464:certificate/1cd10045-fa13-4a9e-8cc9-18e8b0db43c4`
+Use the existing public hosted zone and keep its ACM DNS validation record for renewal. The [production profile](../infra/deploy/prod.context.json) identifies the zone and the CloudFront certificate in `us-east-1`.
 
 The reviewed custom-domain CloudFormation update completed at **15:41:45 UTC on 12 November 2026**. CloudFront reports `Deployed`, uses the issued certificate and `TLSv1.2_2021` minimum policy, and serves the apex through Route 53 A/AAAA aliases. The generated web configuration, Cognito callback/logout origins and API CORS use the canonical domain. The retained data stack had no changes.
 

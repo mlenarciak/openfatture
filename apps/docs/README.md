@@ -32,7 +32,7 @@ The root `npm run build` and `npm run check` build the docs too. `docs-serve` us
 - A page that states fiscal rules or official procedures sets `fiscal: true`, `last_reviewed: YYYY-MM-DD` and `sources:` (a list of the official URLs it was checked against). `npm run docs:site` fails on a fiscal page without them, and when a page and its translation disagree on `fiscal` (plan §6).
 - `migrated_from` records the repository file a page was moved from. A migrated page that still needs a rewrite carries a "Da aggiornare" banner (`banner.content`).
 - Every table sits in a named region that takes keyboard focus and scrolls sideways when the table is wider than the page (`src/docs-markdown.ts`, `src/styles/docs.css`). Words and codes never break inside. Code blocks wrap long lines instead of scrolling.
-- While the repository is private (`REPOSITORY_PUBLIC` in `astro.config.mjs`), the pages have no edit link or GitHub icon, and links into the repository render as plain text: they would answer 404 to readers. Every page header links back to the app.
+- The header links to the app and [GitHub](https://github.com/mlenarciak/openfatture). Edit links open the corresponding source file on `main`. Private deployments can set `REPOSITORY_PUBLIC` to `false` in `astro.config.mjs` to hide repository links.
 - Starlight lacks some Italian interface strings, such as those of the search dialog. They are in `src/content/i18n/it.json`.
 
 ## Generated pages

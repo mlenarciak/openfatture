@@ -27,7 +27,7 @@ Each record captures one decision of the [roadmap](../roadmap.md#91-decisions-ra
 | [ADR-0008](0008-aruba-callbacks-rest-api-to-s3.md) | Aruba callbacks through a REST API that writes directly to S3 | Accepted |
 | [ADR-0009](0009-sdi-test-stack-and-desired-count.md) | Keep the SdI TEST stack and control its desired count | Accepted; teardown is an owner decision |
 | [ADR-0010](0010-docs-path-and-regional-rest-api.md) | Docs at openfatture.com/docs with a hash-based CSP; API on a regional REST API | Accepted |
-| [ADR-0011](0011-procedural-merge-gating.md) | Procedural merge gating while the repository is private | Accepted |
+| [ADR-0011](0011-procedural-merge-gating.md) | Protecting the main branch and reviewing changes | Accepted |
 | [ADR-0012](0012-no-fatture-in-cloud-api.md) | No Fatture in Cloud API usage; file-based migration only | Accepted |
 | [ADR-0013](0013-money-as-decimal-strings.md) | Money as decimal strings in the API, BigInt micro-units inside | Accepted |
 | [ADR-0014](0014-versioned-rule-packs.md) | Fiscal parameters live in versioned rule packs, never in handlers | Accepted |
@@ -38,7 +38,7 @@ Each record captures one decision of the [roadmap](../roadmap.md#91-decisions-ra
 | [ADR-0019](0019-invite-only-sign-up.md) | Sign-up stays invite-only until onboarding, legal pages and the account decision exist | Accepted |
 | [ADR-0020](0020-session-token-handler.md) | A session token handler with an encrypted HttpOnly refresh cookie | Accepted |
 | [ADR-0021](0021-storage-classes-and-retention.md) | Storage classes and retention: lock only live fiscal originals | Accepted |
-| [ADR-0022](0022-licence-and-publication.md) | Licence split and when the repository goes public | **Proposed: owner decision** |
+| [ADR-0022](0022-licence-and-publication.md) | OpenFatture under GNU AGPLv3 | Accepted |
 | [ADR-0023](0023-npm-scope-and-publishing.md) | The @openfatture npm scope, owner-only publishing with provenance | **Proposed: owner decision** |
 | [ADR-0024](0024-cli-binary-name.md) | The CLI binary is `ofa` (working name) | **Proposed: owner decision** |
 | [ADR-0025](0025-pilot-pricing.md) | Free during the pilot; the operator bears the Aruba per-cedente cost | **Proposed: owner decision** |
