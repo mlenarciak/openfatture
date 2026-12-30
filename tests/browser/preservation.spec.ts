@@ -88,6 +88,7 @@ for (const locale of ['it', 'en'] as const) test(locale + ' checks a supplier or
   await accessible(page, 'agreement');
   await save.click();
   await expect(panel.locator('.preservation-records li')).toHaveCount(1);
+  await expect(panel.locator(`a[href="/docs/${locale}/api/preservation-integrations/"]`)).toBeVisible();
   await page.locator('.workspace-nav a[href="/ricevute"]').click();
   await page.getByRole('button', { name: en ? 'Review' : 'Controlla', exact: true }).click();
   const original = await open(page);

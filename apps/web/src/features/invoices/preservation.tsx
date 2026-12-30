@@ -189,6 +189,7 @@ export default function Preservation({ company, source, digest }: {
   const disabled = busy || query.isFetching;
   return <div className="preservation-panel" aria-busy={disabled}>
     <p>{t('preservation.lead')} <a href={`/docs/${locale}/api/preservation/`}>{t('preservation.guide')}</a></p>
+    {head.policy?.provider === 'external' && <a href={`/docs/${locale}/api/preservation-integrations/`}>{t('preservation.integrations')}</a>}
     <strong>{t(live ? 'preservation.live' : 'preservation.test', { vat: who.vat })}</strong>
     {head.policy && <Coverage policy={head.policy} />}
     {head.policy && !head.policy_matches_profile && <p role="alert">{t('preservation.coverage.issuer_changed')}</p>}

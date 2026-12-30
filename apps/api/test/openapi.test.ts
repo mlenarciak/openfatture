@@ -21,18 +21,20 @@ function missingRequired(document: any, schema: any, value: unknown, at = ''): s
 }
 
 describe('the committed /v1 OpenAPI document', () => {
+  // Every assertion reads the same immutable contract. Parse once per YAML version.
+  const text = readFileSync(OPENAPI_FILE, 'utf8');
+  const document = parse(text);
   it('matches what the route schemas generate (npm run openapi:gen)', async () => {
-    expect(readFileSync(OPENAPI_FILE, 'utf8'), 'run `npm run openapi:gen` and commit openapi/openapi.v1.yaml').toBe(await generateOpenApi());
+    expect(text, 'run `npm run openapi:gen` and commit openapi/openapi.v1.yaml').toBe(await generateOpenApi());
   }, 15_000); // Generate and serialize the entire contract. Leave headroom for concurrent worker builds in CI.
   it('resolves every schema link, including the invoice input embedded in a quote', () => {
-    const document = parse(readFileSync(OPENAPI_FILE, 'utf8'));
     const schemas = document.components.schemas;
     expect(schemas.QuoteCreateRequest.properties.offer.$ref).toBe('#/components/schemas/InvoiceCreateRequest');
     const names = new Set([...JSON.stringify(document).matchAll(/"#\/components\/schemas\/([^"]+)"/g)].map(entry => entry[1]));
     expect([...names].filter(name => !Object.hasOwn(schemas, name!))).toEqual([]);
   });
   it('keeps company and mode mandatory on every register handover operation', () => {
-    const { paths } = parse(readFileSync(OPENAPI_FILE, 'utf8'));
+    const { paths } = document;
     for (const [path, methods] of Object.entries(paths)) {
       if (!path.startsWith('/v1/numbering_openings')) continue;
       for (const op of Object.values(methods as Record<string, { parameters: unknown[] }>)) {
@@ -43,7 +45,7 @@ describe('the committed /v1 OpenAPI document', () => {
     }
   });
   it('classifies every test effect, disallows fallbacks and highlights live services and shared access', () => {
-    const paths = parse(readFileSync(OPENAPI_FILE, 'utf8')).paths as Record<string, Record<string, {
+    const paths = document.paths as Record<string, Record<string, {
       operationId: string; 'x-openfatture-testing': Testing;
     }>>;
     const all = Object.entries(paths).flatMap(([path, group]) => Object.values(group).map(op => ({ path, op })));
@@ -73,13 +75,11 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(guide.get('sendInvoice')).toMatchObject({ partition: 'per_mode', test_effect: 'simulated' });
   });
   it('has component examples that hold every member their schemas require', () => {
-    const document = parse(readFileSync(OPENAPI_FILE, 'utf8'));
     for (const [name, schema] of Object.entries<any>(document.components.schemas)) {
       for (const example of schema.examples ?? []) expect(missingRequired(document, schema, example), name).toEqual([]);
     }
   });
   it('is OpenAPI 3.1, documents only /v1, and gives every operation scopes and a problem+json default', () => {
-    const document = parse(readFileSync(OPENAPI_FILE, 'utf8'));
     expect(document.openapi).toMatch(/^3\.1\./);
     expect(Object.keys(document.paths).sort()).toEqual([
       '/v1/api_keys', '/v1/api_keys/{key}', '/v1/api_keys/{key}/roll', '/v1/app_installations', '/v1/app_installations/{id}',
@@ -95,7 +95,7 @@ describe('the committed /v1 OpenAPI document', () => {
       '/v1/invoices/{id}/credit_note', '/v1/invoices/{id}/debit_note', '/v1/invoices/{id}/finalize', '/v1/invoices/{id}/payments', '/v1/invoices/{id}/pdf', '/v1/invoices/{id}/proforma.pdf', '/v1/invoices/{id}/reopen', '/v1/invoices/{id}/send', '/v1/invoices/{id}/transmissions', '/v1/invoices/{id}/transmissions/{attempt}/customer_notices', '/v1/invoices/{id}/transmissions/{attempt}/files/{kind}', '/v1/invoices/{id}/void', '/v1/invoices/{id}/xml', '/v1/live_workspace', '/v1/lookups/vat', '/v1/me', '/v1/me/consents', '/v1/me/invitations', '/v1/me/invitations/{invitation}/accept', '/v1/me/invitations/{invitation}/decline', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/meta/sandbox',
       '/v1/numbering_openings', '/v1/numbering_openings/{id}', '/v1/numbering_openings/{id}/approve', '/v1/numbering_series',
       '/v1/open_items', '/v1/open_items/{id}', '/v1/open_items/{id}/holds', '/v1/payment_reconciliations', '/v1/payments/{id}/reconciliation', '/v1/period_exports', '/v1/period_exports/{id}',
-      '/v1/preservation', '/v1/preservation/items/{id}', '/v1/preservation/items/{id}/observations', '/v1/preservation/policies', '/v1/preservation/records',
+      '/v1/preservation', '/v1/preservation/items/{id}', '/v1/preservation/items/{id}/handoff', '/v1/preservation/items/{id}/observations', '/v1/preservation/policies', '/v1/preservation/records',
       '/v1/products', '/v1/products/{id}',
       '/v1/purchase_inbox/search', '/v1/purchase_inbox/summary', '/v1/purchases', '/v1/purchases/{id}', '/v1/purchases/{id}/classifications', '/v1/purchases/{id}/payments',
       '/v1/quotes', '/v1/quotes/{id}', '/v1/quotes/{id}/decisions', '/v1/quotes/{id}/draft', '/v1/quotes/{id}/pdf',
@@ -140,6 +140,7 @@ describe('the committed /v1 OpenAPI document', () => {
       'get /v1/preservation': ['exports:read', 'invoices:read', 'received_invoices:read'],
       'get /v1/preservation/records': ['exports:read', 'invoices:read', 'received_invoices:read'],
       'get /v1/preservation/items/{id}': ['exports:read', 'invoices:read', 'received_invoices:read'],
+      'get /v1/preservation/items/{id}/handoff': ['exports:read', 'invoices:read', 'received_invoices:read'],
       'post /v1/preservation/policies': [], 'post /v1/preservation/items/{id}/observations': [],
       'get /v1/period_exports': ['exports:read', 'invoices:read', 'received_invoices:read', 'collections:read'],
       'get /v1/period_exports/{id}': ['exports:read', 'invoices:read', 'received_invoices:read', 'collections:read'],
@@ -299,7 +300,7 @@ describe('the committed /v1 OpenAPI document', () => {
       'InvoiceSubmissionSimulation', 'InvoiceSubmissionSimulationList', 'InvoiceSubmissionSimulationRequest', 'InvoiceSummary', 'InvoiceValidation', 'InvoiceWarning',
       'LiveWorkspace', 'Me', 'NumberingOpening', 'NumberingOpeningApprovalRequest', 'NumberingOpeningList', 'NumberingOpeningRequest',
       'NumberingSeries', 'NumberingSeriesList', 'OpenItem', 'OpenItemList', 'Payment', 'PaymentList', 'PaymentReconciliation', 'PaymentReconciliationList', 'PaymentRequest', 'PeriodExport', 'PeriodExportFile', 'PeriodExportList', 'PeriodExportRequest', 'PrepareVatReviewRequest',
-      'Preservation', 'PreservationItem', 'PreservationObservationRequest', 'PreservationPolicyRequest', 'PreservationRecord', 'PreservationRecordList',
+      'Preservation', 'PreservationHandoff', 'PreservationItem', 'PreservationObservationRequest', 'PreservationPolicyRequest', 'PreservationRecord', 'PreservationRecordList',
       'Problem', 'Product', 'ProductCreateRequest', 'ProductList',
       'ProductPatchRequest', 'Purchase', 'PurchaseClassification', 'PurchaseClassificationList', 'PurchaseClassificationRequest', 'PurchaseInboxPage', 'PurchaseInboxSummary', 'PurchaseList', 'PurchaseReview', 'PurchaseReviewList', 'PurchaseReviewRequest',
       'Quote', 'QuoteCreateRequest', 'QuoteDecisionRequest', 'QuoteDraftRequest', 'QuoteList', 'QuotePdfLink',
@@ -352,7 +353,6 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(Object.keys(PROBLEM_CATALOG).length).toBeGreaterThan(10);
   });
   it('keeps every response schema open, so additive /v1 changes never break a validating client', () => {
-    const document = parse(readFileSync(OPENAPI_FILE, 'utf8'));
     const closed = (node: unknown, path: string): string[] => node && typeof node === 'object'
       ? Object.entries(node).flatMap(([key, value]) => key === 'additionalProperties' && value === false ? [path] : closed(value, `${path}/${key}`))
       : [];
@@ -366,11 +366,10 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(document.components.schemas.RulePackList.required).toEqual(expect.arrayContaining(['object', 'data', 'has_more', 'next_cursor']));
   });
   it('reads the same under YAML 1.1 parsers (PyYAML, js-yaml 3): date-like strings are quoted', () => {
-    const text = readFileSync(OPENAPI_FILE, 'utf8');
-    expect(parse(text, { version: '1.1' })).toEqual(parse(text));
-    const document = parse(text, { version: '1.1' });
-    expect(document.info.version).toBe('2026-12-01');
-    expect(document.components.parameters.OpenFattureVersion.schema.enum).toEqual(['2026-12-01']);
+    const legacy = parse(text, { version: '1.1' });
+    expect(legacy).toEqual(document);
+    expect(legacy.info.version).toBe('2026-12-01');
+    expect(legacy.components.parameters.OpenFattureVersion.schema.enum).toEqual(['2026-12-01']);
     // The check is meaningful: an unquoted date is a Date under YAML 1.1.
     expect(parse('version: 2026-12-01', { version: '1.1' }).version).toBeInstanceOf(Date);
   });

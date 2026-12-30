@@ -429,6 +429,13 @@ const groups: (Testing & { ids: string[] })[] = [
     },
   },
   {
+    ids: ['retrievePreservationHandoff'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Read a simulated incoming XML file before and after the owner records a synthetic external agreement. Neither mode contacts a provider.',
+      it: 'Controlla un XML ricevuto in prova prima e dopo la registrazione di un accordo esterno fittizio da parte del titolare. Nessuna modalità contatta il conservatore.',
+    },
+  },
+  {
     ids: ['recordPreservationPolicy', 'recordPreservationObservation'], partition: 'per_mode', test_effect: 'isolated',
     exercise: {
       en: 'Use synthetic agreement, report and package digests. No provider is contacted in either mode.',

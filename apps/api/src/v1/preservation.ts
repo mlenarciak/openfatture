@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { listQuerySchema, preservationQuery } from '../repo/index.js';
 import { companyAccess } from './auth.js';
 import { requirePermission } from './authz.js';
-import { item, observationRequest, page, policyRequest, record, sourceId, summary } from './preservation-schema.js';
+import { inspectHandoff } from './preservation-handoff.js';
+import { handoff, item, observationRequest, page, policyRequest, record, sourceId, summary } from './preservation-schema.js';
 import { append, inspect, inspectItem, parseRecord } from './preservation-store.js';
 import type { PurchasePorts } from './purchases-files.js';
 import { json, problemResponses } from './schemas.js';
@@ -60,6 +61,14 @@ export function preservationRoutes(app: FastifyInstance, ports: PurchasePorts) {
       response: { 200: json('Current file, policy and observation.', item), ...problemResponses },
     },
   }, async (request, reply) => (await inspectItem(ports, (await access(request, reply)).scope, request.params.id)).view);
+  api.get('/preservation/items/:id/handoff', {
+    schema: {
+      ...common, params, operationId: 'retrievePreservationHandoff', summary: 'Plan an external preservation handoff',
+      'x-i18n': { it: { summary: 'Prepara il passaggio a un conservatore esterno' } },
+      description: 'Read a next action and, only for eligible external originals, an exact file selector. All three read permissions are required. No file, provider URL, transfer, reservation or proof is created. For AdE, verify the transit date and result on the portal. For external deposits, pin company, mode and agreement, verify bytes, re-read this decision and deduplicate independently. Test sales lack a live transmission archive. See the preservation guide.',
+      response: { 200: json('Read-only assessment for one original.', handoff), ...problemResponses },
+    },
+  }, async (request, reply) => inspectHandoff(ports, (await access(request, reply)).scope, request.params.id));
   api.post('/preservation/items/:id/observations', {
     schema: {
       ...write, params, operationId: 'recordPreservationObservation', summary: 'Record external preservation evidence',

@@ -17,6 +17,7 @@ Per provare una S.r.l. online con PHP, TypeScript o curl [invia la prima fattura
 | Gestionale che prepara bozze | `invoices:write` e `customers:read` per usare gli ID dei clienti salvati | Nessuna numerazione o invio |
 | Addetto che finalizza le bozze | `invoices:issue` | Legge e assegna numeri. Non modifica bozze e non invia |
 | Servizio di invio | `invoices:send` | Mette in coda un ID finalizzato senza leggere l’intera fattura |
+| [Collegare un conservatore via API](/docs/it/api/preservation-integrations/) | `exports:read`, `invoices:read`, `received_invoices:read` | Prepara file in lettura. Nessun versamento o scrittura nel registro |
 | [DDT](/docs/it/api/delivery-notes/) | `delivery_notes:read`, `delivery_notes:write` o `delivery_notes:issue` | Per preparare o numerare un DDT serve anche `customers:read`. |
 | [Acquisti esteri](/docs/it/api/foreign-purchases/) | `self_invoices:read` o `self_invoices:write` | Serve anche `company:read`. Nessun invio allo SdI. |
 | [Fatture ricorrenti](/docs/it/api/recurring-invoices/) | `recurring_invoices:read` o `recurring_invoices:write` | Serve la lettura delle fatture. Per generare bozze aggiungi `invoices:write` e `customers:read`. |

@@ -4,6 +4,7 @@ import { keys, stampOf, UnitOfWorkConflict, type Repository, type TenantScope, t
 import type { CompanyAccess } from './auth.js';
 import { damaged } from './collections-balance.js';
 import { ProblemError } from './errors/problem.js';
+import { issuerFingerprint } from './invoice-notes.js';
 import { checksum, issuerDigest } from './numbering-report.js';
 import {
   item, policy, record, summary, type ItemView, type ObservationInput, type PolicyInput, type RecordEntry, type Step,
@@ -50,7 +51,7 @@ export async function inspect(ports: PurchasePorts, scope: TenantScope) {
     policy: active?.policy ?? null, policy_matches_profile: active?.policy?.issuer_sha256 === issuer,
     policy_token: checksum([issuer, profile.version, active?.record_sha256 ?? zero]),
   });
-  return { data, issuer, profileVersion: profile.version, policyDigest: active?.record_sha256 };
+  return { data, issuer, fingerprint: issuerFingerprint(profile.profile), profileVersion: profile.version, policyDigest: active?.record_sha256 };
 }
 
 function allowed(last: Step | undefined, eligible: boolean): Step[] {
@@ -61,9 +62,10 @@ function allowed(last: Step | undefined, eligible: boolean): Step[] {
 
 export async function inspectItem(ports: PurchasePorts, scope: TenantScope, id: string, known?: Awaited<ReturnType<typeof inspect>>) {
   const repo = ports.storage.repository;
-  const [{ data }, { basis, guard }, holder] = await Promise.all([
+  const [head, { basis, guard, forTransfer }, holder] = await Promise.all([
     known ?? inspect(ports, scope), original(ports, scope, id), repo.read(scope, keys.preservationItem(scope, id)),
   ]);
+  const { data } = head;
   const latest = holder ? await resolve(repo, scope, holder.sequence, holder.sha256) : null;
   const prior = latest?.observation;
   if (latest && (!prior || prior.source !== id || prior.original_sha256 !== basis.original_sha256 ||
@@ -79,7 +81,7 @@ export async function inspectItem(ports: PurchasePorts, scope: TenantScope, id: 
     ...partition(scope), ...basis, object: 'preservation_item', coverage, latest, policy_sequence: p?.sequence ?? null,
     item_token: checksum([data.policy_token, basis, latest?.record_sha256 ?? zero]), allowed_actions: actions,
   });
-  return { view, guard, basis };
+  return { view, guard, basis, head, forTransfer };
 }
 
 type Command = { kind: 'policy'; input: PolicyInput } | { kind: 'observation'; id: string; input: ObservationInput };

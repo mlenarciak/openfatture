@@ -41,6 +41,7 @@ export const GET: APIRoute = async () => {
     `- [First sandbox sale (PHP)](${SITE}/docs/examples/first-sale.php.txt)`,
     `- [First sandbox sale (curl)](${SITE}/docs/examples/first-sale.sh)`,
     `- [Verify preservation evidence](${SITE}/docs/examples/preservation.mjs)`,
+    `- [Prepare an external preservation handoff locally](${SITE}/docs/examples/preservation-handoff.mjs)`,
     `- [Verify a period export offline](${SITE}/docs/examples/period-close.mjs)`,
     `- [Import and verify historical evidence](${SITE}/docs/examples/history.mjs)`,
     `- [Node.js](${SITE}/docs/examples/forfettario.mjs)`,

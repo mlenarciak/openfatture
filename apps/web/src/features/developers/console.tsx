@@ -118,6 +118,9 @@ function Registry({ target, children, open }: { target: Target; open: (view: 'ap
           <a key={path} href={`/docs/${locale}/api/${path}/`}>
             {t(path === 'keys' ? 'developers.docs' : `developers.${path}`)}<ArrowUpRight size={16} aria-hidden="true" />
           </a>)}
+          <a href={`/docs/${locale}/api/preservation-integrations/`}>
+            {t('preservation.integrations')}<ArrowUpRight size={16} aria-hidden="true" />
+          </a>
         </div>
       </aside>
     </div>

@@ -1,15 +1,25 @@
 import { when } from '@openfatture/storage';
 import { civilDateSchema, todayInRome } from '@openfatture/domain';
 import { documentOf, keys, type TenantScope, type UnitOfWork } from '../repo/index.js';
+import { MAX_EVIDENCE_BYTES } from '../artifacts.js';
+import { archivePair } from './attempt-evidence.js';
 import { asInvoice, confirmed, notFound } from './collections-balance.js';
 import { ProblemError } from './errors/problem.js';
 import { readImport } from './history-store.js';
-import { checksum } from './numbering-report.js';
-import type { Basis } from './preservation-schema.js';
+import { checksum, issuerDigest } from './numbering-report.js';
+import { handoffFile, type Basis, type HandoffFile } from './preservation-schema.js';
 import { source, type PurchasePorts } from './purchases-files.js';
 
 export const changed = () => new ProblemError('preservation_changed');
-export type Original = { basis: Basis; guard: (unit: UnitOfWork) => void };
+/** Keep transfer metadata out of the immutable evidence and existing item tokens. */
+export type Original = {
+  basis: Basis; guard: (unit: UnitOfWork) => void;
+  forTransfer: (issuer: string, fingerprint: string) => HandoffFile | null;
+};
+
+function downloadable(file: HandoffFile) {
+  return handoffFile.safeParse(file).data ?? null;
+}
 
 /** A document-level link is to the exact original. The preservation journal never labels an
  * SdI delivery, portal observation or our own working archive as proof from a preservation service. */
@@ -19,7 +29,16 @@ export async function original(ports: PurchasePorts, scope: TenantScope, id: str
     const file = await source(ports, scope, id);
     const basis: Basis = { source: id, date_basis: 'received', source_date: todayInRome(new Date(file.received_at)),
       direction: 'received', original_sha256: file.sha256 };
-    return { basis, guard: unit => unit.check(keys.entity(scope, 'RIN', id), when.eq('sha256', file.sha256), 'original') };
+    return {
+      basis, guard: unit => unit.check(keys.entity(scope, 'RIN', id), when.eq('sha256', file.sha256), 'original'),
+      forTransfer: () => {
+        if (!file.metadata || file.simulation === 'wrong_hash') return null;
+        const link = file.file.bytes > MAX_EVIDENCE_BYTES;
+        if (link && !file.livemode) return null;
+        return downloadable({ bytes: file.file.bytes, sdi_id: file.sdi_id, file_name: file.file_name,
+          download_path: '/v1/received_invoices/' + id + (link ? '/xml' : '/files/original'), response: link ? 'artifact_link' : 'base64' });
+      },
+    };
   }
   if (id.startsWith('imp_')) {
     const row = await readImport(repo, scope, id);
@@ -31,7 +50,13 @@ export async function original(ports: PurchasePorts, scope: TenantScope, id: str
     if ((await repo.read(scope, key))?.id !== id) throw changed();
     const basis: Basis = { source: id, date_basis: 'imported_document', source_date: date.data,
       direction: row.direction === 'outbound' ? 'issued' : 'received', original_sha256: file.sha256 };
-    return { basis, guard: unit => unit.check(key, when.eq('id', id), 'original') };
+    const sdi_id = row.sdi_id;
+    return {
+      basis, guard: unit => unit.check(key, when.eq('id', id), 'original'),
+      forTransfer: issuer => file.index === 0 && issuer === issuerDigest(scope.company, scope.mode === 'live', row.company_vat_number)
+        ? downloadable({ bytes: file.bytes, sdi_id, file_name: file.file_name,
+          download_path: '/v1/invoice_imports/' + id + '/files/0', response: 'base64' }) : null,
+    };
   }
   const raw = await repo.entity(scope, 'INV', id);
   if (!raw) throw notFound();
@@ -43,7 +68,14 @@ export async function original(ports: PurchasePorts, scope: TenantScope, id: str
       a.state !== sale.status || !a.prepared?.sha256 || a.provider_signs) throw changed();
   const basis: Basis = { source: id, date_basis: 'document', source_date: documentOf(sale).date,
     direction: 'issued', original_sha256: a.prepared.sha256 };
-  return { basis, guard: unit => {
+  return { basis, forTransfer: (_, fingerprint) => {
+    // The working XML can differ from the transmitted bytes. Its first live download can also fix a number.
+    if (scope.mode !== 'live' || sale.issuer_fingerprint !== fingerprint) return null;
+    const invoice = archivePair(a)?.invoice;
+    if (invoice?.artifact !== 'fiscal_original' || invoice.sha256 !== basis.original_sha256 || !a.sdi_id) return null;
+    return downloadable({ bytes: invoice.bytes, sdi_id: a.sdi_id, file_name: invoice.file_name,
+      download_path: '/v1/invoices/' + id + '/transmissions/' + a.number + '/files/invoice', response: 'artifact_link' });
+  }, guard: unit => {
     unit.check(keys.entity(scope, 'INV', id), when.eq('version', sale.version), 'original');
     unit.check(keys.transmission(scope, id, a.number), when.eq('version', latest.version), 'attempt');
   } };

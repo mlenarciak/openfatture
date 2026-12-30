@@ -79,3 +79,32 @@ export const item = z.object({
 }] });
 export type ItemView = z.output<typeof item>;
 export type Basis = Pick<ItemView, keyof typeof basis>;
+
+export const handoffFile = z.object({
+  file_name: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_. -]{0,176}\.[xX][mM][lL]$/),
+  bytes: z.int().positive(),
+  sdi_id: z.string().regex(/^[1-9][0-9]{0,19}$/),
+  download_path: z.string().startsWith('/v1/').describe('Relative GET path on this API. Check the source, path and digest before use.'),
+  response: z.enum(['base64', 'artifact_link']).describe('Read content_base64 or request a temporary link. Keep links private. Never forward API credentials to storage.'),
+});
+export type HandoffFile = z.output<typeof handoffFile>;
+const transfer = handoffFile.extend({
+  provider_reference: token, agreement_sha256: digest,
+  deduplication_key: digest.describe('Stable across agreement changes and repeated copies of the same original in this company, mode and direction. Track it in your own ledger. This read reserves nothing.'),
+});
+const exampleReceived = 'rin_01JF9B6Z3V8Q4W2N7R5T0YXKCB';
+export const handoff = z.object({
+  ...shared, ...basis, object: z.literal('preservation_handoff'),
+  coverage: item.shape.coverage, policy_sequence: item.shape.policy_sequence, item_token: digest,
+  provider: policy.shape.provider.nullable(),
+  next_action: z.enum(['review_agreement', 'review_coverage', 'review_existing', 'check_ade', 'manage_in_house', 'review_original', 'prepare_external']),
+  transfer: transfer.nullable().describe('Read-only preparation data for an unobserved, eligible external original. Null for every other action. No provider has been contacted.'),
+}).meta({ id: 'PreservationHandoff', examples: [{
+  ...sample, object: 'preservation_handoff', source: exampleReceived, direction: 'received', source_date: '2026-12-03',
+  date_basis: 'received', coverage: 'included', policy_sequence: 1, provider: 'external', item_token: '5'.repeat(64),
+  original_sha256: '4'.repeat(64), next_action: 'prepare_external',
+  transfer: { file_name: 'example.xml', bytes: 2148, sdi_id: '18200',
+    download_path: '/v1/received_invoices/' + exampleReceived + '/files/original', response: 'base64',
+    provider_reference: policyExample.provider_reference, agreement_sha256: policyExample.agreement_sha256, deduplication_key: '6'.repeat(64) },
+}] });
+export type Handoff = z.output<typeof handoff>;

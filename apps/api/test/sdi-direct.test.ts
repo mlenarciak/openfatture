@@ -251,6 +251,35 @@ describe('direct SdICoop production boundary, in-memory transport only', () => {
     }
   });
 
+  it.each(['RC', 'MC', 'NS'] as const)('plans only a confirmed fiscal original after %s, leaving the working file alone', async type => {
+    const t = await setup();
+    const get = (url: string) => t.call({ url, headers: t.headers });
+    const { policy_token } = (await get('/v1/preservation')).json();
+    const policy = await t.call({ method: 'POST', url: '/v1/preservation/policies', headers: t.headers, payload: {
+      policy_token, provider: 'external', direction: 'both', coverage_from: '2026-01-01', coverage_through: null, backfill_from: null,
+      provider_reference: 'example', agreement_sha256: '5'.repeat(64), responsibility_reviewed: true,
+    } });
+    expect(policy.statusCode, policy.body).toBe(201);
+    const path = '/v1/preservation/items/' + t.id + '/handoff';
+    await dispatch(t.ledger, await t.queue(), t.ports);
+    expect((await get(path)).statusCode).toBe(409);
+    const file = t.files[0]!;
+    expect(await t.consume(receipt(type, file))).toBe('applied');
+    const before = await t.get();
+    const result = await get(path);
+    expect(result.statusCode, result.body).toBe(type === 'NS' ? 409 : 200);
+    if (type !== 'NS') {
+      expect(result.json()).toMatchObject({
+        direction: 'issued', livemode: true, preservation_verified: false, next_action: 'prepare_external', original_sha256: hash(file.data),
+        transfer: { file_name: file.name, sdi_id: accepted.identificativoSdI, bytes: file.data.length, response: 'artifact_link',
+          download_path: '/v1/invoices/' + t.id + '/transmissions/1/files/invoice' },
+      });
+      expect((await get(result.json().transfer.download_path)).json()).toMatchObject({ artifact: 'fiscal_original', sha256: hash(file.data) });
+    }
+    expect(await t.get()).toEqual(before);
+    expect(t.submit).toHaveBeenCalledTimes(1);
+  });
+
   it.each(['RC', 'MC', 'NS'] as const)('hands over the exact %s pair without issuing the working XML', async type => {
     const t = await setup();
     await dispatch(t.ledger, await t.queue(), t.ports);

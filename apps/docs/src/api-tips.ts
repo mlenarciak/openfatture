@@ -226,6 +226,10 @@ const notes: Record<string, [string, string]> = {
     'Confronta l’impronta dell’originale con i file del conservatore.',
     'Compare the original digest with the files from the preservation service.',
   ],
+  retrievePreservationHandoff: [
+    'Verifica azienda, ambiente e accordo. Rileggi la scheda prima di ogni versamento esterno e controlla i duplicati.',
+    'Check company, mode and agreement. Re-read before any external deposit and check for duplicates.',
+  ],
   recordPreservationObservation: [
     'Verifica le prove con il conservatore. Questa annotazione non invia documenti.',
     'Check evidence with the preservation service. This entry never transmits a document.',
