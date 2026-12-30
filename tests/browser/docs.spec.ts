@@ -219,6 +219,7 @@ test('OpenAPI and the downloadable walkthroughs match the exact sources used by 
     ['examples/statement-file.mts', 'packages/domain/src/statement-file.ts', 'text/plain'],
     ['examples/sandbox-failures.json', 'apps/docs/public/examples/sandbox-failures.json', 'application/json'],
     ['examples/period-close.mjs', 'apps/docs/public/examples/period-close.mjs', 'text/javascript'],
+    ['examples/preservation-handoff.mjs', 'apps/docs/public/examples/preservation-handoff.mjs', 'text/javascript'],
     ['examples/history.mjs', 'apps/docs/public/examples/history.mjs', 'text/javascript'],
     ['examples/forfettario.mjs', 'apps/docs/public/examples/forfettario.mjs', 'text/javascript'],
     ['examples/team-keys.mjs', 'apps/docs/public/examples/team-keys.mjs', 'text/javascript'],
@@ -542,5 +543,8 @@ for (const language of ['it', 'en']) test(`${language} preservation guide links 
   await expect(guide.locator('a[href="https://www.agenziaentrate.gov.it/portale/schede/comunicazioni/fatture-e-corrispettivi/acc-servizio-fatture-e-corrispettivi"]')).toBeVisible();
   await expect(guide).toContainText('Aderisci al servizio di conservazione');
   await expect(guide.locator(`a[href="/docs/${language}/api/preservation/"]`).first()).toBeVisible();
+  await guide.locator(`a[href="/docs/${language}/api/preservation-integrations/"]`).first().click();
+  await expect(guide.locator('a[href="/docs/examples/preservation-handoff.mjs"]').first()).toBeVisible();
+  await expect(guide.locator(`a[href="/docs/${language}/api/operations/retrieve-preservation-handoff/"]`).first()).toBeVisible();
   expect(outbound).toEqual([]);
 });

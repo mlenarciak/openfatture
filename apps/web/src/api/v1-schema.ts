@@ -1973,6 +1973,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/preservation/items/{id}/handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plan an external preservation handoff
+         * @description Read a next action and, only for eligible external originals, an exact file selector. All three read permissions are required. No file, provider URL, transfer, reservation or proof is created. For AdE, verify the transit date and result on the portal. For external deposits, pin company, mode and agreement, verify bytes, re-read this decision and deduplicate independently. Test sales lack a live transmission archive. See the preservation guide.
+         */
+        get: operations["retrievePreservationHandoff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/preservation/items/{id}/observations": {
         parameters: {
             query?: never;
@@ -15618,6 +15638,82 @@ export type components = {
          *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
          *       "livemode": false,
          *       "preservation_verified": false,
+         *       "object": "preservation_handoff",
+         *       "source": "rin_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "direction": "received",
+         *       "source_date": "2026-12-03",
+         *       "date_basis": "received",
+         *       "coverage": "included",
+         *       "policy_sequence": 1,
+         *       "provider": "external",
+         *       "item_token": "5555555555555555555555555555555555555555555555555555555555555555",
+         *       "original_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+         *       "next_action": "prepare_external",
+         *       "transfer": {
+         *         "file_name": "example.xml",
+         *         "bytes": 2148,
+         *         "sdi_id": "18200",
+         *         "download_path": "/v1/received_invoices/rin_01JF9B6Z3V8Q4W2N7R5T0YXKCB/files/original",
+         *         "response": "base64",
+         *         "provider_reference": "agreement-01",
+         *         "agreement_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+         *         "deduplication_key": "6666666666666666666666666666666666666666666666666666666666666666"
+         *       }
+         *     }
+         */
+        PreservationHandoff: {
+            company: string;
+            /** @enum {string} */
+            coverage: "no_policy" | "issuer_changed" | "outside" | "backfill" | "included";
+            /** @enum {string} */
+            date_basis: "document" | "received" | "imported_document";
+            /** @enum {string} */
+            direction: "issued" | "received";
+            item_token: string;
+            livemode: boolean;
+            /** @enum {string} */
+            next_action: "review_agreement" | "review_coverage" | "review_existing" | "check_ade" | "manage_in_house" | "review_original" | "prepare_external";
+            /** @constant */
+            object: "preservation_handoff";
+            original_sha256: string;
+            policy_sequence: number | null;
+            /** @constant */
+            preservation_verified: false;
+            provider: ("agenzia_entrate" | "external" | "in_house") | null;
+            source: string;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            source_date: string;
+            /** @description Read-only preparation data for an unobserved, eligible external original. Null for every other action. No provider has been contacted. */
+            transfer: {
+                agreement_sha256: string;
+                bytes: number;
+                /** @description Stable across agreement changes and repeated copies of the same original in this company, mode and direction. Track it in your own ledger. This read reserves nothing. */
+                deduplication_key: string;
+                /**
+                 * Format: starts_with
+                 * @description Relative GET path on this API. Check the source, path and digest before use.
+                 */
+                download_path: string;
+                file_name: string;
+                /** @description Opaque reference. Exclude names, document contents and credentials. */
+                provider_reference: string;
+                /**
+                 * @description Read content_base64 or request a temporary link. Keep links private. Never forward API credentials to storage.
+                 * @enum {string}
+                 */
+                response: "base64" | "artifact_link";
+                sdi_id: string;
+            } | null;
+        };
+        /**
+         * @example {
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "preservation_verified": false,
          *       "object": "preservation_item",
          *       "source": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
          *       "source_date": "2026-12-02",
@@ -28320,6 +28416,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PreservationItem"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrievePreservationHandoff: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description Optional. With an authenticated company operational key, request seven days of metadata in /v1/request_logs. Recording is best effort. Never use a missing entry as proof that a write failed. */
+                "OpenFatture-Trace"?: components["parameters"]["OpenFattureTrace"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read-only assessment for one original. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreservationHandoff"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

@@ -2648,6 +2648,7 @@
     "changed": "Ricarica il canale e controlla azienda, codice e ultima verifica prima di annotare un altro esito."
   },
   "preservation": {
+    "integrations": "Collegare un conservatore via API",
     "beforeFirst": "Prima del primo invio verifica la conservazione per questa partita IVA. Trovi il registro nel Profilo.",
     "review": {
       "missing": "Nessun accordo registrato qui. Se cerchi un servizio gratuito, consigliamo l’Agenzia delle Entrate.",

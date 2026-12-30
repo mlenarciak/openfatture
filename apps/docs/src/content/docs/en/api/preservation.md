@@ -13,6 +13,8 @@ sources:
 
 Before going live, [check preservation for each VAT number](/docs/en/guides/conservazione/). The guide covers the Italian Revenue Agency’s free service and how to check earlier invoices.
 
+For an external provider, [Connect a preservation provider via API](/docs/en/api/preservation-integrations/) explains how to prepare originals with a read-only key.
+
 :::caution[Keep custody with the responsible business]
 OpenFatture records your observations. It does **not** enroll you in a preservation service, deposit documents, authenticate a provider signature, verify legal compliance or store the provider’s package. Every response includes `preservation_verified: false` on evidence objects. Keep the agreement, files and reports independently. An SdI delivery receipt answers a different question.
 :::

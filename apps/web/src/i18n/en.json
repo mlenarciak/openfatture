@@ -2648,6 +2648,7 @@
     "changed": "Reload the channel and check the company, code and last observation before recording another result."
   },
   "preservation": {
+    "integrations": "Connect a preservation provider via API",
     "beforeFirst": "Check preservation for this VAT number before your first invoice. Find the journal under Profile.",
     "review": {
       "missing": "No agreement recorded here. We recommend the Italian Revenue Agency’s free service if you need a provider.",

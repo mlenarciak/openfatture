@@ -26612,6 +26612,165 @@ components:
               url: https://storage.example.invalid/
               fields:
                 key: example
+    PreservationHandoff:
+      type: object
+      properties:
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        preservation_verified:
+          type: boolean
+          const: false
+        source:
+          type: string
+          pattern: ^(inv|rin|imp)_[0-9A-HJKMNP-TV-Z]{26}$
+        source_date:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        direction:
+          type: string
+          enum:
+            - issued
+            - received
+        original_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        date_basis:
+          type: string
+          enum:
+            - document
+            - received
+            - imported_document
+        object:
+          type: string
+          const: preservation_handoff
+        coverage:
+          type: string
+          enum:
+            - no_policy
+            - issuer_changed
+            - outside
+            - backfill
+            - included
+        policy_sequence:
+          anyOf:
+            - type: integer
+              exclusiveMinimum: 0
+              maximum: 9007199254740991
+            - type: "null"
+        item_token:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        provider:
+          anyOf:
+            - type: string
+              enum:
+                - agenzia_entrate
+                - external
+                - in_house
+            - type: "null"
+        next_action:
+          type: string
+          enum:
+            - review_agreement
+            - review_coverage
+            - review_existing
+            - check_ade
+            - manage_in_house
+            - review_original
+            - prepare_external
+        transfer:
+          anyOf:
+            - type: object
+              properties:
+                file_name:
+                  type: string
+                  pattern: ^[A-Za-z0-9][A-Za-z0-9_. -]{0,176}\.[xX][mM][lL]$
+                bytes:
+                  type: integer
+                  exclusiveMinimum: 0
+                  maximum: 9007199254740991
+                sdi_id:
+                  type: string
+                  pattern: ^[1-9][0-9]{0,19}$
+                download_path:
+                  type: string
+                  format: starts_with
+                  pattern: ^\/v1\/.*
+                  description: Relative GET path on this API. Check the source, path and digest before use.
+                response:
+                  type: string
+                  enum:
+                    - base64
+                    - artifact_link
+                  description: Read content_base64 or request a temporary link. Keep links private. Never forward API credentials to storage.
+                provider_reference:
+                  type: string
+                  pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$
+                  description: Opaque reference. Exclude names, document contents and credentials.
+                agreement_sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+                deduplication_key:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+                  description: Stable across agreement changes and repeated copies of the same original in this company, mode and direction. Track it in your own ledger. This read reserves nothing.
+              required:
+                - file_name
+                - bytes
+                - sdi_id
+                - download_path
+                - response
+                - provider_reference
+                - agreement_sha256
+                - deduplication_key
+            - type: "null"
+          description: Read-only preparation data for an unobserved, eligible external original. Null for every other action. No provider has been contacted.
+      required:
+        - company
+        - livemode
+        - preservation_verified
+        - source
+        - source_date
+        - direction
+        - original_sha256
+        - date_basis
+        - object
+        - coverage
+        - policy_sequence
+        - item_token
+        - provider
+        - next_action
+        - transfer
+      examples:
+        - company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          preservation_verified: false
+          object: preservation_handoff
+          source: rin_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          direction: received
+          source_date: "2026-12-03"
+          date_basis: received
+          coverage: included
+          policy_sequence: 1
+          provider: external
+          item_token: "5555555555555555555555555555555555555555555555555555555555555555"
+          original_sha256: "4444444444444444444444444444444444444444444444444444444444444444"
+          next_action: prepare_external
+          transfer:
+            file_name: example.xml
+            bytes: 2148
+            sdi_id: "18200"
+            download_path: /v1/received_invoices/rin_01JF9B6Z3V8Q4W2N7R5T0YXKCB/files/original
+            response: base64
+            provider_reference: agreement-01
+            agreement_sha256: "1111111111111111111111111111111111111111111111111111111111111111"
+            deduplication_key: "6666666666666666666666666666666666666666666666666666666666666666"
     InvoicePdfLink:
       type: object
       properties:
@@ -46336,6 +46495,67 @@ paths:
         exercise:
           en: Inspect the isolated coverage and digest chain of a simulated supplier file or issued sale.
           it: Controlla la copertura e la catena delle impronte per una fattura simulata ricevuta o emessa.
+  /v1/preservation/items/{id}/handoff:
+    get:
+      operationId: retrievePreservationHandoff
+      summary: Plan an external preservation handoff
+      tags:
+        - Books
+      description: Read a next action and, only for eligible external originals, an exact file selector. All three read permissions are required. No file, provider URL, transfer, reservation or proof is created. For AdE, verify the transit date and result on the portal. For external deposits, pin company, mode and agreement, verify bytes, re-read this decision and deduplicate independently. Test sales lack a live transmission archive. See the preservation guide.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^(inv|rin|imp)_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+        - $ref: "#/components/parameters/OpenFattureTrace"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-openfatture-scopes:
+        - exports:read
+        - invoices:read
+        - received_invoices:read
+      x-i18n:
+        it:
+          summary: Prepara il passaggio a un conservatore esterno
+      responses:
+        "200":
+          description: Read-only assessment for one original.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PreservationHandoff"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Read a simulated incoming XML file before and after the owner records a synthetic external agreement. Neither mode contacts a provider.
+          it: Controlla un XML ricevuto in prova prima e dopo la registrazione di un accordo esterno fittizio da parte del titolare. Nessuna modalità contatta il conservatore.
   /v1/preservation/items/{id}/observations:
     post:
       operationId: recordPreservationObservation

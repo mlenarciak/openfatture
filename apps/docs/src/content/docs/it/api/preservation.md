@@ -13,6 +13,8 @@ sources:
 
 Prima di usare la produzione, [verifica la conservazione per ogni partita IVA](/docs/it/guides/conservazione/). La guida spiega come aderire al servizio gratuito dell’Agenzia delle Entrate e controllare il pregresso.
 
+Per un conservatore esterno, [Collegare un conservatore via API](/docs/it/api/preservation-integrations/) spiega come preparare gli originali con una chiave di sola lettura.
+
 :::caution[Custodia dei documenti]
 OpenFatture registra le tue osservazioni. L’app **non** attiva un servizio di conservazione, non versa documenti, non autentica la firma del conservatore, non certifica la conformità e non custodisce il pacchetto del servizio. Gli oggetti relativi alle prove riportano sempre `preservation_verified: false`. Conserva separatamente l’accordo, i file e i rapporti. Una ricevuta di consegna dello SdI riguarda la trasmissione della fattura.
 :::
