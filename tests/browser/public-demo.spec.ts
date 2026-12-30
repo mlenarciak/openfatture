@@ -39,6 +39,24 @@ test('the homepage links to the repository in both languages without contacting 
   expect(outbound).toEqual([]);
 });
 
+test('primary actions remain readable on hover and immediately after enabling', async ({ page }) => {
+  await publicConfig(page);
+  await page.goto('/');
+  const action = page.locator('.landing-final').getByRole('button', { name: 'Prova la demo' });
+  await expect(action).toHaveAttribute('data-variant', 'default');
+  for (const theme of ['light', 'dark']) {
+    if (theme === 'dark') await page.getByRole('button', { name: 'Attiva tema scuro' }).click();
+    await action.hover();
+    const transitions = await action.evaluate(async element => {
+      await Promise.all(element.getAnimations().map(animation => animation.finished));
+      return getComputedStyle(element).transitionProperty.split(',').map(value => value.trim());
+    });
+    expect(transitions).not.toContain('all');
+    expect(transitions).not.toContain('opacity');
+    await accessible(page);
+  }
+});
+
 test('public landing, mobile login and both themes are accessible', async ({ page }) => {
   await publicConfig(page);
   await page.goto('/');
