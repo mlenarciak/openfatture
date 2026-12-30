@@ -99,7 +99,7 @@ function Journal({ head }: { head: Head }) {
   </div>;
 }
 
-function Original({ item, busy, save }: { item: Item; busy: boolean; save: (proof: Proof) => void }) {
+function Original({ item, policy, busy, save }: { item: Item; policy: Head['policy']; busy: boolean; save: (proof: Proof) => void }) {
   const { t, date } = useI18n();
   const { manages } = useRights();
   return <div className="preservation-item">
@@ -109,7 +109,7 @@ function Original({ item, busy, save }: { item: Item; busy: boolean; save: (proo
       <p>{t('preservation.expected')}</p><code>{item.original_sha256}</code>
     </div>
     {item.latest ? <RecordDetails row={item.latest} /> : <p>{t('preservation.none')}</p>}
-    {manages && !!item.allowed_actions.length && <Evidence key={item.item_token} item={item} busy={busy} save={save} />}
+    {manages && !!item.allowed_actions.length && <Evidence key={item.item_token} item={item} policy={policy} busy={busy} save={save} />}
   </div>;
 }
 
@@ -196,7 +196,7 @@ export default function Preservation({ company, source, digest }: {
     {item ? <>
       {head.policy?.provider === 'agenzia_entrate' && <p>{t('preservation.ade.transit')}</p>}
       <a href={`/docs/${locale}/guides/conservazione/`}>{t('public.preservation.guide')}</a>
-      <Original item={item} busy={disabled} save={input => void act(input)} />
+      <Original item={item} policy={head.policy} busy={disabled} save={input => void act(input)} />
     </> : <>
       <PreservationSteps head={head} />
       {owner && <Agreement head={head} key={head.policy_token} busy={disabled} save={input => void act(input)} />}

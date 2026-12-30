@@ -87,8 +87,8 @@ export function Agreement({ head, busy, save }: {
   </details>;
 }
 
-export function Evidence({ item, busy, save }: {
-  item: Item; busy: boolean; save: (proof: Proof) => void;
+export function Evidence({ item, policy, busy, save }: {
+  item: Item; policy: Head['policy']; busy: boolean; save: (proof: Proof) => void;
 }) {
   const { t } = useI18n();
   const [step, setStep] = useState<Proof['action'] | ''>('');
@@ -96,12 +96,15 @@ export function Evidence({ item, busy, save }: {
   const fixed = previous && !['rejected', 'disputed'].includes(previous.action) ? previous.deposit_reference : '';
   const [reference, setReference] = useState(fixed);
   const [day, setDay] = useState<string>(todayInRome());
-  const first = previous?.observed_on ?? item.source_date;
+  const agency = !previous && policy?.provider === 'agenzia_entrate' && item.allowed_actions.includes('retrieved');
+  const request = agency && (step === 'retrieved' || step === 'retrieval_failed');
+  const first = request && policy.coverage_from > item.source_date ? policy.coverage_from : previous?.observed_on ?? item.source_date;
   const [digest, setDigest] = useState('');
   const [original, setOriginal] = useState('');
   const [checked, setChecked] = useState(false);
   const wrong = !!original && original !== item.original_sha256;
-  const duplicate = !!digest && [item.original_sha256, previous?.evidence_sha256].includes(digest);
+  const duplicate = !!digest && ([item.original_sha256, previous?.evidence_sha256].includes(digest) ||
+    (request && digest === policy.agreement_sha256));
   const rejected = previous?.action === 'rejected' && reference === previous.deposit_reference;
   const eligible = !!step && validReference(reference) && !rejected && day >= first && day <= todayInRome() &&
     !!digest && !duplicate && (step !== 'retrieved' || (!!original && !wrong));
@@ -114,23 +117,24 @@ export function Evidence({ item, busy, save }: {
   }}>
     <fieldset disabled={busy}>
       <legend>{t('preservation.observe')}</legend>
+      {agency && <p>{t('preservation.ade.outcome')}</p>}
       <SelectField required value={step} label={t('preservation.step')} onChange={event => {
         setStep(item.allowed_actions.find(action => action === event.target.value) ?? '');
-        setDigest(''); setOriginal(''); setChecked(false);
+        setReference(fixed); setDigest(''); setOriginal(''); setChecked(false);
       }}>
         <Option value="">{t('receiving.choose')}</Option>
         {item.allowed_actions.map(action => <Option key={action} value={action}>{t(`preservation.actions.${action}`)}</Option>)}
       </SelectField>
       {step && <>
-        <TextField required readOnly={!!fixed} maxLength={96} label={t('preservation.deposit')} value={reference}
+        <TextField required readOnly={!!fixed} maxLength={96} label={t(request ? 'preservation.ade.reference' : 'preservation.deposit')} value={reference}
           hint={fixed ? t('preservation.keeping', { sequence: previous!.policy_sequence }) : t('preservation.code')}
           error={rejected ? t('preservation.rejected') : reference && !validReference(reference) ? t('preservation.badCode') : undefined}
           onChange={event => { setReference(event.target.value); setChecked(false); }} />
         <TextField type="date" required min={first} max={todayInRome()} value={day} label={t('preservation.observed')}
           onChange={event => { setDay(event.target.value); setChecked(false); }} />
-        <LocalFile key={step} name="evidence" label={t(step === 'retrieved' ? 'preservation.package' : 'preservation.evidence')}
+        <LocalFile key={step} name="evidence" label={t(step === 'retrieved' ? 'preservation.package' : request ? 'preservation.ade.notice' : 'preservation.evidence')}
           value={digest} change={hash => { setDigest(hash); setChecked(false); }} />
-        {duplicate && <p className="field-error" role="alert">{t('preservation.duplicate')}</p>}
+        {duplicate && <p className="field-error" role="alert">{t(request ? 'preservation.ade.distinct' : 'preservation.duplicate')}</p>}
         {step === 'retrieved' && <>
           <LocalFile name="original" label={t('preservation.original')} value={original}
             change={hash => { setOriginal(hash); setChecked(false); }} />

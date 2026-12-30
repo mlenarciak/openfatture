@@ -2668,7 +2668,11 @@
       "dates": "Under current terms, automatic processing starts on {automatic}. The earliest possible backfill date is {earliest}, subject to your agreement.",
       "apply": "Use {day} as the start date",
       "check": "Check the date you enrolled.",
-      "transit": "Compare the SdI transit date with your agreement and check the outcome on the portal. Journal dates are indicative."
+      "transit": "Compare the SdI transit date with your agreement and check the outcome on the portal. Journal dates are indicative.",
+      "outcome": "Already requested esibizione from the Agency? You can start with the distribution package and extracted original or the Agency’s error notice. If the request is pending, wait for the outcome.",
+      "reference": "Internal reference for the retrieval request",
+      "notice": "Agency error notice",
+      "distinct": "Choose the request outcome. It must differ from the agreement and the original."
     },
     "title": "Preservation journal",
     "file": "Preservation evidence",
@@ -2720,7 +2724,7 @@
     },
     "deposit": "Deposit reference",
     "rejected": "Use a new deposit reference after a rejection.",
-    "keeping": "This deposit still uses agreement {sequence}.",
+    "keeping": "This check remains linked to agreement {sequence}.",
     "observed": "Date checked",
     "package": "Distribution package",
     "evidence": "Evidence file",

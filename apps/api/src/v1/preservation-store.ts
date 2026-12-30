@@ -77,6 +77,11 @@ export async function inspectItem(ports: PurchasePorts, scope: TenantScope, id: 
     : (p.direction !== 'both' && p.direction !== basis.direction) || (p.coverage_through && date > p.coverage_through) ? 'outside'
       : date >= p.coverage_from ? 'included' : p.backfill_from && date >= p.backfill_from ? 'backfill' : 'outside';
   const actions = allowed(prior?.action, coverage === 'included' || coverage === 'backfill');
+  // An automatic AdE deposit can first become visible to the operator through an esibizione result.
+  // Never use this shortcut to restart a dispute, switch agreements or bypass declared coverage.
+  if (!prior && actions.length && p?.provider === 'agenzia_entrate' && todayInRome(ports.now()) >= p.coverage_from) {
+    actions.push('retrieved', 'retrieval_failed');
+  }
   const view = item.parse({
     ...partition(scope), ...basis, object: 'preservation_item', coverage, latest, policy_sequence: p?.sequence ?? null,
     item_token: checksum([data.policy_token, basis, latest?.record_sha256 ?? zero]), allowed_actions: actions,
@@ -136,7 +141,9 @@ export async function append(ports: PurchasePorts, access: CompanyAccess, comman
     if (item_token !== view.item_token || !view.allowed_actions.includes(terms.action) ||
         terms.original_sha256 !== basis.original_sha256 || !state.policy) return retry();
     const continuing = prior && prior.action !== 'rejected' && prior.action !== 'disputed';
-    if ((continuing && terms.deposit_reference !== prior.deposit_reference) ||
+    const firstResult = !prior && (terms.action === 'retrieved' || terms.action === 'retrieval_failed');
+    if ((firstResult && (terms.observed_on < state.policy.coverage_from || terms.evidence_sha256 === state.policy.agreement_sha256)) ||
+        (continuing && terms.deposit_reference !== prior.deposit_reference) ||
         (prior?.action === 'rejected' && terms.deposit_reference === prior.deposit_reference) ||
         terms.observed_on > today || terms.observed_on < basis.source_date || (prior && terms.observed_on < prior.observed_on) ||
         (terms.action === 'retrieved' ? terms.retrieved_original_sha256 !== basis.original_sha256 : terms.retrieved_original_sha256 !== null) ||
