@@ -14,7 +14,7 @@ beforeAll(async () => { await loadCatalogue('it'); await loadCatalogue('en'); })
 const integrations: Integration[] = [
   { id: 'sdi-channel', name: 'Canale SdI · collaudo', status: 'not_configured', description: 'Ricezione SOAP sul canale di collaudo. Nessun invio reale da questa schermata.', capabilities: ['Fatture di test', 'Notifiche di test'] },
   { id: 'sdicoop', name: 'Agenzia delle Entrate · SMTS', status: 'not_configured', description: 'Servizi massivi: richieste locali, nessun collegamento al canale accreditato.', capabilities: ['Download fatture', 'Corrispettivi', 'Elenchi bollo A/B'] },
-  { id: 'conservation', name: 'Conservazione digitale', status: 'unavailable', description: 'Conservazione a norma non attiva. Il backup dei file non sostituisce la conservazione.', capabilities: [] },
+  { id: 'conservation', name: 'Conservazione digitale', status: 'unavailable', description: 'Per la conservazione consigliamo il servizio gratuito dell’Agenzia delle Entrate, da attivare sul suo portale.', capabilities: [] },
 ];
 
 describe('legacy /api text in the page language', () => {

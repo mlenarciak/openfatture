@@ -76,6 +76,8 @@ In **Fatture** scegli **PDF** sulla riga oppure apri il documento e scegli **Sca
 
 Usa **Scarica il file XML** sul documento finalizzato. Cerca `DOCUMENTO DI PROVA`, `<Numero>7</Numero>` e `<ImportoTotaleDocumento>1042.00</ImportoTotaleDocumento>`. **Stampa riepilogo** produce una vista di cortesia per la prova. Per capire quando si può ancora eliminare una bozza o liberare un numero, consulta il [ciclo della fattura](/docs/it/guides/invoice-lifecycle/).
 
+Prima di usare la produzione, [verifica la conservazione per ogni partita IVA](/docs/it/guides/conservazione/). La guida spiega come aderire al servizio gratuito dell’Agenzia delle Entrate e controllare il pregresso.
+
 ## 5. Prepara la prossima fattura
 
 - **Profilo** → **Modifica il profilo** permette a chi ha i permessi di cambiare, per esempio, bollo, rivalsa e IBAN semplice. Salva e ricontrolla le bozze aperte. Le fatture già finalizzate conservano i dati originari.

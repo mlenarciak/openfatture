@@ -456,6 +456,9 @@ function Dashboard({ me, company, children }: { me: Me; company: Membership; chi
     </div>
     {!editor || first ? <p className="onboarding-lead">{t(live ? 'direct.empty' : company.sandbox_only ? 'home.sandboxLead' : 'home.testLead')}</p> : null}
     {!live && canReview(company) && <OwnerStep company={company} />}
+    {live && first && rights.manages && <p className="next-step">
+      {t('preservation.beforeFirst')} <a className="link-button" href={`/docs/${locale}/guides/conservazione/`}>{t('public.preservation.guide')}</a>
+    </p>}
     {!live && editor && first && !recent.isFetching && rights.manages && company.sandbox_only &&
       me.credential.type === 'session' && me.user?.subject && !isPublicDemo() &&
       <DeveloperStep key={company.id} company={company.id} />}

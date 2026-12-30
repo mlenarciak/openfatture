@@ -239,6 +239,24 @@
       "title": "We couldn't complete the sign-in.",
       "detail": "Sign in again with your company account. If the problem persists, check the invitation with your administrator.",
       "back": "Back to sign-in"
+    },
+    "preservation": {
+      "eyebrow": "Legal archiving",
+      "title": "What happens after you send an invoice?",
+      "lead": "For invoices sent and received through SdI, we recommend the Italian Revenue Agency’s free preservation service. Enrol on the Agency’s portal and record your checks in OpenFatture.",
+      "guide": "Preservation guide",
+      "enrol": {
+        "when": "Before you start",
+        "action": "Check whether this VAT number already has an agreement."
+      },
+      "check": {
+        "when": "At enrolment",
+        "action": "Confirm when coverage starts and whether you need to include earlier invoices."
+      },
+      "retrieve": {
+        "when": "Over time",
+        "action": "Check the results and try retrieving an original from the service."
+      }
     }
   },
   "shell": {
@@ -581,7 +599,7 @@
       },
       "conservation": {
         "name": "Digital archiving",
-        "description": "Legal archiving is not active. A backup of the files does not replace legal archiving."
+        "description": "We recommend the Italian Revenue Agency’s free preservation service. Enrol separately on its portal."
       }
     },
     "jobs": {
@@ -2630,6 +2648,27 @@
     "changed": "Reload the channel and check the company, code and last observation before recording another result."
   },
   "preservation": {
+    "beforeFirst": "Check preservation for this VAT number before your first invoice. Find the journal under Profile.",
+    "review": {
+      "missing": "No agreement recorded here. We recommend the Italian Revenue Agency’s free service if you need a provider.",
+      "changed": "Check the agreement for the new VAT number before recording more evidence.",
+      "ended": "The declared period has ended. Check for renewals and gaps.",
+      "scheduled": "The declared regular coverage starts later. Check earlier invoices separately.",
+      "partial": "Your declaration covers only one direction. Check the other direction separately.",
+      "review": "Regularly compare your provider’s results with outgoing and incoming originals."
+    },
+    "ade": {
+      "select": "Choose the VAT number in the AdE e-invoicing portal. Open the preservation section and check for an existing agreement.",
+      "coverage": "Read the manual and agreement before enrolling. Without backfill, automatic processing covers files passing through SdI from the next day.",
+      "reconcile": "Keep the confirmation, check the results and try retrieving an original. Only the owner can record the agreement here.",
+      "portal": "Open the AdE e-invoicing portal",
+      "joined": "Optional estimate · Enrolment date",
+      "optional": "Enter the enrolment date for an estimate. It stays in your browser. Record only dates confirmed by the Agency below.",
+      "dates": "Under current terms, automatic processing starts on {automatic}. The earliest possible backfill date is {earliest}, subject to your agreement.",
+      "apply": "Use {day} as the start date",
+      "check": "Check the date you enrolled.",
+      "transit": "Compare the SdI transit date with your agreement and check the outcome on the portal. Journal dates are indicative."
+    },
     "title": "Preservation journal",
     "file": "Preservation evidence",
     "lead": "Record checks you made with the service. OpenFatture does not deposit files or certify preservation. Keep all evidence separately.",
@@ -2696,7 +2735,7 @@
     "who": "Recorded by",
     "journal": "Recent entries",
     "coverage": {
-      "no_policy": "No agreement on file. The owner can add one under Open items.",
+      "no_policy": "No agreement on file. The owner can add one under Profile or Open items.",
       "issuer_changed": "The VAT profile has changed. Check the current agreement.",
       "outside": "Outside declared coverage",
       "backfill": "Within the declared backfill period",

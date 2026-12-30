@@ -18,6 +18,8 @@ For an S.r.l., [check VAT, stamp duty and registers](/docs/en/guides/srl/) with 
 
 For client portfolios and employee access, see [Your team and Studio](/docs/en/guides/team-e-studio/).
 
+Before going live, [check preservation for each VAT number](/docs/en/guides/conservazione/). The guide covers the Italian Revenue Agency’s free service and how to check earlier invoices.
+
 ## If you issue invoices
 
 1. Follow [sign-up and setup](/docs/en/guides/registrazione-e-configurazione/). Gather the sender’s tax details, pension scheme and numbering information.

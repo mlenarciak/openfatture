@@ -14,6 +14,8 @@ In **Fatture** scegli una fattura dell’attività corrente. Se non la trovi, co
 Tutti gli esiti qui descritti sono simulati. Il programma riproduce le fasi dello scambio, senza emettere una fattura fiscale, inviare un’email al cliente o registrare un pagamento. Per il funzionamento del canale reale consulta la [guida dell’Agenzia delle Entrate](https://www1.agenziaentrate.gov.it/web_app_entrate/fatturazione_elettronica.html).
 :::
 
+Prima di usare la produzione, [verifica la conservazione per ogni partita IVA](/docs/it/guides/conservazione/). La guida spiega come aderire al servizio gratuito dell’Agenzia delle Entrate e controllare il pregresso.
+
 ## Prima dell’invio
 
 **Salva la bozza** conserva i dati senza assegnare un numero. L’anteprima calcola le voci e il totale. **Controlla il file** verifica l’XML con un numero provvisorio. Dopo una modifica, ripeti il controllo. Se il profilo o il cliente sono cambiati, confronta l’anteprima con l’ultima versione salvata.

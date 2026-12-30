@@ -17,6 +17,40 @@ async function open(page: Page) {
   return panel;
 }
 
+test('the Profile guide estimates AdE dates locally, clears provider changes and never opens a real portal in test', async ({ team, page }) => {
+  const log = await team.browser(page, 'anna', 'it');
+  await page.locator('.workspace-nav a[href="/profilo"]').click();
+  await page.setViewportSize({ width: 360, height: 800 });
+  const panel = await open(page);
+  await expect(panel.locator('a[href="/docs/it/guides/conservazione/"]')).toBeVisible();
+  await expect(panel.locator('a[href*="agenziaentrate.gov.it"]')).toHaveCount(0);
+  await panel.locator('details > summary').click();
+  const provider = panel.getByRole('combobox').first();
+  await provider.selectOption('agenzia_entrate');
+  await panel.getByLabel(/Data di adesione/).fill('2024-12-31');
+  await expect(panel).toContainText('1 gennaio 2022');
+  const start = panel.getByLabel('Inizio copertura');
+  await expect(start).toHaveValue('');
+  await panel.getByRole('button', { name: /Usa 1 gennaio 2025/ }).click();
+  await expect(start).toHaveValue('2025-01-01');
+  await expect(panel.locator('input[type=date]').last()).toHaveValue('');
+  await expect(panel.getByRole('checkbox')).toBeDisabled();
+  await panel.getByRole('textbox', { name: /Riferimento dell’accordo/ }).fill('sample-01');
+  await panel.getByRole('combobox').nth(1).selectOption('both');
+  await panel.locator('[name=agreement]').setInputFiles(synthetic('sample agreement'));
+  await panel.getByRole('checkbox').check();
+  await panel.getByLabel(/Data di adesione/).fill('2025-01-01');
+  await expect(panel.getByRole('checkbox')).not.toBeChecked();
+  await fits(page);
+  await accessible(page, 'AdE planning');
+  await provider.selectOption('external');
+  await expect(start).toHaveValue('');
+  await expect(panel).not.toContainText(sha('sample agreement'));
+  await expect(panel.getByRole('textbox', { name: /Riferimento dell’accordo/ })).toHaveValue('');
+  await expect(panel.getByLabel(/Data di adesione/)).toHaveCount(0);
+  expect(log.filter(entry => entry.method !== 'GET' && entry.path.startsWith('/v1/preservation'))).toEqual([]);
+});
+
 for (const locale of ['it', 'en'] as const) test(locale + ' checks a supplier original locally and exports the preservation journal as an accountant', async ({ team, page, context, request }) => {
   const en = locale === 'en';
   const file = await team.post('anna', '/test_helpers/received_invoices', {
@@ -132,6 +166,10 @@ test('live owner rechecks a company-bound agreement and sees a concurrent change
     await page.locator('.workspace-nav a[href="/reale/scadenziario"]').click();
     const panel = await open(page);
     await expect(panel).toContainText('Production');
+    const portal = panel.locator('a[href^="https://www.agenziaentrate.gov.it/portale/"]');
+    await expect(portal).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(portal).toHaveAttribute('target', '_blank');
+    await expect(portal).toHaveAttribute('href', 'https://www.agenziaentrate.gov.it/portale/schede/comunicazioni/fatture-e-corrispettivi/acc-servizio-fatture-e-corrispettivi');
     await panel.locator('details > summary').click();
     await panel.getByRole('combobox').nth(0).selectOption('in_house');
     await panel.getByRole('textbox', { name: 'Agreement reference' }).fill('my-tab');

@@ -239,6 +239,24 @@
       "title": "Non siamo riusciti a completare l’accesso.",
       "detail": "Ripeti l’accesso aziendale. Se il problema continua, verifica l’invito con il tuo amministratore.",
       "back": "Torna all’accesso"
+    },
+    "preservation": {
+      "eyebrow": "Conservazione a norma",
+      "title": "Dopo l’invio, come conservi la fattura?",
+      "lead": "Per le fatture emesse e ricevute tramite SdI consigliamo il servizio gratuito dell’Agenzia delle Entrate. Lo attivi sul portale dell’Agenzia e annoti le verifiche in OpenFatture.",
+      "guide": "Guida alla conservazione",
+      "enrol": {
+        "when": "Prima di iniziare",
+        "action": "Controlla se hai già un accordo per questa partita IVA."
+      },
+      "check": {
+        "when": "All’adesione",
+        "action": "Verifica da quando parte la copertura e se serve recuperare le fatture precedenti."
+      },
+      "retrieve": {
+        "when": "Nel tempo",
+        "action": "Controlla gli esiti e prova a recuperare un originale dal servizio."
+      }
     }
   },
   "shell": {
@@ -581,7 +599,7 @@
       },
       "conservation": {
         "name": "Conservazione digitale",
-        "description": "Conservazione a norma non attiva. Il backup dei file non sostituisce la conservazione."
+        "description": "Per la conservazione consigliamo il servizio gratuito dell’Agenzia delle Entrate, da attivare sul suo portale."
       }
     },
     "jobs": {
@@ -2630,6 +2648,27 @@
     "changed": "Ricarica il canale e controlla azienda, codice e ultima verifica prima di annotare un altro esito."
   },
   "preservation": {
+    "beforeFirst": "Prima del primo invio verifica la conservazione per questa partita IVA. Trovi il registro nel Profilo.",
+    "review": {
+      "missing": "Nessun accordo registrato qui. Se cerchi un servizio gratuito, consigliamo l’Agenzia delle Entrate.",
+      "changed": "Verifica l’accordo per la nuova partita IVA prima di registrare altri controlli.",
+      "ended": "Il periodo dichiarato è terminato. Verifica eventuali rinnovi e periodi scoperti.",
+      "scheduled": "La copertura ordinaria dichiarata inizia più avanti. Controlla a parte il pregresso.",
+      "partial": "Hai dichiarato una sola direzione. Verifica anche le fatture dell’altro ciclo.",
+      "review": "Confronta periodicamente gli esiti del servizio con gli originali emessi e ricevuti."
+    },
+    "ade": {
+      "select": "In Fatture e Corrispettivi scegli la partita IVA e apri la sezione Conservazione. Verifica l’eventuale accordo esistente.",
+      "coverage": "Prima di aderire leggi manuale e accordo. Senza recupero del pregresso, il servizio considera i transiti SdI dal giorno successivo all’adesione.",
+      "reconcile": "Custodisci la conferma, verifica gli esiti e prova l’esibizione di un originale. Solo il titolare può annotare qui l’accordo.",
+      "portal": "Apri Fatture e Corrispettivi sul sito dell’Agenzia",
+      "joined": "Calcolo facoltativo · Data di adesione",
+      "optional": "Per una stima inserisci la data di adesione. Questa data resta nel browser. Riporta sotto solo le date confermate dall’Agenzia.",
+      "dates": "Secondo le condizioni attuali, avvio automatico dal {automatic}. Per il pregresso puoi chiedere al più di risalire al {earliest}, salvo limiti del tuo accordo.",
+      "apply": "Usa {day} come inizio",
+      "check": "Controlla la data dell’adesione già effettuata.",
+      "transit": "Confronta la data di transito SdI con l’accordo e controlla l’esito sul portale. Le date del registro sono indicative."
+    },
     "title": "Registro di conservazione",
     "file": "Prove di conservazione",
     "lead": "Registra i controlli svolti con il servizio. OpenFatture non versa file e non certifica la conservazione. Custodisci le prove separatamente.",
@@ -2696,7 +2735,7 @@
     "who": "Registrazione di",
     "journal": "Ultime registrazioni",
     "coverage": {
-      "no_policy": "Nessun accordo registrato. Il titolare può inserirlo nello Scadenziario.",
+      "no_policy": "Nessun accordo registrato. Il titolare può inserirlo nel Profilo o nello Scadenziario.",
       "issuer_changed": "Il profilo IVA è cambiato. Ricontrolla l’accordo in vigore.",
       "outside": "Fuori dalla copertura dichiarata",
       "backfill": "Nel periodo di recupero dichiarato",

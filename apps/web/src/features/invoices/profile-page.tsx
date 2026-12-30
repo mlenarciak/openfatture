@@ -13,6 +13,7 @@ import { bankLocked, profileAnswers, profilePatch } from '../onboarding/profile-
 import { assertCurrent, entryKey, inspectEntry, useBilling } from './billing';
 import { useRights } from '../access/rights';
 import { ifMatch, type Profile } from './model';
+import { PreservationPanel } from './preservation-panel';
 import { Failure, PageTitle, Pending } from './routes';
 
 const CompanyFields = lazy(() => import('../onboarding/company').then(module => ({ default: module.CompanyFields })));
@@ -63,6 +64,7 @@ export function ProfilePage({ company, writable, invoices }: { company: string; 
               <a className="link-button" href={`/docs/${locale}/guides/${corporate ? 'srl' : 'forfettario'}/`}>{t(corporate ? 'srl.companyGuide' : 'public.workflow.guide')}</a>
             </div>
             <p className="form-status-text" role="status">{saved && t(live ? 'direct.profileSaved' : 'profile.saved')}</p>
+            <PreservationPanel key={company + mode} company={company} />
             {corporate ? <Suspense fallback={<Pending />}>
               <CompanyDetails answers={companyAnswers(current.profile)} live={live} />
               {invoices && <SeriesManager company={company} writable={writable} />}

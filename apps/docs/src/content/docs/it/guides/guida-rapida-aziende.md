@@ -18,6 +18,8 @@ Per una S.r.l. [verifica IVA, bollo e sezionali](/docs/it/guides/srl/) con tre e
 
 Per seguire più clienti o invitare un collaboratore, consulta [Persone e vista studio](/docs/it/guides/team-e-studio/).
 
+Prima di usare la produzione, [verifica la conservazione per ogni partita IVA](/docs/it/guides/conservazione/). La guida spiega come aderire al servizio gratuito dell’Agenzia delle Entrate e controllare il pregresso.
+
 ## Se emetti fatture
 
 1. Segui la [registrazione e configurazione](/docs/it/guides/registrazione-e-configurazione/). Per l’attività ti servono i dati fiscali, la gestione previdenziale e la numerazione.

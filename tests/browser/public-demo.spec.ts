@@ -27,11 +27,14 @@ test('the homepage links to the repository in both languages without contacting 
   await expect(link).toBeVisible();
   await expect(link).toHaveAttribute('href', repository);
   await expect(link).toHaveAttribute('rel', 'noreferrer');
+  await expect(page.locator('#conservazione')).toContainText('servizio gratuito dell’Agenzia delle Entrate');
+  await expect(page.getByRole('link', { name: 'Guida alla conservazione' })).toHaveAttribute('href', '/docs/it/guides/conservazione/');
   await page.setViewportSize({ width: 320, height: 720 });
   await page.getByRole('button', { name: /English/ }).click();
   const english = page.getByRole('link', { name: 'Open source on GitHub' });
   await expect(english).toBeVisible();
   await expect(english).toHaveAttribute('href', repository);
+  await expect(page.getByRole('link', { name: 'Preservation guide' })).toHaveAttribute('href', '/docs/en/guides/conservazione/');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(outbound).toEqual([]);
 });

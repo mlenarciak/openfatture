@@ -76,6 +76,8 @@ In **Invoices**, select **PDF** on the row or open the invoice and choose **Down
 
 Choose **Download the XML file** on the finalized invoice. Look for `DOCUMENTO DI PROVA`, `<Numero>7</Numero>` and `<ImportoTotaleDocumento>1042.00</ImportoTotaleDocumento>`. **Print summary** gives you a courtesy view of the test. See the [invoice lifecycle](/docs/en/guides/invoice-lifecycle/) for when you can delete a draft or release a number.
 
+Before going live, [check preservation for each VAT number](/docs/en/guides/conservazione/). The guide covers the Italian Revenue Agency’s free service and how to check earlier invoices.
+
 ## 5. Prepare the next invoice
 
 - **Profile** → **Edit profile** lets authorized users change stamp duty, surcharge or a simple IBAN, for example. Save and review open drafts. Finalized invoices keep their original data.

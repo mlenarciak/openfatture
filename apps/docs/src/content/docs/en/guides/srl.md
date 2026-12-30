@@ -118,7 +118,7 @@ The preview and XML checks consume no quantities. Supplying this block directly 
 
 1. Have the accountant confirm the classification, dates, stamp treatment and [document codes](https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf#page=6). The software supports a limited set of combinations. Hold unsupported cases separately, including self-billing with reversed roles.
 2. Reconcile the register, submissions, receipts and archive. Confirm the first free number of each [annual series](/docs/en/api/invoices/). Disable manual sends on the old channel for new documents too. Continue checking prior submissions there.
-3. Rehearse in **Test**. For operational use verify the [mandate, activation and SdI receipts](/docs/en/api/sdicoop/). Register the incoming address only after verifying reception. Access to originals alone does not provide statutory preservation.
+3. Rehearse in **Test**. For operational use verify the [mandate, activation and SdI receipts](/docs/en/api/sdicoop/). Register the incoming address only after verifying reception. Before going live, [check preservation for each VAT number](/docs/en/guides/conservazione/). The guide covers the Italian Revenue Agency’s free service and how to check earlier invoices.
 
 ## Issue as the activated company
 

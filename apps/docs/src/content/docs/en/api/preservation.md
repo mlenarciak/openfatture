@@ -4,21 +4,24 @@ description: Record an agreement and provider outcomes for individual invoice or
 sidebar:
   order: 4.95
 fiscal: true
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-30
 sources:
-  - https://www.agid.gov.it/sites/default/files/repository_files/linee_guida_sul_documento_informatico.pdf
+  - https://agenziaentrate.gov.it/portale/documents/d/guest/guida_fattura_elettronica_dicembre_2025
+  - https://www.agid.gov.it/sites/agid/files/2024-06/Linee_guida_sul_documento_informatico.pdf
   - https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/knowledgebases2/FattElettr_UIKIT/attach/ConservaFattura/ManualeConservazionev2.2.pdf
 ---
+
+Before going live, [check preservation for each VAT number](/docs/en/guides/conservazione/). The guide covers the Italian Revenue Agency’s free service and how to check earlier invoices.
 
 :::caution[Keep custody with the responsible business]
 OpenFatture records your observations. It does **not** enroll you in a preservation service, deposit documents, authenticate a provider signature, verify legal compliance or store the provider’s package. Every response includes `preservation_verified: false` on evidence objects. Keep the agreement, files and reports independently. An SdI delivery receipt answers a different question.
 :::
 
-Agree on responsibilities, formats, scope, backfill, costs, delivery of export packages and exit terms with the person responsible for preservation and the service provider. See the [AgID guidelines, chapter 4](https://www.agid.gov.it/sites/default/files/repository_files/linee_guida_sul_documento_informatico.pdf#page=36) on packages, checks and reports. When using the Agenzia service, verify the current agreement and the [service manual](https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/knowledgebases2/FattElettr_UIKIT/attach/ConservaFattura/ManualeConservazionev2.2.pdf) for that VAT number.
+Agree on responsibilities, formats, scope, backfill, costs, delivery of export packages and exit terms with the person responsible for preservation and the service provider. See the [AgID guidelines, chapter 4](https://www.agid.gov.it/sites/agid/files/2024-06/Linee_guida_sul_documento_informatico.pdf#page=31) on packages, checks and reports. When using the Agenzia service, verify the current agreement and the [service manual](https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/knowledgebases2/FattElettr_UIKIT/attach/ConservaFattura/ManualeConservazionev2.2.pdf) for that VAT number.
 
 ## Check files in the workspace
 
-Open **Open items → Preservation journal**. The owner can record the agreement. Open **Preservation evidence** on a confirmed issued invoice, in a supplier invoice review or beside a reconciled import. Check the VAT number and environment. Select a file up to 32 MiB to compute its digest locally. For a retrieval, select the distribution package and the extracted original. Confirmation requires an exact match.
+Open **Profile → Preservation journal** or **Open items → Preservation journal**. The owner can record the agreement. Open **Preservation evidence** on a confirmed issued invoice, in a supplier invoice review or beside a reconciled import. Check the VAT number and environment. Select a file up to 32 MiB to compute its digest locally. For a retrieval, select the distribution package and the extracted original. Confirmation requires an exact match.
 
 Accountants can review the journal and export the same format as the tool below. **Verify and export JSON** checks the sequence and digests and stops if the journal changes while downloading. For journals over 24 MiB use the tool or the API.
 
