@@ -29,26 +29,66 @@ test('the Profile guide estimates AdE dates locally, clears provider changes and
   await provider.selectOption('agenzia_entrate');
   await panel.getByLabel(/Data di adesione/).fill('2024-12-31');
   await expect(panel).toContainText('1 gennaio 2022');
+  await expect(panel).toContainText('fino al 31 dicembre 2024 incluso');
   const start = panel.getByLabel('Inizio copertura');
   await expect(start).toHaveValue('');
   await panel.getByRole('button', { name: /Usa 1 gennaio 2025/ }).click();
   await expect(start).toHaveValue('2025-01-01');
-  await expect(panel.locator('input[type=date]').last()).toHaveValue('');
+  const backfill = panel.locator('input[type=date]').last();
+  await expect(backfill).toHaveValue('');
+  await expect(backfill).toHaveAttribute('min', '2022-01-01');
+  await expect(backfill).toHaveAttribute('max', '2024-12-30');
   await expect(panel.getByRole('checkbox')).toBeDisabled();
   await panel.getByRole('textbox', { name: /Riferimento dell’accordo/ }).fill('sample-01');
   await panel.getByRole('combobox').nth(1).selectOption('both');
   await panel.locator('[name=agreement]').setInputFiles(synthetic('sample agreement'));
+  for (const invalid of ['2021-12-31', '2024-12-31']) {
+    await backfill.fill(invalid);
+    await expect(panel.getByRole('checkbox')).toBeDisabled();
+    await expect(panel).toContainText('prima dell’adesione');
+  }
+  await backfill.fill('2022-01-01');
   await panel.getByRole('checkbox').check();
   await panel.getByLabel(/Data di adesione/).fill('2025-01-01');
+  await expect(start).toHaveValue('');
+  await expect(backfill).toHaveAttribute('min', '2023-01-01');
+  await expect(panel.getByRole('checkbox')).toBeDisabled();
   await expect(panel.getByRole('checkbox')).not.toBeChecked();
   await fits(page);
   await accessible(page, 'AdE planning');
   await provider.selectOption('external');
+  await expect(backfill).toHaveValue('');
+  await expect(backfill).not.toHaveAttribute('min');
+  await expect(backfill).not.toHaveAttribute('max');
   await expect(start).toHaveValue('');
   await expect(panel).not.toContainText(sha('sample agreement'));
   await expect(panel.getByRole('textbox', { name: /Riferimento dell’accordo/ })).toHaveValue('');
   await expect(panel.getByLabel(/Data di adesione/)).toHaveCount(0);
   expect(log.filter(entry => entry.method !== 'GET' && entry.path.startsWith('/v1/preservation'))).toEqual([]);
+});
+
+test('records only the confirmed ordinary and backfill starts, keeping the enrolment estimate local', async ({ team, page }) => {
+  await team.browser(page, 'anna', 'en');
+  await page.locator('.workspace-nav a[href="/profilo"]').click();
+  const panel = await open(page);
+  await panel.locator('details > summary').click();
+  await panel.getByRole('combobox').first().selectOption('agenzia_entrate');
+  await panel.getByLabel(/Enrolment date/).fill('2024-12-31');
+  await expect(panel).toContainText(/through 31 December 2024 inclusive/);
+  await panel.getByRole('button', { name: /Use 1 January 2025/ }).click();
+  await panel.getByRole('textbox', { name: /Agreement reference/ }).fill('test-portal');
+  await panel.getByRole('combobox').nth(1).selectOption('both');
+  await panel.locator('input[type=date]').last().fill('2024-12-30');
+  await panel.locator('[name=agreement]').setInputFiles(synthetic('test agreement'));
+  await panel.getByRole('checkbox').check();
+  const posted = page.waitForRequest(r => r.method() === 'POST' && r.url().endsWith('/v1/preservation/policies'));
+  await panel.locator('button[type=submit]').click();
+  expect((await posted).postDataJSON()).toEqual({
+    policy_token: expect.stringMatching(/^[0-9a-f]{64}$/), provider: 'agenzia_entrate', direction: 'both',
+    provider_reference: 'test-portal', agreement_sha256: sha('test agreement'), responsibility_reviewed: true,
+    coverage_from: '2025-01-01', backfill_from: '2024-12-30', coverage_through: null,
+  });
+  await expect(panel.locator('.preservation-records li')).toHaveCount(1);
 });
 
 for (const locale of ['it', 'en'] as const) test(locale + ' records the first AdE package from the received original without a deposit report', async ({ team, page, request }) => {

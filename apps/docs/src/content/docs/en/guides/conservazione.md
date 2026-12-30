@@ -6,6 +6,8 @@ sidebar:
 fiscal: true
 last_reviewed: 2026-12-30
 sources:
+  - https://ivaservizi.agenziaentrate.gov.it/ser/conservazione/manuale/Accordo.pdf
+  - https://ivaservizi.agenziaentrate.gov.it/ser/conservazione/manuale/Manuale.pdf
   - https://agenziaentrate.gov.it/portale/documents/d/guest/guida_fattura_elettronica_dicembre_2025
   - https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/knowledgebases2/FattElettr_UIKIT/attach/ConservaFattura/Accordo_servizio_Conservazione_2023.pdf
   - https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/knowledgebases2/FattElettr_UIKIT/attach/ConservaFattura/ManualeConservazionev2.2.pdf
@@ -31,6 +33,8 @@ Find out who preserves the files and from which date. **Delivered** is an SdI de
 2. In **Fatture e Corrispettivi**, open **Fatturazione elettronica e Conservazione** and choose **Accedi alla sezione conservazione**. Look for an existing agreement. If you have an accountant or another billing service, ask who preserves outgoing and incoming invoices and adjustment notes, for which dates, and how to obtain evidence.
 3. If you choose the Agency, read the [manual](https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/knowledgebases2/FattElettr_UIKIT/attach/ConservaFattura/ManualeConservazionev2.2.pdf#page=6) and [agreement](https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/knowledgebases2/FattElettr_UIKIT/attach/ConservaFattura/Accordo_servizio_Conservazione_2023.pdf#page=4) offered in the portal. Review responsibilities, eligible files, termination terms and how to get your records back. The terms shown for your business take precedence over this guide.
 
+On the signed-in enrolment page open the [service agreement](https://ivaservizi.agenziaentrate.gov.it/ser/conservazione/manuale/Accordo.pdf) and [service manual](https://ivaservizi.agenziaentrate.gov.it/ser/conservazione/manuale/Manuale.pdf). These links require portal access. Keep the versions you actually read and accepted. The public documents above are for orientation.
+
 ## 2. Choose dates before confirming
 
 Select any backfill **during enrolment**. Automatic processing depends on when a file passed through SdI. That date can differ from the date on the invoice.
@@ -38,12 +42,14 @@ Select any backfill **during enrolment**. Automatic processing depends on when a
 | Portal choice | What to check |
 | --- | --- |
 | Without backfill | Automatic processing covers eligible files passing through SdI from **the day after** enrolment. Check files from the enrolment day too. |
-| With backfill | Select the option and enter a date before enrolment. The earliest possible date is **1 January of the second preceding calendar year**. Previous agreements can narrow the range. |
+| With backfill | Select the option for earlier files and fill in **Data di recupero retroattivo**. It covers eligible issued and received files from the chosen date **through the enrolment day inclusive**. Ordinary processing continues the following day. |
 | Gaps or excluded files | Ask the service about recovering eligible originals or depositing them individually. Discuss any missed deadlines with your tax adviser. |
 
-For example, enrolling on **31 December 2026** gives an ordinary start of **1 January 2027**. The earliest possible backfill date is **1 January 2024**. Enrolling on **1 January 2027** moves that limit to **1 January 2025**. Backfill cannot guarantee compliance with a deadline that has passed.
+Choose a date before enrolment. The earliest possible date is **1 January of the second preceding calendar year**, subject to any restrictions from earlier agreements. Check your first supplier invoice too. It may predate your first sale. See the [public agreement, article 7](https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/knowledgebases2/FattElettr_UIKIT/attach/ConservaFattura/Accordo_servizio_Conservazione_2023.pdf#page=6).
 
-Accept the terms once reviewed and choose **Aderisci al servizio di conservazione**. Reopen the section and check the confirmation. Store the agreement, manual version, date, any backfill and confirmation securely. Enrol on the Agency’s portal. OpenFatture never asks for Agency credentials.
+For example, enrolling on **31 December 2026** and choosing **01/07/2026** requests files from 1 July through 31 December inclusive. Ordinary processing starts on **1 January 2027**. The earliest possible backfill date for enrolment in 2026 is **1 January 2024**. Enrolling on **1 January 2027** moves that limit to **1 January 2025**. Backfill cannot guarantee compliance with a deadline that has passed.
+
+Review the general terms and the provisions requiring specific approval separately. If you accept them and have authority, confirm both declarations and choose **Aderisci al servizio di conservazione**. Reopen the section and check the confirmation. Store the agreement, manual version, date, any backfill and confirmation securely. Enrol on the Agency’s portal. OpenFatture never asks for Agency credentials.
 
 ## 3. Record the agreement in OpenFatture
 

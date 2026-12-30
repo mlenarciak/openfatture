@@ -542,6 +542,10 @@ for (const language of ['it', 'en']) test(`${language} preservation guide links 
   const guide = page.locator('.sl-markdown-content');
   await expect(guide.locator('a[href="https://www.agenziaentrate.gov.it/portale/schede/comunicazioni/fatture-e-corrispettivi/acc-servizio-fatture-e-corrispettivi"]')).toBeVisible();
   await expect(guide).toContainText('Aderisci al servizio di conservazione');
+  await expect(guide).toContainText(language === 'it' ? 'fino al giorno dell’adesione incluso' : 'through the enrolment day inclusive');
+  for (const pdf of ['Accordo', 'Manuale']) {
+    await expect(guide.locator(`a[href="https://ivaservizi.agenziaentrate.gov.it/ser/conservazione/manuale/${pdf}.pdf"]`)).toBeVisible();
+  }
   await expect(guide).toContainText(language === 'it' ? 'Pacchetto di distribuzione recuperato' : 'Distribution package retrieved');
   await expect(guide).toContainText(language === 'it' ? 'Recupero fallito' : 'Retrieval failed');
   await expect(guide.locator(`a[href="/docs/${language}/api/preservation/"]`).first()).toBeVisible();

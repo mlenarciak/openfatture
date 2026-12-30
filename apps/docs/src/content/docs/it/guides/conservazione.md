@@ -6,6 +6,8 @@ sidebar:
 fiscal: true
 last_reviewed: 2026-12-30
 sources:
+  - https://ivaservizi.agenziaentrate.gov.it/ser/conservazione/manuale/Accordo.pdf
+  - https://ivaservizi.agenziaentrate.gov.it/ser/conservazione/manuale/Manuale.pdf
   - https://agenziaentrate.gov.it/portale/documents/d/guest/guida_fattura_elettronica_dicembre_2025
   - https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/knowledgebases2/FattElettr_UIKIT/attach/ConservaFattura/Accordo_servizio_Conservazione_2023.pdf
   - https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/knowledgebases2/FattElettr_UIKIT/attach/ConservaFattura/ManualeConservazionev2.2.pdf
@@ -31,6 +33,8 @@ Controlla subito chi le conserva e da quale data. **Consegnata** descrive l’es
 2. Apri **Fatturazione elettronica e Conservazione** e poi **Accedi alla sezione conservazione**. Controlla se esiste già un accordo. Se usi un altro gestionale o uno studio, chiedi chi conserva fatture emesse, ricevute e note di variazione, per quali periodi e come ottenere le prove.
 3. Se scegli AdE, leggi il [manuale](https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/knowledgebases2/FattElettr_UIKIT/attach/ConservaFattura/ManualeConservazionev2.2.pdf#page=6) e l’[accordo](https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/knowledgebases2/FattElettr_UIKIT/attach/ConservaFattura/Accordo_servizio_Conservazione_2023.pdf#page=4) proposti nel portale. Verifica le responsabilità, le tipologie ammesse, le condizioni di recesso e la restituzione dei documenti. Le condizioni presentate per la tua attività prevalgono su questa guida.
 
+Nell’area riservata apri l’[Accordo di servizio](https://ivaservizi.agenziaentrate.gov.it/ser/conservazione/manuale/Accordo.pdf) e il [Manuale del servizio](https://ivaservizi.agenziaentrate.gov.it/ser/conservazione/manuale/Manuale.pdf) dalla schermata di adesione. Questi collegamenti richiedono l’accesso. Conserva le versioni che hai effettivamente letto e accettato. I documenti pubblici sopra servono per orientarti.
+
 ## 2. Scegli la data, poi conferma
 
 Scegli il pregresso **durante l’adesione**. Per l’automatismo conta il passaggio dallo SdI. La data scritta in fattura può essere diversa.
@@ -38,12 +42,14 @@ Scegli il pregresso **durante l’adesione**. Per l’automatismo conta il passa
 | Scelta nel portale | Cosa controllare |
 | --- | --- |
 | Senza recupero | Il servizio considera le fatture idonee in transito dal **giorno successivo** all’adesione. Verifica anche quelle transitate il giorno stesso. |
-| Con recupero | Seleziona l’opzione e indica una data anteriore all’adesione. Il limite più remoto è il **1° gennaio del secondo anno precedente**. Lo storico degli accordi può restringere il periodo. |
+| Con recupero | Seleziona l’opzione per le fatture già transitate e indica la **Data di recupero retroattivo**. Il recupero riguarda le fatture idonee emesse e ricevute dalla data scelta **fino al giorno dell’adesione incluso**. Dal giorno dopo prosegue il flusso ordinario. |
 | Buchi o file esclusi | Concorda con il servizio il recupero o un eventuale versamento puntuale degli originali idonei. Se un termine è già trascorso, valuta il caso con il commercialista. |
 
-Per esempio, aderendo il **31 dicembre 2026** la partenza ordinaria è il **1° gennaio 2027**. Il limite teorico del pregresso è il **1° gennaio 2024**. Aderendo il **1° gennaio 2027** il limite si sposta al **1° gennaio 2025**. Il recupero non garantisce il rispetto dei termini fiscali già scaduti.
+La data di recupero deve precedere l’adesione. Il limite teorico è il **1° gennaio del secondo anno precedente**, salvo restrizioni dovute agli accordi già stipulati. Verifica anche la prima fattura ricevuta, che può precedere la prima emessa. Vedi [accordo pubblico, art. 7](https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/knowledgebases2/FattElettr_UIKIT/attach/ConservaFattura/Accordo_servizio_Conservazione_2023.pdf#page=6).
 
-Accetta le condizioni solo dopo averle verificate e scegli **Aderisci al servizio di conservazione**. Riapri la sezione e controlla la conferma. Salva accordo, versione del manuale, data, eventuale recupero e conferma in un archivio protetto. L’adesione avviene sul portale AdE. OpenFatture non chiede credenziali dell’Agenzia.
+Per esempio, se aderisci il **31 dicembre 2026** e scegli **01/07/2026**, chiedi il recupero dal 1° luglio al 31 dicembre inclusi. La partenza ordinaria è il **1° gennaio 2027**. Il limite teorico del pregresso per un’adesione nel 2026 è il **1° gennaio 2024**. Aderendo il **1° gennaio 2027** il limite si sposta al **1° gennaio 2025**. Il recupero non garantisce il rispetto dei termini fiscali già scaduti.
+
+Verifica separatamente le condizioni generali e le clausole per cui il portale chiede un’approvazione specifica. Se le accetti e hai i poteri necessari, conferma le due dichiarazioni e scegli **Aderisci al servizio di conservazione**. Riapri la sezione e controlla la conferma. Salva accordo, versione del manuale, data, eventuale recupero e conferma in un archivio protetto. L’adesione avviene sul portale AdE. OpenFatture non chiede credenziali dell’Agenzia.
 
 ## 3. Annota l’accordo in OpenFatture
 

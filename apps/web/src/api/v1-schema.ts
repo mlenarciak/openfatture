@@ -2024,7 +2024,7 @@ export type paths = {
         put?: never;
         /**
          * Record a preservation agreement
-         * @description Direct company owner session only. Retain the agreement privately. Record its digest, provider reference, coverage window, direction and explicit backfill choice. Each version replaces the active declaration and preserves prior evidence. This operation never signs a contract or enrolls a company.
+         * @description Direct company owner session only. Retain the agreement privately. Record its digest, provider reference, coverage window, direction and explicit backfill choice. For AdE, use the confirmed ordinary start in coverage_from, normally the day after enrolment. If requested and confirmed, backfill_from is the earlier start for eligible SdI transit through enrolment day inclusive. Otherwise use null. Each version replaces the active declaration and preserves prior evidence. This operation never signs a contract or enrolls a company.
          */
         post: operations["recordPreservationPolicy"];
         delete?: never;

@@ -8,8 +8,9 @@ const company = 'cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF';
 const scope = { company, livemode: false, preservation_verified: false as const };
 
 it('estimates the day after enrolment and the calendar-year lower bound independently', () => {
-  expect(adeDates('2026-12-31')).toEqual({ automatic: '2027-01-01', earliest: '2024-01-01' });
-  expect(adeDates('2027-01-01')).toEqual({ automatic: '2027-01-02', earliest: '2025-01-01' });
+  expect(adeDates('2026-12-31')).toEqual({ automatic: '2027-01-01', earliest: '2024-01-01', latest: '2026-12-30' });
+  expect(adeDates('2027-01-01')).toEqual({ automatic: '2027-01-02', earliest: '2025-01-01', latest: '2026-12-31' });
+  expect(adeDates('2024-03-01')?.latest).toBe('2024-02-29');
   expect(adeDates('2024-02-28')?.automatic).toBe('2024-02-29');
   for (const invalid of ['', '2026-02-29', '0001-01-01', '9999-12-31']) expect(adeDates(invalid)).toBeNull();
 });

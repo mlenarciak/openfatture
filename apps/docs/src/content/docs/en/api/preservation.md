@@ -33,6 +33,8 @@ Read the [current policy and journal head](/docs/en/api/operations/retrieve-pres
 
 Choose `agenzia_entrate`, `external` or `in_house`. Specify issued, received or both, the inclusive first date and optionally the last date. If earlier documents are covered, supply an explicit `backfill_from` before the start. Otherwise use `null`. A declaration covers a date range for review. It does not show that the provider accepted every file. One declaration is current per company and mode. A replacement keeps all earlier versions. If you have different providers per direction, check each agreement separately before replacing the current declaration.
 
+For AdE record the two confirmed dates separately. For example, for enrolment on 31 December 2026 with recovery from 1 July 2026 use `coverage_from: "2027-01-01"` and `backfill_from: "2026-07-01"`. Recovery includes SdI transit through 31 December inclusive. Without backfill use `backfill_from: null`. The browser calculation is optional. The enrolment date is not an API field. The journal never submits a request to the Agency.
+
 ## Follow one original
 
 [Read the original](/docs/en/api/operations/retrieve-preservation-item/) with the `inv_`, `rin_` or `imp_` ID. The API uses the last confirmed sent file for an issued sale or adjustment, the incoming original before any bookkeeping decision, or the latest reconciled single-document import. It excludes drafts, disputed transmissions, originals transformed by provider signing and unresolved imports. Coverage uses the document date for issued files and imports and the receipt date in Rome for incoming files. Confirm the basis with your provider. Metadata, attachments and notifications need their own checks under the agreement.
