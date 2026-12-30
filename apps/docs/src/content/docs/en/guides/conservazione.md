@@ -61,6 +61,10 @@ In **Production** open **Profile → Preservation journal** or **Open items → 
 4. Under **Preservation evidence**, an owner or admin can [record evidence and check retrieval](/docs/en/api/preservation/). For a file covered by the Agency agreement, you can start with **Distribution package retrieved**. Select the package and the extracted original. Record a deposit report only if you have it. The journal cannot certify compliance.
 5. If the Agency reports an error, choose **Retrieval failed** and select the error notice. Keep the notice and follow up with the service. If the request is still processing, wait for the outcome. Keep the same internal reference when you retry this case.
 
+:::note[The portal and journal show different periods?]
+The journal uses the document date for issued invoices and imports. For incoming files it uses the receipt date in Rome. SdI transit can fall in a different period. Check the SdI ID and result on the portal. If the journal prevents an entry, retain the evidence separately and flag the difference to the person responsible. Never move an agreement date to include the file.
+:::
+
 :::tip[Suggested monthly check]
 Compare the provider’s inventory with a [period close](/docs/en/api/period-exports/) and separately with [imported history](/docs/en/api/history/). Include adjustment notes, other channels and documents outside this app. Check how notices, attachments and metadata are handled. Give each discrepancy an owner and a review date. Test retrieval again before changing providers.
 :::

@@ -2722,7 +2722,7 @@
       "retrieved": "Pacchetto di distribuzione recuperato",
       "disputed": "Prova contestata"
     },
-    "deposit": "Riferimento del versamento",
+    "deposit": "Riferimento del versamento o della pratica",
     "rejected": "Dopo il rifiuto usa un nuovo riferimento per il versamento.",
     "keeping": "Questo controllo resta collegato all’accordo {sequence}.",
     "observed": "Data del controllo",

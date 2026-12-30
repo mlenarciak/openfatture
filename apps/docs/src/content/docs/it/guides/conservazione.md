@@ -61,6 +61,10 @@ In **Produzione** apri **Profilo → Registro di conservazione** oppure **Scaden
 4. In **Prove di conservazione** il titolare o l’amministratore può [annotare le prove e verificare il recupero](/docs/it/api/preservation/). Per un file coperto dall’accordo AdE puoi partire da **Pacchetto di distribuzione recuperato**. Scegli il pacchetto e l’originale estratto. Registra un rapporto di versamento solo se lo possiedi. Il registro non certifica la conformità.
 5. Se l’Agenzia comunica un’anomalia, scegli **Recupero fallito** e indica la comunicazione ricevuta. Custodiscila e chiarisci il caso con il servizio. Se la richiesta è ancora in lavorazione, aspetta l’esito. Per un recupero successivo della stessa pratica mantieni il codice interno.
 
+:::note[Il portale e il registro indicano due periodi diversi?]
+Per le emesse e le importazioni il registro prende la data del documento. Per le ricevute usa la data di ricezione a Roma. Il transito SdI può cadere in un altro periodo. Controlla l’identificativo SdI e l’esito sul portale. Se il registro non consente l’annotazione, custodisci le prove separatamente e segnala la differenza al responsabile. Non spostare la data dell’accordo per includere il file.
+:::
+
 :::tip[Controllo mensile consigliato]
 Confronta l’elenco del servizio con la [chiusura del periodo](/docs/it/api/period-exports/) e separatamente con lo [storico importato](/docs/it/api/history/). Includi note, altri canali e documenti fuori dal gestionale. Verifica a parte la gestione di notifiche, allegati e metadati. Assegna ogni differenza a una persona e stabilisci una data di ricontrollo. Ripeti l’esibizione prima di cambiare fornitore.
 :::

@@ -2722,7 +2722,7 @@
       "retrieved": "Distribution package retrieved",
       "disputed": "Evidence disputed"
     },
-    "deposit": "Deposit reference",
+    "deposit": "Deposit reference or case code",
     "rejected": "Use a new deposit reference after a rejection.",
     "keeping": "This check remains linked to agreement {sequence}.",
     "observed": "Date checked",
