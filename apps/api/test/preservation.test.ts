@@ -13,7 +13,7 @@ import { DynamoKV } from '@openfatture/storage/dynamo';
 import { keys } from '../src/repo/index.js';
 import { checksum } from '../src/v1/numbering-report.js';
 import { sha256 } from '../src/v1/invoice-files.js';
-import { handoff, item, record, summary, type ItemView, type Step } from '../src/v1/preservation-schema.js';
+import { handoffSchemas, item, record, summary, type ItemView, type Step } from '../src/v1/preservation-schema.js';
 import { books } from './support/books.js';
 
 type Fixture = Awaited<ReturnType<typeof books>>;
@@ -27,7 +27,7 @@ const planFor = async (t: Fixture, id: string) => {
   expect(result.statusCode, result.body).toBe(200);
   expect(result.headers['cache-control']).toBe('private, no-store');
   expect(result.body).not.toMatch(/https?:|content_base64|recorded_by|evidence_sha256|issuer_sha256|policy_token/);
-  return handoff.parse(result.json());
+  return handoffSchemas().handoff.parse(result.json());
 };
 const observe = (id: string) => one(id) + '/observations';
 const day = '2026-12-07';

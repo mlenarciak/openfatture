@@ -1,7 +1,7 @@
 import { todayInRome } from '@openfatture/domain';
 import type { TenantScope } from '../repo/index.js';
 import { checksum } from './numbering-report.js';
-import { handoff, type Handoff } from './preservation-schema.js';
+import { handoffSchemas, type Handoff } from './preservation-schema.js';
 import { inspectItem } from './preservation-store.js';
 import type { PurchasePorts } from './purchases-files.js';
 
@@ -10,7 +10,7 @@ export async function inspectHandoff(ports: PurchasePorts, scope: TenantScope, i
   const { view, head, basis, forTransfer } = await inspectItem(ports, scope, id);
   const policy = head.data.policy;
   const { company, livemode, item_token, coverage, policy_sequence } = view;
-  const result = (next_action: Handoff['next_action'], transfer: Handoff['transfer'] = null) => handoff.parse({
+  const result = (next_action: Handoff['next_action'], transfer: Handoff['transfer'] = null) => handoffSchemas().handoff.parse({
     object: 'preservation_handoff', company, livemode, ...basis, item_token, coverage, policy_sequence,
     provider: policy?.provider ?? null, preservation_verified: false, next_action, transfer,
   });

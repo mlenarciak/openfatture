@@ -2,12 +2,12 @@ import { when } from '@openfatture/storage';
 import { civilDateSchema, todayInRome } from '@openfatture/domain';
 import { documentOf, keys, type TenantScope, type UnitOfWork } from '../repo/index.js';
 import { MAX_EVIDENCE_BYTES } from '../artifacts.js';
-import { archivePair } from './attempt-evidence.js';
+import { archivePair } from './attempt-archive.js';
 import { asInvoice, confirmed, notFound } from './collections-balance.js';
 import { ProblemError } from './errors/problem.js';
 import { readImport } from './history-store.js';
 import { checksum, issuerDigest } from './numbering-report.js';
-import { handoffFile, type Basis, type HandoffFile } from './preservation-schema.js';
+import { handoffSchemas, type Basis, type HandoffFile } from './preservation-schema.js';
 import { source, type PurchasePorts } from './purchases-files.js';
 
 export const changed = () => new ProblemError('preservation_changed');
@@ -18,7 +18,7 @@ export type Original = {
 };
 
 function downloadable(file: HandoffFile) {
-  return handoffFile.safeParse(file).data ?? null;
+  return handoffSchemas().handoffFile.safeParse(file).data ?? null;
 }
 
 /** A document-level link is to the exact original. The preservation journal never labels an
