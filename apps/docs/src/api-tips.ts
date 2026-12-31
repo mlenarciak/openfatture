@@ -231,8 +231,8 @@ const notes: Record<string, [string, string]> = {
     'Check company, mode and agreement. Re-read before any external deposit and check for duplicates.',
   ],
   recordPreservationObservation: [
-    'Verifica le prove con il conservatore. Questa annotazione non invia documenti.',
-    'Check evidence with the preservation service. This entry never transmits a document.',
+    'Verifica le prove con il servizio. Per AdE, se allowed_actions lo consente, puoi partire dall’esito di esibizione. Nessun file viene inviato.',
+    'Verify the evidence with the service. For AdE you can start with the retrieval outcome when allowed_actions permits. No files are sent.',
   ],
   listPreservationRecords: [
     'Verifica ogni impronta e il collegamento al record precedente.',

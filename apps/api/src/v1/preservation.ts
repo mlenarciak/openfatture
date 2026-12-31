@@ -46,7 +46,7 @@ export function preservationRoutes(app: FastifyInstance, ports: PurchasePorts) {
     schema: {
       ...write, operationId: 'recordPreservationPolicy', summary: 'Record a preservation agreement',
       'x-i18n': { it: { summary: 'Registra un accordo di conservazione' } },
-      description: 'Direct company owner session only. Retain the agreement privately. Record its digest, provider reference, coverage window, direction and explicit backfill choice. Each version replaces the active declaration and preserves prior evidence. This operation never signs a contract or enrolls a company.',
+      description: 'Direct company owner session only. Retain the agreement privately. Record its digest, provider reference, coverage window, direction and explicit backfill choice. For AdE, use the confirmed ordinary start in coverage_from, normally the day after enrolment. If requested and confirmed, backfill_from is the earlier start for eligible SdI transit through enrolment day inclusive. Otherwise use null. Each version replaces the active declaration and preserves prior evidence. This operation never signs a contract or enrolls a company.',
       body: policyRequest,
     },
   }, async (request, reply) => {
@@ -73,7 +73,7 @@ export function preservationRoutes(app: FastifyInstance, ports: PurchasePorts) {
     schema: {
       ...write, params, operationId: 'recordPreservationObservation', summary: 'Record external preservation evidence',
       'x-i18n': { it: { summary: 'Annota una prova del processo di conservazione' } },
-      description: 'A direct company owner or administrator can record a submission, rejection, deposit report, retrieval, retrieval failure or dispute. Keep the provider evidence outside this journal. For retrieval, check the exact extracted original against the workspace digest. This operation never uploads an invoice or certifies preservation.',
+      description: 'A direct company owner or administrator can record a submission, rejection, deposit report, retrieval, retrieval failure or dispute. Follow allowed_actions. For a covered AdE file, the first observation may be the result of an esibizione request. Use a stable case code in deposit_reference, the actual outcome date on or after coverage_from and the distinct package or anomaly notice digest. For retrieval, check the exact extracted original against the workspace digest. Keep the evidence separately. This operation never uploads an invoice or certifies preservation.',
       body: observationRequest,
     },
   }, async (request, reply) => {

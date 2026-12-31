@@ -44,9 +44,17 @@ async function hashFile(path) {
   });
 }
 
-function transitions(previous) {
+function transitions(previous, policy, observation) {
   if (previous === 'submitted') return ['rejected', 'receipt', 'disputed'];
   if (['receipt', 'retrieved', 'retrieval_failed'].includes(previous)) return ['retrieved', 'retrieval_failed', 'disputed'];
+  if (!previous && policy.provider === 'agenzia_entrate' &&
+      [observation.direction, 'both'].includes(policy.direction) &&
+      observation.source_date >= (policy.backfill_from ?? policy.coverage_from) &&
+      (!policy.coverage_through || observation.source_date <= policy.coverage_through) &&
+      observation.observed_on >= observation.source_date && observation.observed_on >= policy.coverage_from &&
+      observation.evidence_sha256 !== policy.agreement_sha256 && observation.evidence_sha256 !== observation.original_sha256) {
+    return ['submitted', 'receipt', 'retrieved', 'retrieval_failed'];
+  }
   return ['submitted', 'receipt'];
 }
 
@@ -75,7 +83,7 @@ function verify({ head, records }, expected) {
     const prior = documents.get(o.source);
     const old = prior?.observation;
     const continuing = old && !['rejected', 'disputed'].includes(old.action);
-    check(o.prior_observation === (prior?.sequence ?? null) && transitions(old?.action).includes(o.action) &&
+    check(o.prior_observation === (prior?.sequence ?? null) && transitions(old?.action, policy, o).includes(o.action) &&
       o.policy_sequence === (continuing ? old.policy_sequence : policy.sequence) &&
       (!continuing || o.deposit_reference === old.deposit_reference) && (!old || old.original_sha256 === o.original_sha256) &&
       (o.action === 'retrieved' ? o.retrieved_original_sha256 === o.original_sha256 : o.retrieved_original_sha256 === null),

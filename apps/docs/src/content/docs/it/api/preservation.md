@@ -33,6 +33,8 @@ Leggi la [copertura corrente e l’ultima impronta del registro](/docs/it/api/op
 
 Scegli `agenzia_entrate`, `external` o `in_house`. Indica se sono comprese le fatture emesse, quelle ricevute o entrambe. Specifica la data iniziale ed eventualmente quella finale, estremi inclusi. Se la copertura comprende il pregresso, indica in `backfill_from` una data anteriore a quella iniziale. Altrimenti usa `null`. Le date aiutano a identificare i documenti da verificare. L’accettazione va controllata per ciascun file. Per ogni azienda e ambiente è attiva una sola dichiarazione. Ogni sostituzione conserva le versioni precedenti. Se usi fornitori diversi per ciclo attivo e passivo, controlla separatamente entrambi gli accordi prima di sostituire la dichiarazione.
 
+Per AdE registra separatamente le due date confermate. Per esempio, per un’adesione il 31 dicembre 2026 con recupero dal 1° luglio 2026 usa `coverage_from: "2027-01-01"` e `backfill_from: "2026-07-01"`. Il recupero comprende i transiti SdI fino al 31 dicembre incluso. Senza recupero usa `backfill_from: null`. Il calcolo nel browser è facoltativo. La data di adesione non è un campo dell’API. Il registro non invia la richiesta all’Agenzia.
+
 ## Seguire un originale
 
 [Consulta la scheda dell’originale](/docs/it/api/operations/retrieve-preservation-item/) con l’ID `inv_`, `rin_` o `imp_`. L’API considera l’ultimo file inviato con esito confermato per una fattura emessa o una nota, l’originale in ingresso prima della decisione contabile o l’ultima importazione riconciliata con un solo documento. Sono escluse bozze, invii contestati, originali modificati dalla firma del fornitore e importazioni con anomalie aperte. Per fatture emesse e importazioni vale la data del documento. Per le fatture ricevute vale la data di ricezione nel fuso di Roma. Conferma il criterio con il fornitore. Verifica separatamente metadati, allegati e notifiche secondo l’accordo.
@@ -47,6 +49,18 @@ Un titolare o amministratore con accesso diretto può [registrare un’osservazi
 | `retrieval_failed` | Recupero fallito. Registra la prova e contatta il fornitore che ha preso in carico il documento. |
 | `retrieved` | Indica l’impronta del pacchetto di distribuzione e in `retrieved_original_sha256` quella del file estratto. La seconda deve coincidere con quella dell’originale. Negli altri casi usa `null`. |
 | `disputed` | Segnala un problema con una prova precedente. Chiariscilo con il fornitore prima di un nuovo riscontro. |
+
+### Primo esito di esibizione AdE
+
+Per un originale senza osservazioni, con accordo `agenzia_entrate` già iniziato e copertura `included` o `backfill`, controlla `allowed_actions`. Puoi registrare direttamente `retrieved` oppure `retrieval_failed`. Il rapporto di versamento non è un prerequisito del registro per questo percorso. Conserva comunque tutte le prove disponibili.
+
+- In `deposit_reference` indica un codice interno stabile della pratica, senza dati personali. In `observed_on` indica la data effettiva del controllo, a partire dalla più recente tra `coverage_from` e `source_date`. Questo vale anche per il pregresso.
+- Per `retrieved` usa in `evidence_sha256` l’impronta del pacchetto di distribuzione verificato e confronta l’originale estratto. Per `retrieval_failed` usa l’impronta della comunicazione di anomalia e imposta `retrieved_original_sha256` a `null`. Una richiesta in lavorazione non è un errore.
+- La prova deve essere distinta dall’accordo e dall’originale. Non usare la ricevuta SdI. In caso di anomalia mantieni il codice per il successivo recupero. Se hai già registrato un esito, segui le azioni proposte dalla scheda.
+
+Per i servizi esterni e la gestione interna, la sequenza continua a partire da `submitted` o `receipt`. Per verificare questo percorso con un’esportazione recente, usa l’[esempio aggiornato](/docs/examples/preservation.mjs).
+
+### Rilettura e conflitti
 
 La stessa richiesta dello stesso operatore restituisce la voce già registrata. Dopo `409 preservation_changed` rileggi la scheda e la copertura. Un versamento in corso resta legato all’accordo iniziale anche dopo un cambio di fornitore. I due ambienti sono separati. In prova usa documenti fittizi.
 

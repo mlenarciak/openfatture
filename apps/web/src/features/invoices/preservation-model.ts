@@ -17,7 +17,7 @@ export const validReference = (text: string) => /^[A-Za-z0-9][A-Za-z0-9_.-]{0,95
 export function adeDates(joined: string) {
   if (!isCivilDate(joined) || joined < '0003-01-01' || joined === '9999-12-31') return null;
   const { year } = parseCivilDate(joined);
-  return { automatic: addDays(joined, 1), earliest: formatCivilDate(year - 2, 1, 1) };
+  return { automatic: addDays(joined, 1), earliest: formatCivilDate(year - 2, 1, 1), latest: addDays(joined, -1) };
 }
 
 export function agreementReview({ policy, policy_matches_profile }: Pick<Head, 'policy' | 'policy_matches_profile'>, day: string) {

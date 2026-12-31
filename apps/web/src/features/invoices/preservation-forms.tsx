@@ -7,29 +7,15 @@ import { useI18n } from '@/i18n';
 import { LocalFile } from './local-file';
 import { adeDates, validReference, type Head, type Item, type Proof, type Terms } from './preservation-model';
 
-function AdeHelp({ apply, onEdit }: { apply: (day: string) => void; onEdit: () => void }) {
-  const { t, date } = useI18n();
-  const today = todayInRome();
-  const [joined, setJoined] = useState('');
-  const dates = joined <= today && adeDates(joined);
-  return <div className="preservation-facts">
-    <TextField type="date" max={today} label={t('preservation.ade.joined')} hint={t('preservation.ade.optional')}
-      value={joined} onChange={event => { setJoined(event.target.value); onEdit(); }} />
-    {dates ? <>
-      <p>{t('preservation.ade.dates', { automatic: date(dates.automatic, 'long'), earliest: date(dates.earliest, 'long') })}</p>
-      <Button type="button" variant="outline" onClick={() => { apply(dates.automatic); setJoined(''); }}>
-        {t('preservation.ade.apply', { day: date(dates.automatic, 'long') })}
-      </Button>
-    </> : joined && <p className="field-error">{t('preservation.ade.check')}</p>}
-  </div>;
-}
-
 const providers = ['agenzia_entrate', 'external', 'in_house'] as const;
 const directions = ['both', 'issued', 'received'] as const;
 export function Agreement({ head, busy, save }: {
   head: Head; busy: boolean; save: (terms: Terms) => void;
 }) {
-  const { t } = useI18n();
+  const { t, date } = useI18n();
+  const today = todayInRome();
+  const [joined, setJoined] = useState('');
+  const dates = joined <= today ? adeDates(joined) : null;
   const [provider, setProvider] = useState<Terms['provider'] | ''>('');
   const [direction, setDirection] = useState<Terms['direction'] | ''>('');
   const [reference, setReference] = useState('');
@@ -38,8 +24,9 @@ export function Agreement({ head, busy, save }: {
   const [backfill, setBackfill] = useState('');
   const [digest, setDigest] = useState('');
   const [checked, setChecked] = useState(false);
+  const invalidBackfill = backfill && dates && (backfill < dates.earliest || backfill > dates.latest);
   const eligible = provider && direction && validReference(reference) && start && (!end || end >= start) &&
-    (!backfill || backfill < start) && !!digest;
+    (!joined || dates) && !invalidBackfill && (!backfill || backfill < start) && !!digest;
   return <details>
     <summary>{t(head.policy ? 'preservation.replace' : 'preservation.add')}</summary>
     <form onSubmit={event => {
@@ -53,12 +40,26 @@ export function Agreement({ head, busy, save }: {
         {head.policy && <p>{t('preservation.version')}</p>}
         <SelectField required label={t('preservation.provider')} value={provider} onChange={event => {
           setProvider(providers.find(p => p === event.target.value) ?? '');
-          setStart(''); setEnd(''); setBackfill(''); setDirection(''); setReference(''); setDigest(''); setChecked(false);
+          setJoined(''); setStart(''); setEnd(''); setBackfill(''); setDirection(''); setReference(''); setDigest(''); setChecked(false);
         }}>
           <Option value="">{t('receiving.choose')}</Option>
           {providers.map(key => <Option value={key} key={key}>{t(`preservation.providerName.${key}`)}</Option>)}
         </SelectField>
-        {provider === 'agenzia_entrate' && <AdeHelp onEdit={() => setChecked(false)} apply={day => { setStart(day); setChecked(false); }} />}
+        {provider === 'agenzia_entrate' && <div className="preservation-facts">
+          <TextField type="date" max={today} label={t('preservation.ade.joined')} hint={t('preservation.ade.optional')}
+            value={joined} error={joined && !dates ? t('preservation.ade.check') : undefined}
+            onChange={event => {
+              if (start === dates?.automatic) setStart('');
+              setJoined(event.target.value); setChecked(false);
+            }} />
+          {dates && <>
+            <p>{t('preservation.ade.dates', { automatic: date(dates.automatic, 'long'), earliest: date(dates.earliest, 'long'),
+              joined: date(joined, 'long') })}</p>
+            <Button type="button" variant="outline" onClick={() => { setStart(dates.automatic); setChecked(false); }}>
+              {t('preservation.ade.apply', { day: date(dates.automatic, 'long') })}
+            </Button>
+          </>}
+        </div>}
         <TextField required maxLength={96} label={t('preservation.reference')} hint={t('preservation.code')}
           value={reference} error={reference && !validReference(reference) ? t('preservation.badCode') : undefined}
           onChange={event => { setReference(event.target.value); setChecked(false); }} />
@@ -73,8 +74,9 @@ export function Agreement({ head, busy, save }: {
         <TextField type="date" label={t('preservation.end')} min={start} value={end}
           error={end && end < start ? t('preservation.dateError') : undefined}
           onChange={event => { setEnd(event.target.value); setChecked(false); }} />
-        <TextField type="date" label={t('preservation.backfill')} value={backfill}
-          hint={t('preservation.backfillHelp')} error={start && backfill >= start ? t('preservation.dateError') : undefined}
+        <TextField type="date" label={t('preservation.backfill')} value={backfill} min={dates?.earliest} max={dates?.latest}
+          hint={t('preservation.backfillHelp')} error={invalidBackfill ? t('preservation.ade.range')
+            : start && backfill >= start ? t('preservation.dateError') : undefined}
           onChange={event => { setBackfill(event.target.value); setChecked(false); }} />
         <LocalFile key={provider} label={t('preservation.agreement')} name="agreement" value={digest}
           change={hash => { setDigest(hash); setChecked(false); }} />
@@ -87,8 +89,8 @@ export function Agreement({ head, busy, save }: {
   </details>;
 }
 
-export function Evidence({ item, busy, save }: {
-  item: Item; busy: boolean; save: (proof: Proof) => void;
+export function Evidence({ item, policy, busy, save }: {
+  item: Item; policy: Head['policy']; busy: boolean; save: (proof: Proof) => void;
 }) {
   const { t } = useI18n();
   const [step, setStep] = useState<Proof['action'] | ''>('');
@@ -96,12 +98,15 @@ export function Evidence({ item, busy, save }: {
   const fixed = previous && !['rejected', 'disputed'].includes(previous.action) ? previous.deposit_reference : '';
   const [reference, setReference] = useState(fixed);
   const [day, setDay] = useState<string>(todayInRome());
-  const first = previous?.observed_on ?? item.source_date;
+  const agency = !previous && policy?.provider === 'agenzia_entrate' && item.allowed_actions.includes('retrieved');
+  const request = agency && (step === 'retrieved' || step === 'retrieval_failed');
+  const first = request && policy.coverage_from > item.source_date ? policy.coverage_from : previous?.observed_on ?? item.source_date;
   const [digest, setDigest] = useState('');
   const [original, setOriginal] = useState('');
   const [checked, setChecked] = useState(false);
   const wrong = !!original && original !== item.original_sha256;
-  const duplicate = !!digest && [item.original_sha256, previous?.evidence_sha256].includes(digest);
+  const duplicate = !!digest && ([item.original_sha256, previous?.evidence_sha256].includes(digest) ||
+    (request && digest === policy.agreement_sha256));
   const rejected = previous?.action === 'rejected' && reference === previous.deposit_reference;
   const eligible = !!step && validReference(reference) && !rejected && day >= first && day <= todayInRome() &&
     !!digest && !duplicate && (step !== 'retrieved' || (!!original && !wrong));
@@ -114,23 +119,24 @@ export function Evidence({ item, busy, save }: {
   }}>
     <fieldset disabled={busy}>
       <legend>{t('preservation.observe')}</legend>
+      {agency && <p>{t('preservation.ade.outcome')}</p>}
       <SelectField required value={step} label={t('preservation.step')} onChange={event => {
         setStep(item.allowed_actions.find(action => action === event.target.value) ?? '');
-        setDigest(''); setOriginal(''); setChecked(false);
+        setReference(fixed); setDigest(''); setOriginal(''); setChecked(false);
       }}>
         <Option value="">{t('receiving.choose')}</Option>
         {item.allowed_actions.map(action => <Option key={action} value={action}>{t(`preservation.actions.${action}`)}</Option>)}
       </SelectField>
       {step && <>
-        <TextField required readOnly={!!fixed} maxLength={96} label={t('preservation.deposit')} value={reference}
+        <TextField required readOnly={!!fixed} maxLength={96} label={t(request ? 'preservation.ade.reference' : 'preservation.deposit')} value={reference}
           hint={fixed ? t('preservation.keeping', { sequence: previous!.policy_sequence }) : t('preservation.code')}
           error={rejected ? t('preservation.rejected') : reference && !validReference(reference) ? t('preservation.badCode') : undefined}
           onChange={event => { setReference(event.target.value); setChecked(false); }} />
         <TextField type="date" required min={first} max={todayInRome()} value={day} label={t('preservation.observed')}
           onChange={event => { setDay(event.target.value); setChecked(false); }} />
-        <LocalFile key={step} name="evidence" label={t(step === 'retrieved' ? 'preservation.package' : 'preservation.evidence')}
+        <LocalFile key={step} name="evidence" label={t(step === 'retrieved' ? 'preservation.package' : request ? 'preservation.ade.notice' : 'preservation.evidence')}
           value={digest} change={hash => { setDigest(hash); setChecked(false); }} />
-        {duplicate && <p className="field-error" role="alert">{t('preservation.duplicate')}</p>}
+        {duplicate && <p className="field-error" role="alert">{t(request ? 'preservation.ade.distinct' : 'preservation.duplicate')}</p>}
         {step === 'retrieved' && <>
           <LocalFile name="original" label={t('preservation.original')} value={original}
             change={hash => { setOriginal(hash); setChecked(false); }} />
